@@ -154,38 +154,12 @@ export const AuthView: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-paper lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-      {/* Editorial night-drive / daylight stage — seamless into form side */}
-      <aside className="relative hidden overflow-hidden bg-[#5B1427] text-[#FDFCF9] dark:bg-[#0A0909] dark:text-[#EDE8E0] lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16">
+      {/* Editorial night-drive / daylight stage */}
+      <aside className="relative hidden overflow-hidden bg-[#5B1427] text-[#FDFCF9] dark:border-r dark:border-[#EDE8E0]/[0.11] dark:bg-[#0A0909] dark:text-[#EDE8E0] lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16">
         <CrimsonTrails variant="auth" />
 
-        {/* Subtle top-right route arc in the open header sky (zero text collision) */}
-        <svg
-          aria-hidden
-          viewBox="0 0 360 150"
-          className="pointer-events-none absolute right-10 top-9 hidden h-28 w-72 xl:block"
-          fill="none"
-        >
-          <path
-            d="M 14 118 C 95 112, 130 56, 212 62 S 298 34, 336 22"
-            className="stroke-[#FDFCF9]/30 dark:stroke-[#EDE8E0]/25"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeDasharray="2 9"
-          />
-          <circle
-            cx="14"
-            cy="118"
-            r="4.5"
-            className="fill-[#7A1E2E] stroke-[#FDFCF9]/80 dark:fill-[#0A0909] dark:stroke-[#EDE8E0]/75"
-            strokeWidth="2"
-          />
-          <circle cx="212" cy="62" r="4.5" className="fill-[#F5B841]" />
-          <circle cx="336" cy="22" r="8.5" className="fill-[#F5B841]" />
-          <circle cx="336" cy="22" r="3.5" className="fill-[#9E170C] dark:fill-[#0A0909]" />
-        </svg>
-
-        <div className="relative flex items-center gap-3.5">
-          <BrandMark size="lg" />
+        <div className="relative flex items-center gap-4">
+          <BrandMark size="lg" stage />
           <div className="leading-none">
             <div className="font-display text-xl font-bold tracking-[-0.03em] text-[#FDFCF9] dark:text-[#EDE8E0]">
               CardiRide
@@ -246,13 +220,13 @@ export const AuthView: React.FC = () => {
       </aside>
 
       {/* Form side */}
-      <div className="flex min-h-screen flex-col bg-paper lg:min-h-0">
+      <div className="flex min-h-screen flex-col bg-paper dark:bg-[#100E0E] lg:min-h-0">
         {/* Mobile editorial header */}
         <div className="relative overflow-hidden bg-[#5B1427] px-5 py-5 text-[#FDFCF9] dark:bg-[#0A0909] dark:text-[#EDE8E0] lg:hidden">
           <CrimsonTrails variant="hero" />
           <div className="relative flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <BrandMark size="md" />
+              <BrandMark size="md" stage />
               <div className="leading-none">
                 <div className="font-display text-lg font-bold tracking-[-0.03em] text-[#FDFCF9] dark:text-[#EDE8E0]">
                   CardiRide

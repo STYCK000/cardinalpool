@@ -44,36 +44,36 @@ export const CrimsonTrails: React.FC<{ variant?: 'auth' | 'hero'; className?: st
   const uid = variant;
   return (
     <div className={`pointer-events-none absolute inset-0 overflow-hidden ${className}`} aria-hidden>
-      {/* Light-mode warm sunset-cardinal gradient */}
+      {/* Light-mode warm berry-crimson base matching the dark-mode trajectory shape */}
       <div
         className="absolute inset-0 transition-opacity duration-300 dark:opacity-0"
         style={{
           background:
             variant === 'auth'
-              ? 'radial-gradient(circle at 92% 10%, rgba(245, 184, 65, 0.92) 0%, rgba(224, 82, 46, 0.82) 40%, rgba(164, 32, 34, 0.96) 74%, #5B1427 100%)'
-              : 'radial-gradient(circle at 92% 8%, rgba(242, 169, 48, 0.92) 0%, rgba(218, 74, 42, 0.88) 44%, rgba(158, 28, 32, 0.97) 78%, #5B1427 100%)',
+              ? 'radial-gradient(circle at 28% 58%, rgba(196, 46, 36, 0.92) 0%, rgba(140, 26, 34, 0.96) 44%, #5B1427 86%)'
+              : 'radial-gradient(circle at 78% 36%, rgba(226, 86, 42, 0.94) 0%, rgba(164, 30, 32, 0.97) 52%, #5B1427 100%)',
         }}
       />
 
-      {/* Dark-mode diffused Cardinal Red atmospheric glows — feathered well before the right edge so Auth blends seamlessly into #0A0909 */}
+      {/* Diffused atmospheric glows — same spatial placement in both Dark and Light */}
       <div
         className={
           variant === 'auth'
-            ? 'absolute -left-16 top-1/4 hidden h-[420px] w-[420px] rounded-full opacity-30 blur-[110px] dark:block'
-            : 'absolute -right-24 -top-24 hidden h-80 w-80 rounded-full opacity-40 blur-[90px] dark:block'
+            ? 'absolute -left-16 top-1/4 h-[420px] w-[420px] rounded-full opacity-45 blur-[110px] dark:opacity-30'
+            : 'absolute -right-24 -top-24 h-80 w-80 rounded-full opacity-55 blur-[90px] dark:opacity-40'
         }
-        style={{ background: 'radial-gradient(circle, #D62818 0%, rgba(214,40,24,0) 70%)' }}
+        style={{ background: 'radial-gradient(circle, var(--trail-glow-a, #F5B841) 0%, transparent 70%)' }}
       />
       <div
         className={
           variant === 'auth'
-            ? 'absolute -bottom-24 left-8 hidden h-80 w-80 rounded-full opacity-25 blur-[110px] dark:block'
-            : 'absolute -bottom-28 left-1/4 hidden h-72 w-96 rounded-full opacity-25 blur-[100px] dark:block'
+            ? 'absolute -bottom-24 left-8 h-80 w-80 rounded-full opacity-35 blur-[110px] dark:opacity-25'
+            : 'absolute -bottom-28 left-1/4 h-72 w-96 rounded-full opacity-35 blur-[100px] dark:opacity-25'
         }
-        style={{ background: 'radial-gradient(circle, #9E170C 0%, rgba(158,23,12,0) 72%)' }}
+        style={{ background: 'radial-gradient(circle, var(--trail-glow-b, #E85A34) 0%, transparent 72%)' }}
       />
 
-      {/* Motion-blur light trails (Dark) & delicate wave contours (Light) */}
+      {/* Shared sweeping motion-blur light-trail geometry across Dark & Light */}
       <svg
         viewBox={variant === 'auth' ? '0 0 700 900' : '0 0 960 320'}
         className="absolute inset-0 h-full w-full animate-trail-drift"
@@ -87,122 +87,94 @@ export const CrimsonTrails: React.FC<{ variant?: 'auth' | 'hero'; className?: st
           <filter id={`blur-mid-${uid}`} x="-20%" y="-20%" width="140%" height="140%">
             <feGaussianBlur stdDeviation="5" />
           </filter>
-          <linearGradient id={`trail-grad-a-${uid}`} x1="0%" y1="100%" x2="100%" y2="0%">
+          <linearGradient id={`trail-grad-a-dark-${uid}`} x1="0%" y1="100%" x2="100%" y2="0%">
             <stop offset="0%" stopColor="#D62818" stopOpacity="0" />
             <stop offset="42%" stopColor="#D62818" stopOpacity="0.8" />
             <stop offset="78%" stopColor="#FF5A45" stopOpacity="0.85" />
             <stop offset="100%" stopColor="#D62818" stopOpacity="0" />
           </linearGradient>
-          <linearGradient id={`trail-grad-b-${uid}`} x1="0%" y1="80%" x2="100%" y2="10%">
+          <linearGradient id={`trail-grad-b-dark-${uid}`} x1="0%" y1="80%" x2="100%" y2="10%">
             <stop offset="0%" stopColor="#9E170C" stopOpacity="0" />
             <stop offset="48%" stopColor="#D62818" stopOpacity="0.55" />
             <stop offset="82%" stopColor="#F5B841" stopOpacity="0.45" />
             <stop offset="100%" stopColor="#F5B841" stopOpacity="0" />
           </linearGradient>
-          <linearGradient id={`light-wave-${uid}`} x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#FDFCF9" stopOpacity="0.32" />
-            <stop offset="60%" stopColor="#FDE6A2" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#FDFCF9" stopOpacity="0" />
+          <linearGradient id={`trail-grad-a-light-${uid}`} x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#F59E0B" stopOpacity="0" />
+            <stop offset="42%" stopColor="#FBBF24" stopOpacity="0.68" />
+            <stop offset="78%" stopColor="#FEF3C7" stopOpacity="0.82" />
+            <stop offset="100%" stopColor="#FDE68A" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id={`trail-grad-b-light-${uid}`} x1="0%" y1="80%" x2="100%" y2="10%">
+            <stop offset="0%" stopColor="#FB7185" stopOpacity="0" />
+            <stop offset="48%" stopColor="#FDBA74" stopOpacity="0.55" />
+            <stop offset="82%" stopColor="#FEF9C3" stopOpacity="0.6" />
+            <stop offset="100%" stopColor="#FEF9C3" stopOpacity="0" />
           </linearGradient>
         </defs>
 
-        {/* Dark-mode crimson light trails */}
-        <g className="hidden dark:inline">
-          {variant === 'auth' ? (
-            <>
-              <path
-                d="M-80 860 C 110 740, 210 600, 360 510 S 540 310, 640 160"
-                stroke={`url(#trail-grad-a-${uid})`}
-                strokeWidth="24"
-                strokeLinecap="round"
-                filter={`url(#blur-wide-${uid})`}
-                opacity="0.5"
-              />
-              <path
-                d="M-60 885 C 140 765, 240 620, 390 528 S 565 335, 655 180"
-                stroke={`url(#trail-grad-a-${uid})`}
-                strokeWidth="3"
-                strokeLinecap="round"
-                filter={`url(#blur-mid-${uid})`}
-                opacity="0.75"
-              />
-              <path
-                d="M-40 740 C 125 650, 260 560, 415 440 S 575 245, 635 90"
-                stroke={`url(#trail-grad-b-${uid})`}
-                strokeWidth="12"
-                strokeLinecap="round"
-                filter={`url(#blur-wide-${uid})`}
-                opacity="0.42"
-              />
-            </>
-          ) : (
-            <>
-              <path
-                d="M220 330 C 420 275, 510 175, 680 140 S 860 85, 990 22"
-                stroke={`url(#trail-grad-a-${uid})`}
-                strokeWidth="24"
-                strokeLinecap="round"
-                filter={`url(#blur-wide-${uid})`}
-                opacity="0.65"
-              />
-              <path
-                d="M240 335 C 435 282, 520 182, 688 148 S 865 92, 995 28"
-                stroke={`url(#trail-grad-a-${uid})`}
-                strokeWidth="3.5"
-                strokeLinecap="round"
-                filter={`url(#blur-mid-${uid})`}
-              />
-              <path
-                d="M360 320 C 520 250, 620 205, 760 120 S 900 50, 1000 10"
-                stroke={`url(#trail-grad-b-${uid})`}
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                opacity="0.7"
-              />
-            </>
-          )}
-        </g>
-
-        {/* Light-mode delicate layered wave ribbons */}
-        <g className="dark:hidden">
-          {variant === 'auth' ? (
-            <>
-              <path
-                d="M-40 840 C 100 720, 210 770, 320 650 S 510 530, 680 410"
-                stroke={`url(#light-wave-${uid})`}
-                strokeWidth="1.4"
-              />
-              <path
-                d="M-40 865 C 110 745, 225 795, 335 675 S 525 555, 695 435"
-                stroke={`url(#light-wave-${uid})`}
-                strokeWidth="1.2"
-              />
-              <path
-                d="M-40 890 C 120 770, 240 820, 350 700 S 540 580, 710 460"
-                stroke={`url(#light-wave-${uid})`}
-                strokeWidth="1"
-              />
-            </>
-          ) : (
-            <>
-              <path
-                d="M-30 300 C 110 230, 190 275, 290 195 S 470 120, 620 40"
-                stroke={`url(#light-wave-${uid})`}
-                strokeWidth="1.5"
-              />
-              <path
-                d="M-10 318 C 125 250, 205 292, 305 212 S 485 138, 635 58"
-                stroke={`url(#light-wave-${uid})`}
-                strokeWidth="1.2"
-              />
-              <path
-                d="M15 335 C 140 268, 220 310, 320 230 S 500 156, 650 76"
-                stroke={`url(#light-wave-${uid})`}
-                strokeWidth="1"
-              />
-            </>
-          )}
-        </g>
+        {(['dark', 'light'] as const).map((themeKey) => {
+          const isDark = themeKey === 'dark';
+          const gradA = `url(#trail-grad-a-${themeKey}-${uid})`;
+          const gradB = `url(#trail-grad-b-${themeKey}-${uid})`;
+          return (
+            <g key={themeKey} className={isDark ? 'hidden dark:inline' : 'inline dark:hidden'}>
+              {variant === 'auth' ? (
+                <>
+                  <path
+                    d="M-80 860 C 110 740, 210 600, 360 510 S 540 310, 640 160"
+                    stroke={gradA}
+                    strokeWidth="24"
+                    strokeLinecap="round"
+                    filter={`url(#blur-wide-${uid})`}
+                    opacity={isDark ? 0.5 : 0.62}
+                  />
+                  <path
+                    d="M-60 885 C 140 765, 240 620, 390 528 S 565 335, 655 180"
+                    stroke={gradA}
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    filter={`url(#blur-mid-${uid})`}
+                    opacity={isDark ? 0.75 : 0.85}
+                  />
+                  <path
+                    d="M-40 740 C 125 650, 260 560, 415 440 S 575 245, 635 90"
+                    stroke={gradB}
+                    strokeWidth="12"
+                    strokeLinecap="round"
+                    filter={`url(#blur-wide-${uid})`}
+                    opacity={isDark ? 0.42 : 0.52}
+                  />
+                </>
+              ) : (
+                <>
+                  <path
+                    d="M220 330 C 420 275, 510 175, 680 140 S 860 85, 990 22"
+                    stroke={gradA}
+                    strokeWidth="24"
+                    strokeLinecap="round"
+                    filter={`url(#blur-wide-${uid})`}
+                    opacity={isDark ? 0.65 : 0.7}
+                  />
+                  <path
+                    d="M240 335 C 435 282, 520 182, 688 148 S 865 92, 995 28"
+                    stroke={gradA}
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                    filter={`url(#blur-mid-${uid})`}
+                  />
+                  <path
+                    d="M360 320 C 520 250, 620 205, 760 120 S 900 50, 1000 10"
+                    stroke={gradB}
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                    opacity="0.7"
+                  />
+                </>
+              )}
+            </g>
+          );
+        })}
       </svg>
 
       {/* Subtle analog film grain */}
@@ -213,14 +185,28 @@ export const CrimsonTrails: React.FC<{ variant?: 'auth' | 'hero'; className?: st
 
 /* ---------- Small building blocks ---------- */
 
-export const BrandMark: React.FC<{ size?: 'sm' | 'md' | 'lg' }> = ({ size = 'md' }) => {
+export const BrandMark: React.FC<{ size?: 'sm' | 'md' | 'lg'; stage?: boolean }> = ({
+  size = 'md',
+  stage = false,
+}) => {
   const dim =
-    size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-11 w-11' : 'h-9 w-9';
+    size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-14 w-14' : 'h-10 w-10';
   return (
     <img
       src="/cardiride-icon.png"
       alt=""
       decoding="sync"
+      style={
+        stage
+          ? {
+              filter:
+                'brightness(1.12) saturate(1.12) drop-shadow(0 0 1px rgba(253,252,249,0.95)) drop-shadow(0 0 2px rgba(253,252,249,0.65)) drop-shadow(0 8px 18px rgba(0,0,0,0.5))',
+            }
+          : {
+              filter:
+                'brightness(1.06) drop-shadow(0 0 0.75px rgba(253,252,249,0.55)) drop-shadow(0 2px 6px rgba(0,0,0,0.28))',
+            }
+      }
       className={`shrink-0 object-contain ${dim}`}
     />
   );

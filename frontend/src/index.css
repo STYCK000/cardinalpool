@@ -63,6 +63,8 @@
     --glass-bg: rgba(244, 241, 234, 0.84);
     --map-bg: #e8e4da;
     --hairline: rgba(18, 16, 16, 0.1);
+    --trail-glow-a: #f5b841;
+    --trail-glow-b: #e85a34;
   }
 
   /* Obsidian Night-Drive (Default) */
@@ -121,6 +123,8 @@
     --glass-bg: rgba(10, 9, 9, 0.82);
     --map-bg: #131111;
     --hairline: rgba(237, 232, 224, 0.085);
+    --trail-glow-a: #d62818;
+    --trail-glow-b: #9e170c;
   }
 }
 

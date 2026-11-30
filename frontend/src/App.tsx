@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, Compass, History, MapPin, Plus, Search, Ticket, X } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Compass, History, MapPin, Plus, Search, Ticket, X } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { Navbar, ActiveTab } from './components/Navbar';
 import { AuthView } from './components/AuthView';
@@ -52,6 +52,135 @@ const PageHeading: React.FC<{
     {action}
   </div>
 );
+
+const TripSelector: React.FC<{
+  trips: Trip[];
+  selectedId: string;
+  onSelect: (id: string) => void;
+}> = ({ trips, selectedId, onSelect }) => {
+  const [open, setOpen] = useState(false);
+  const [alignRight, setAlignRight] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const selectedTrip = trips.find((t) => t.id === selectedId) ?? trips[0];
+
+  const handleToggle = () => {
+    if (!open && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      // Only anchor to the right edge when the trigger sits on the right half with room for a 384px menu
+      setAlignRight(rect.right >= 400 && window.innerWidth - rect.left < 400);
+    }
+    setOpen((v) => !v);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  if (!selectedTrip) return null;
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        id="map-trip"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="Choose a trip to follow"
+        onClick={handleToggle}
+        className={`inline-flex max-w-[21rem] items-center gap-2.5 rounded-full border bg-surface py-2 pl-3.5 pr-3 text-sm font-medium text-slate-900 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
+          open
+            ? 'border-[#D62818] ring-2 ring-[#D62818]/20'
+            : 'border-slate-200 hover:border-slate-300'
+        }`}
+      >
+        <span
+          className={`h-2 w-2 shrink-0 rounded-full ${
+            selectedTrip.status === 'IN_PROGRESS' ? 'live-dot bg-emerald-400' : 'bg-slate-400'
+          }`}
+          aria-hidden
+        />
+        <span className="truncate">
+          {selectedTrip.origin_name} · {selectedTrip.driver_name}
+        </span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+            open ? 'rotate-180 text-slate-900' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label="Active trips"
+          className={`absolute z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-surface p-1.5 shadow-lift animate-fade-in sm:w-96 ${
+            alignRight ? 'right-0' : 'left-0'
+          }`}
+        >
+          {trips.map((t) => {
+            const active = t.id === selectedTrip.id;
+            const live = t.status === 'IN_PROGRESS';
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => {
+                  onSelect(t.id);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition ${
+                  active
+                    ? 'bg-cardinal-50 text-slate-900'
+                    : 'text-slate-700 hover:bg-surface-2 hover:text-slate-900'
+                }`}
+              >
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    live ? 'bg-emerald-400' : 'bg-slate-400'
+                  }`}
+                  aria-hidden
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-semibold text-slate-900">
+                    {t.origin_name}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-slate-500">
+                    <span>{t.driver_name}</span>
+                    <span>·</span>
+                    <span>{live ? 'Live now' : 'Scheduled'}</span>
+                    {t.distance_km ? (
+                      <>
+                        <span>·</span>
+                        <span className="tabular-nums">{Number(t.distance_km).toFixed(1)} km</span>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+                {active && <Check className="h-4 w-4 shrink-0 text-[#D62818]" strokeWidth={2.4} />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
 
 export default function App() {
   const { user, loading, refreshUser } = useAuth();
@@ -599,24 +728,11 @@ export default function App() {
                 title="Live map"
                 action={
                   activeTrips.length > 0 ? (
-                    <div className="relative">
-                      <label htmlFor="map-trip" className="sr-only">
-                        Choose a trip to follow
-                      </label>
-                      <select
-                        id="map-trip"
-                        value={selectedMapTripId || ''}
-                        onChange={(e) => setSelectedMapTripId(e.target.value)}
-                        className="max-w-[19rem] appearance-none truncate rounded-full border border-slate-200 bg-surface py-2 pl-4 pr-9 text-sm font-medium text-slate-900 transition hover:border-slate-300 focus:border-[#D62818] focus:outline-none focus:ring-2 focus:ring-[#D62818]/25"
-                      >
-                        {activeTrips.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.origin_name} · {t.driver_name}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="pointer-events-none absolute right-3.5 top-2.5 h-4 w-4 text-slate-400" />
-                    </div>
+                    <TripSelector
+                      trips={activeTrips}
+                      selectedId={selectedMapTripId || activeTrips[0].id}
+                      onSelect={setSelectedMapTripId}
+                    />
                   ) : undefined
                 }
               >
