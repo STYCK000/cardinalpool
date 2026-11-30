@@ -3,7 +3,7 @@ import { Lock, MessageSquare, Send } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { getTrackingSocket } from '../services/socket';
 import { useAuth } from '../context/AuthContext';
-import { Spinner, btn, cardCls } from './ui';
+import { Pill, Spinner, btn, cardCls } from './ui';
 
 export interface TripChatMessage {
   id: string;
@@ -112,52 +112,56 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver }
   const quickReplies = isDriver ? DRIVER_QUICK_REPLIES : RIDER_QUICK_REPLIES;
 
   return (
-    <section className={`${cardCls} overflow-hidden`}>
-      <div className="flex items-center justify-between border-b border-slate-900/[0.08] px-5 py-3.5">
+    <section className={`${cardCls} flex h-full flex-col overflow-hidden`}>
+      <div className="flex items-center justify-between border-b border-slate-200/80 px-5 py-3.5">
         <div className="flex items-center gap-2">
           <MessageSquare className="h-4 w-4 text-accent" />
-          <h3 className="text-sm font-semibold text-slate-900">Trip Chat (Driver &amp; Riders)</h3>
+          <h3 className="text-sm font-semibold tracking-[-0.01em] text-slate-900">
+            Trip Chat
+          </h3>
         </div>
-        <span className="rounded-full bg-emerald-600/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+        <Pill tone="green" live>
           Live
-        </span>
+        </Pill>
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 p-8 text-xs text-slate-500">
+        <div className="flex flex-1 items-center justify-center gap-2 p-8 text-xs text-slate-500">
           <Spinner className="h-4 w-4" /> Loading trip messages...
         </div>
       ) : accessDenied ? (
-        <div className="flex flex-col items-center justify-center gap-2 p-8 text-center text-xs text-slate-500">
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-xs text-slate-500">
           <Lock className="h-5 w-5 text-slate-400" />
-          <p className="font-semibold text-slate-700">Trip chat is private to confirmed participants</p>
-          <p>Book a seat on this carpool to message the driver and fellow riders.</p>
+          <p className="font-semibold text-slate-900">Trip chat is private to confirmed participants</p>
+          <p className="max-w-xs leading-relaxed">
+            Book a seat on this carpool to message the driver and fellow riders.
+          </p>
         </div>
       ) : (
-        <div className="flex flex-col">
+        <div className="flex flex-1 flex-col justify-between">
           {/* Message Feed */}
-          <div className="max-h-80 min-h-[180px] space-y-3 overflow-y-auto bg-surface p-5">
+          <div className="max-h-80 min-h-[220px] flex-1 space-y-3 overflow-y-auto bg-paper/40 p-4 sm:max-h-[340px] sm:p-5">
             {messages.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-400">
-                No messages yet. Coordinate your exact pick-up spot or ETA here!
+              <div className="py-10 text-center text-xs text-slate-500">
+                No messages yet. Coordinate your exact pick-up spot or ETA here.
               </div>
             ) : (
               messages.map((m) => {
                 const isMe = m.sender_id === user?.id;
                 return (
                   <div key={m.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                    <div className="mb-0.5 flex items-center gap-1.5 text-[11px] text-slate-500">
+                    <div className="mb-1 flex items-center gap-1.5 text-[11px] text-slate-500">
                       <span className="font-semibold text-slate-700">{isMe ? 'You' : m.sender_name}</span>
                       <span
-                        className={`rounded px-1.5 py-0.2 text-[10px] font-semibold ${
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
                           m.sender_role === 'DRIVER'
                             ? 'bg-cardinal-100 text-accent'
-                            : 'bg-slate-200 text-slate-700'
+                            : 'bg-surface-3 text-slate-700'
                         }`}
                       >
                         {m.sender_role === 'DRIVER' ? 'Driver' : 'Rider'}
                       </span>
-                      <span>
+                      <span className="tabular-nums">
                         {new Date(m.created_at).toLocaleTimeString([], {
                           hour: '2-digit',
                           minute: '2-digit',
@@ -165,10 +169,10 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver }
                       </span>
                     </div>
                     <div
-                      className={`max-w-[82%] rounded-[20px] px-4 py-2 text-[14px] leading-snug ${
+                      className={`max-w-[84%] rounded-[18px] px-4 py-2 text-[14px] leading-snug ${
                         isMe
-                          ? 'rounded-br-md bg-cardinal-700 text-white'
-                          : 'rounded-bl-md bg-slate-900/[0.06] text-slate-900'
+                          ? 'rounded-br-sm bg-[#D62818] text-[#EDE8E0]'
+                          : 'rounded-bl-sm border border-slate-200 bg-surface-2 text-slate-900'
                       }`}
                     >
                       {m.message}
@@ -181,23 +185,21 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver }
           </div>
 
           {/* Quick-reply chips */}
-          <div className="flex flex-wrap gap-1.5 border-t border-slate-100 bg-surface px-4 pt-3">
+          <div className="flex flex-wrap gap-1.5 border-t border-slate-200/80 bg-surface px-4 pt-3">
             {quickReplies.map((chip) => (
               <button
                 key={chip}
                 type="button"
                 disabled={sending}
                 onClick={() => sendMessage(chip)}
-                className="rounded-full bg-slate-900/[0.05] px-3 py-1 text-[12px] font-medium text-slate-600 transition hover:bg-slate-900/[0.09] hover:text-slate-900 active:scale-95"
+                className="rounded-full border border-slate-200 bg-surface-2 px-3 py-1 text-[12px] font-medium text-slate-600 transition hover:border-[#D62818]/40 hover:text-slate-900 active:scale-95"
               >
                 {chip}
               </button>
             ))}
           </div>
 
-          {error && (
-            <div className="px-4 pt-2 text-xs text-red-600">{error}</div>
-          )}
+          {error && <div className="px-4 pt-2 text-xs text-rose-700">{error}</div>}
 
           {/* Input Bar */}
           <form onSubmit={handleSubmit} className="flex items-center gap-2 bg-surface p-4 pt-2.5">
@@ -208,10 +210,10 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver }
               onChange={(e) => setText(e.target.value)}
               placeholder={
                 isDriver
-                  ? 'Message your riders (e.g. "Passing Welcome Rotonda now")...'
-                  : 'Message your driver (e.g. "Wearing a red hoodie near the gate")...'
+                  ? 'Message riders (e.g. "Passing Welcome Rotonda")...'
+                  : 'Message driver (e.g. "At the gate in red")...'
               }
-              className="flex-1 rounded-full border border-slate-300 bg-surface px-4 py-2 text-base placeholder:text-slate-400 transition focus:border-cardinal-600 focus:outline-none focus:ring-4 focus:ring-cardinal-600/15 sm:text-[14px]"
+              className="flex-1 rounded-full border border-slate-300 bg-surface-2 px-4 py-2 text-base text-slate-900 placeholder:text-slate-400 transition focus:border-[#D62818] focus:outline-none focus:ring-2 focus:ring-[#D62818]/25 sm:text-[13px]"
             />
             <button
               type="submit"

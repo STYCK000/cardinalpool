@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Star, X } from 'lucide-react';
 import { apiRequest } from '../services/api';
-import { Spinner, btn, cardCls } from './ui';
+import { Spinner, btn, cardCls, inputCls } from './ui';
 
 interface RatingModalProps {
   bookingId: string;
@@ -71,19 +71,19 @@ export const RatingModal: React.FC<RatingModalProps> = ({
   const activeStars = hoverStars || stars;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 dark:bg-black/60 p-4 backdrop-blur-md animate-overlay-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md animate-overlay-in">
       <div className={`${cardCls} w-full max-w-md overflow-hidden shadow-lift animate-sheet-in`}>
-        <div className="flex items-center justify-between bg-cardinal-800 px-5 py-4 text-white">
+        <div className="flex items-center justify-between border-b border-[#D62818]/30 bg-[#0A0909] px-5 py-4 text-[#EDE8E0]">
           <div>
-            <h2 className="text-base font-semibold">
+            <h2 className="font-display text-base font-bold tracking-[-0.02em]">
               Rate {targetRole === 'DRIVER' ? 'Your Driver' : 'Your Rider'}
             </h2>
-            <p className="text-xs text-red-200">{tripSummary}</p>
+            <p className="mt-0.5 text-xs text-[#A8A097]">{tripSummary}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-red-200 hover:bg-cardinal-700 hover:text-white"
+            className="rounded-full p-1.5 text-[#A8A097] transition hover:bg-white/10 hover:text-[#EDE8E0]"
             aria-label="Close rating modal"
           >
             <X className="h-5 w-5" />
@@ -92,7 +92,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4 p-5">
           {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            <div className="rounded-xl border border-rose-500/30 bg-rose-50 px-3 py-2 text-xs text-rose-800">
               {error}
             </div>
           )}
@@ -147,8 +147,8 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                     onClick={() => toggleTag(tag)}
                     className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
                       selected
-                        ? 'border-cardinal-700 bg-cardinal-50 text-accent'
-                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                        ? 'border-[#D62818] bg-cardinal-50 text-accent'
+                        : 'border-slate-200 bg-surface-2 text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     {tag}
@@ -159,7 +159,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-700">
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
               Additional comment (optional)
             </label>
             <textarea
@@ -168,7 +168,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder={`Share a quick note about ${targetName}...`}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-cardinal-600 focus:outline-none focus:ring-2 focus:ring-cardinal-600/20"
+              className={`${inputCls} text-xs sm:text-xs`}
             />
           </div>
 

@@ -1,31 +1,34 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   CalendarClock,
   Car,
   ChevronDown,
-  Ticket,
   Eye,
   EyeOff,
   GraduationCap,
   MailCheck,
+  Moon,
   ShieldCheck,
-  AlertTriangle,
+  Sun,
+  Ticket,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
-import { Spinner, btn, inputCls, labelCls } from './ui';
+import { BrandMark, CrimsonTrails, Spinner, btn, inputCls, labelCls } from './ui';
 
 /** Smoothly reveals extra form fields. A disabled fieldset skips validation while hidden. */
 const Collapse: React.FC<{ open: boolean; children: React.ReactNode }> = ({ open, children }) => (
   <div
     aria-hidden={!open}
     className={`!mt-0 grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
-      open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+      open ? 'grid-rows-[1fr] opacity-100' : 'pointer-events-none invisible grid-rows-[0fr] opacity-0'
     }`}
   >
-    <div className="-mx-1 min-h-0 overflow-hidden">
+    <div className="min-h-0 overflow-hidden">
       <fieldset disabled={!open} className="m-0 min-w-0 border-0 p-0">
-        <div className="space-y-4 px-1 pb-1 pt-4">{children}</div>
+        <div className={`space-y-4 px-1 ${open ? 'pb-1 pt-4' : 'py-0'}`}>{children}</div>
       </fieldset>
     </div>
   </div>
@@ -47,6 +50,7 @@ const DEPARTMENTS = [
 
 export const AuthView: React.FC = () => {
   const { login } = useAuth();
+  const { resolved, setPreference } = useTheme();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -66,6 +70,7 @@ export const AuthView: React.FC = () => {
   const [info, setInfo] = useState<string | null>(null);
   const [devVerifyUrl, setDevVerifyUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   // Automatically process /verify-email?token=... links
   useEffect(() => {
@@ -127,8 +132,6 @@ export const AuthView: React.FC = () => {
     }
   };
 
-  const [showPassword, setShowPassword] = useState(false);
-
   const isRegister = mode === 'register';
 
   const perks = [
@@ -150,84 +153,158 @@ export const AuthView: React.FC = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-paper lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-      {/* Brand panel */}
-      <aside className="relative hidden overflow-hidden bg-cardinal-800 text-white lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16">
+    <div className="min-h-screen bg-paper lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+      {/* Editorial night-drive / daylight stage — seamless into form side */}
+      <aside className="relative hidden overflow-hidden bg-[#5B1427] text-[#FDFCF9] dark:bg-[#0A0909] dark:text-[#EDE8E0] lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16">
+        <CrimsonTrails variant="auth" />
+
+        {/* Subtle top-right route arc in the open header sky (zero text collision) */}
         <svg
           aria-hidden
-          viewBox="0 0 400 600"
-          className="pointer-events-none absolute inset-0 h-full w-full"
-          preserveAspectRatio="xMidYMax slice"
+          viewBox="0 0 360 150"
+          className="pointer-events-none absolute right-10 top-9 hidden h-28 w-72 xl:block"
           fill="none"
         >
           <path
-            d="M-10 560 C 120 540, 90 420, 200 400 S 330 330, 300 230 S 380 120, 420 100"
-            stroke="rgba(255,255,255,0.16)"
-            strokeWidth="3"
+            d="M 14 118 C 95 112, 130 56, 212 62 S 298 34, 336 22"
+            className="stroke-[#FDFCF9]/30 dark:stroke-[#EDE8E0]/25"
+            strokeWidth="2"
             strokeLinecap="round"
-            strokeDasharray="2 10"
+            strokeDasharray="2 9"
           />
-          <circle cx="200" cy="400" r="6" fill="#FBBF24" />
-          <circle cx="300" cy="230" r="6" fill="#FBBF24" />
+          <circle
+            cx="14"
+            cy="118"
+            r="4.5"
+            className="fill-[#7A1E2E] stroke-[#FDFCF9]/80 dark:fill-[#0A0909] dark:stroke-[#EDE8E0]/75"
+            strokeWidth="2"
+          />
+          <circle cx="212" cy="62" r="4.5" className="fill-[#F5B841]" />
+          <circle cx="336" cy="22" r="8.5" className="fill-[#F5B841]" />
+          <circle cx="336" cy="22" r="3.5" className="fill-[#9E170C] dark:fill-[#0A0909]" />
         </svg>
 
-        <div className="relative flex items-center gap-3">
-          <img
-            src="/cardiride-icon.png"
-            alt=""
-            className="h-12 w-12 rounded-2xl bg-surface p-1 object-contain shadow-lift"
-          />
+        <div className="relative flex items-center gap-3.5">
+          <BrandMark size="lg" />
           <div className="leading-none">
-            <div className="font-display text-xl font-semibold tracking-tight">CardiRide</div>
-            <div className="mt-1 text-xs text-red-200">Mapúa University Intramuros</div>
+            <div className="font-display text-xl font-bold tracking-[-0.03em] text-[#FDFCF9] dark:text-[#EDE8E0]">
+              CardiRide
+            </div>
+            <div className="mt-1 text-xs text-[#FDFCF9]/80 dark:text-[#A8A097]">
+              Mapúa University Intramuros
+            </div>
           </div>
         </div>
 
-        <div className="relative max-w-md">
-          <h1 className="text-5xl font-semibold leading-[1.05] tracking-tight xl:text-6xl">
+        <div className="relative my-auto max-w-lg py-8">
+          <h1 className="font-display text-[52px] font-bold leading-[0.98] tracking-[-0.04em] text-[#FDFCF9] dark:text-[#EDE8E0] xl:text-[62px]">
             Mapúans moving Mapúans.
           </h1>
-          <ul className="mt-10 space-y-6">
-            {perks.map(({ Icon, title, body }) => (
-              <li key={title} className="flex gap-4">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/15">
-                  <Icon className="h-5 w-5 text-gold-400" />
+          <p className="mt-5 max-w-md text-[15px] leading-relaxed text-[#FDFCF9]/85 dark:text-[#A8A097]">
+            Campus carpooling engineered around verified institutional email, scheduled Manila corridors, and live Intramuros arrival tracking.
+          </p>
+
+          {/* Integrated route-timeline commitments */}
+          <div className="relative mt-9">
+            <span
+              aria-hidden
+              className="absolute bottom-7 left-[17px] top-5 w-px border-l-2 border-dotted border-[#FDFCF9]/30 dark:border-[#EDE8E0]/20"
+            />
+            <ul className="space-y-5">
+              {perks.map(({ Icon, title, body }) => (
+                <li key={title} className="relative flex items-start gap-4">
+                  <span className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#FDFCF9]/25 bg-[#6E1A2E]/90 text-[#FDE6A2] dark:border-[#EDE8E0]/15 dark:bg-[#161313] dark:text-[#F26C5C]">
+                    <Icon className="h-4 w-4" strokeWidth={2} />
+                  </span>
+                  <div className="pt-0.5">
+                    <div className="text-[14px] font-semibold tracking-[-0.015em] text-[#FDFCF9] dark:text-[#EDE8E0]">
+                      {title}
+                    </div>
+                    <p className="mt-0.5 text-[13px] leading-relaxed text-[#FDFCF9]/80 dark:text-[#A8A097]">
+                      {body}
+                    </p>
+                  </div>
+                </li>
+              ))}
+              <li className="relative flex items-center gap-4 pt-1">
+                <span className="relative z-10 flex h-9 w-9 shrink-0 items-center justify-center">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#F5B841] shadow-sm">
+                    <span className="h-2 w-2 rounded-full bg-[#7A1E2E] dark:bg-[#0A0909]" />
+                  </span>
                 </span>
-                <div>
-                  <div className="font-semibold">{title}</div>
-                  <p className="mt-0.5 text-sm leading-relaxed text-red-100/85">{body}</p>
+                <div className="text-xs font-semibold tracking-[-0.01em] text-[#FDE6A2] dark:text-[#F5B841]">
+                  Arriving at Mapúa University Intramuros
                 </div>
               </li>
-            ))}
-          </ul>
+            </ul>
+          </div>
         </div>
 
-        <p className="relative text-xs text-red-200/70">Carpool to Intramuros with people you can trust.</p>
+        <div className="relative flex items-center justify-between gap-4 text-xs text-[#FDFCF9]/75 dark:text-[#847B74]">
+          <span>Carpool to Intramuros with people you can trust.</span>
+        </div>
       </aside>
 
       {/* Form side */}
-      <div className="flex min-h-screen flex-col lg:min-h-0">
-        <div className="flex items-center gap-3 bg-cardinal-800 px-5 py-4 text-white lg:hidden">
-          <img
-            src="/cardiride-icon.png"
-            alt=""
-            className="h-10 w-10 rounded-xl bg-surface p-1 object-contain"
-          />
-          <div className="leading-none">
-            <div className="font-display text-lg font-semibold tracking-tight">CardiRide</div>
-            <div className="mt-1 text-[11px] text-red-200">Mapúans Moving Mapúans</div>
+      <div className="flex min-h-screen flex-col bg-paper lg:min-h-0">
+        {/* Mobile editorial header */}
+        <div className="relative overflow-hidden bg-[#5B1427] px-5 py-5 text-[#FDFCF9] dark:bg-[#0A0909] dark:text-[#EDE8E0] lg:hidden">
+          <CrimsonTrails variant="hero" />
+          <div className="relative flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <BrandMark size="md" />
+              <div className="leading-none">
+                <div className="font-display text-lg font-bold tracking-[-0.03em] text-[#FDFCF9] dark:text-[#EDE8E0]">
+                  CardiRide
+                </div>
+                <div className="mt-1 text-[11px] text-[#FDFCF9]/80 dark:text-[#A8A097]">
+                  Mapúans Moving Mapúans
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPreference(resolved === 'dark' ? 'light' : 'dark')}
+              aria-label={resolved === 'dark' ? 'Switch to daylight mode' : 'Switch to obsidian dark mode'}
+              className="rounded-full border border-[#FDFCF9]/25 bg-black/20 p-2 text-[#FDFCF9] transition hover:bg-black/30 dark:border-[#EDE8E0]/15 dark:bg-[#191616] dark:text-[#EDE8E0] dark:hover:bg-[#242020]"
+            >
+              {resolved === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
           </div>
         </div>
 
-        <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-8 sm:py-12">
+        {/* Desktop theme toggle corner */}
+        <div className="hidden justify-end px-8 pt-6 lg:flex">
+          <button
+            type="button"
+            onClick={() => setPreference(resolved === 'dark' ? 'light' : 'dark')}
+            title={resolved === 'dark' ? 'Switch to daylight mode' : 'Switch to obsidian dark mode'}
+            aria-label={resolved === 'dark' ? 'Switch to daylight mode' : 'Switch to obsidian dark mode'}
+            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-surface px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:text-slate-900"
+          >
+            {resolved === 'dark' ? (
+              <>
+                <Sun className="h-3.5 w-3.5" />
+                Daylight
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5" />
+                Obsidian
+              </>
+            )}
+          </button>
+        </div>
+
+        <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-8 sm:py-10">
           <div
             role="tablist"
             aria-label="Sign in or register"
-            className="relative mb-7 grid grid-cols-2 rounded-xl bg-slate-200/60 p-1 text-sm font-semibold"
+            className="relative mb-7 grid grid-cols-2 rounded-full border border-slate-200 bg-surface-2 p-1 text-[13px] font-semibold"
           >
             <span
               aria-hidden
-              className={`absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-lg bg-thumb shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.3,0.9,0.3,1)] ${
+              className={`absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-thumb shadow-thumb transition-transform duration-300 ease-apple ${
                 isRegister ? 'translate-x-full' : 'translate-x-0'
               }`}
             />
@@ -241,8 +318,8 @@ export const AuthView: React.FC = () => {
                   setMode(m);
                   setError(null);
                 }}
-                className={`relative z-10 rounded-lg py-2 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-600 ${
-                  mode === m ? 'text-accent' : 'text-slate-500 hover:text-slate-800'
+                className={`relative z-10 rounded-full py-2 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
+                  mode === m ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
                 {m === 'login' ? 'Sign in' : 'Register'}
@@ -251,12 +328,12 @@ export const AuthView: React.FC = () => {
           </div>
 
           <div className="mb-6">
-            <h2 className="text-2xl font-semibold tracking-tight text-slate-900">
+            <h2 className="text-[28px] font-bold tracking-[-0.03em] text-slate-900">
               {isRegister ? 'Create your Mapúa account' : 'Welcome back'}
             </h2>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-1.5 text-[14px] leading-relaxed text-slate-500">
               {isRegister
-                ? 'New accounts start with 100 free tickets.'
+                ? 'New accounts start with 100 free distance tickets.'
                 : 'Sign in with your Mapúa email to find or post a ride.'}
             </p>
           </div>
@@ -264,9 +341,9 @@ export const AuthView: React.FC = () => {
           {error && (
             <div
               role="alert"
-              className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800 animate-fade-in"
+              className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-50 p-3.5 text-sm text-rose-800 animate-fade-in"
             >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
               <span>{error}</span>
             </div>
           )}
@@ -274,9 +351,9 @@ export const AuthView: React.FC = () => {
           {info && (
             <div
               role="status"
-              className="mb-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 animate-fade-in"
+              className="mb-4 flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-50 p-3.5 text-sm text-emerald-900 animate-fade-in"
             >
-              <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+              <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
               <div>
                 <p>{info}</p>
                 {devVerifyUrl && (
@@ -328,7 +405,7 @@ export const AuthView: React.FC = () => {
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-600"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -403,10 +480,10 @@ export const AuthView: React.FC = () => {
                       type="button"
                       aria-pressed={initialMode === value}
                       onClick={() => setInitialMode(value)}
-                      className={`flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-600 ${
+                      className={`flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
                         initialMode === value
-                          ? 'border-cardinal-600 bg-cardinal-50 ring-1 ring-cardinal-600'
-                          : 'border-slate-300 bg-surface hover:border-slate-400'
+                          ? 'border-[#D62818] bg-cardinal-50 ring-1 ring-[#D62818]/50'
+                          : 'border-slate-200 bg-surface hover:border-slate-300'
                       }`}
                     >
                       <Icon
@@ -422,8 +499,8 @@ export const AuthView: React.FC = () => {
               </div>
 
               <Collapse open={isRegister && initialMode === 'DRIVER'}>
-                <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-surface p-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                     <Car className="h-4 w-4 text-accent" />
                     Your vehicle
                   </div>
@@ -466,7 +543,7 @@ export const AuthView: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label htmlFor="auth-seats" className="mb-1.5 block text-xs text-slate-600">
+                    <label htmlFor="auth-seats" className={labelCls}>
                       Passenger seats you can offer
                     </label>
                     <input

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, Compass, History, MapPin, Plus, Ticket } from 'lucide-react';
+import { ChevronDown, Compass, History, MapPin, Plus, Search, Ticket, X } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { Navbar, ActiveTab } from './components/Navbar';
 import { AuthView } from './components/AuthView';
@@ -11,14 +11,15 @@ import { LiveTripMap } from './components/LiveTripMap';
 import { WalletDashboard } from './components/WalletDashboard';
 import { AdminDispensingView } from './components/AdminDispensingView';
 import { ProfileSettings } from './components/ProfileSettings';
-import { EmptyState, Skeleton, Toast, btn, cardCls } from './components/ui';
+import { BrandMark, CrimsonTrails, EmptyState, Skeleton, Toast, btn, cardCls } from './components/ui';
+import { TicketColor, TICKET_TIERS } from './config/ticketTiers';
 import { Trip, TripBookingItem } from './types';
 import { apiRequest } from './services/api';
 
 type Banner = { type: 'success' | 'error'; text: string } | null;
 
 const TripCardSkeleton: React.FC = () => (
-  <div className={`${cardCls} space-y-5 p-5`} aria-hidden>
+  <div className={`${cardCls} space-y-5 p-6`} aria-hidden>
     <div className="flex items-start justify-between gap-4">
       <div className="flex-1 space-y-2.5">
         <Skeleton className="h-5 w-24 rounded-full" />
@@ -27,12 +28,12 @@ const TripCardSkeleton: React.FC = () => (
       </div>
       <Skeleton className="h-14 w-16" />
     </div>
-    <Skeleton className="h-24 w-full rounded-xl" />
+    <Skeleton className="h-24 w-full rounded-2xl" />
     <div className="space-y-2">
       <Skeleton className="h-10 w-full" />
       <Skeleton className="h-10 w-full" />
     </div>
-    <Skeleton className="h-10 w-full rounded-xl" />
+    <Skeleton className="h-10 w-full rounded-full" />
   </div>
 );
 
@@ -41,10 +42,12 @@ const PageHeading: React.FC<{
   children?: React.ReactNode;
   action?: React.ReactNode;
 }> = ({ title, children, action }) => (
-  <div className="flex flex-wrap items-end justify-between gap-3">
+  <div className="flex flex-wrap items-end justify-between gap-4">
     <div className="max-w-2xl">
-      <h2 className="text-[28px] font-semibold tracking-[-0.025em] text-slate-900">{title}</h2>
-      {children && <p className="mt-1.5 text-[15px] leading-relaxed text-slate-500">{children}</p>}
+      <h2 className="text-[28px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[32px]">
+        {title}
+      </h2>
+      {children && <p className="mt-1.5 text-[14px] leading-relaxed text-slate-500">{children}</p>}
     </div>
     {action}
   </div>
@@ -58,6 +61,8 @@ export default function App() {
   const [myDrivenTripsList, setMyDrivenTripsList] = useState<Trip[]>([]);
   const [tripsLoading, setTripsLoading] = useState(true);
   const [myBookings, setMyBookings] = useState<TripBookingItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [tierFilter, setTierFilter] = useState<'ALL' | TicketColor>('ALL');
   const [ratingTarget, setRatingTarget] = useState<{
     bookingId: string;
     targetName: string;
@@ -103,7 +108,9 @@ export default function App() {
   if (loading) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-paper">
-        <img src="/cardiride-icon.png" alt="" className="h-14 w-14 animate-pulse object-contain" />
+        <div className="animate-pulse">
+          <BrandMark size="lg" />
+        </div>
         <p className="text-sm text-slate-500">Loading CardiRide</p>
       </div>
     );
@@ -199,6 +206,21 @@ export default function App() {
   };
 
   const activeTrips = trips.filter((t) => t.status === 'SCHEDULED' || t.status === 'IN_PROGRESS');
+  const filteredBrowseTrips = activeTrips.filter((t) => {
+    if (tierFilter !== 'ALL' && t.ticket_color !== tierFilter) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    const haystack = [
+      t.origin_name,
+      t.driver_name,
+      t.driver_department,
+      ...t.pickup_points.map((p) => `${p.label} ${p.address}`),
+    ]
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+
   const activeDrivenTrips = myDrivenTripsList.filter(
     (t) => t.status === 'SCHEDULED' || t.status === 'IN_PROGRESS'
   );
@@ -222,7 +244,7 @@ export default function App() {
   );
   const isDriverMode = user.active_mode === 'DRIVER';
   const isAdmin = Boolean(user.is_admin || user.university_role === 'FACULTY');
-  const seatsOpen = trips.reduce((sum, t) => sum + t.available_seats, 0);
+  const seatsOpen = activeTrips.reduce((sum, t) => sum + t.available_seats, 0);
 
   const postTripButton = (
     <button type="button" onClick={() => setShowCreateModal(true)} className={btn('primary')}>
@@ -265,56 +287,38 @@ export default function App() {
         onModeError={(msg) => setBanner({ type: 'error', text: msg })}
       />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-8 sm:px-6 md:pb-16 lg:px-8">
-        <div key={activeTab} className="animate-fade-in space-y-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-7 sm:px-6 md:pb-16 lg:px-8">
+        <div key={activeTab} className="animate-fade-in space-y-7">
           {activeTab === 'browse' && (
             <>
-              <section className="relative overflow-hidden rounded-[28px] bg-cardinal-800 text-white shadow-card">
-                <svg
-                  aria-hidden
-                  viewBox="0 0 420 220"
-                  className="pointer-events-none absolute inset-y-0 right-0 hidden h-full w-[52%] md:block"
-                  preserveAspectRatio="xMaxYMid slice"
-                  fill="none"
-                >
-                  <path
-                    d="M10 190 C 90 190, 90 110, 170 118 S 290 170, 335 80 S 390 40, 410 36"
-                    stroke="rgba(255,255,255,0.28)"
-                    strokeWidth="3"
-                    strokeLinecap="round"
-                    strokeDasharray="2 9"
-                  />
-                  <circle cx="10" cy="190" r="6" fill="#7F1D1D" stroke="rgba(255,255,255,0.7)" strokeWidth="2.5" />
-                  <circle cx="170" cy="118" r="6" fill="#FBBF24" />
-                  <circle cx="335" cy="80" r="6" fill="#FBBF24" />
-                  <circle cx="410" cy="36" r="11" fill="#FBBF24" />
-                  <circle cx="410" cy="36" r="4" fill="#7F1D1D" />
-                </svg>
+              {/* Editorial dispatch hero — warm sunset-cardinal in Daylight, obsidian + crimson trails in Dark */}
+              <section className="relative overflow-hidden rounded-[26px] border border-black/10 bg-[#5B1427] text-[#FDFCF9] shadow-lift dark:border-[#EDE8E0]/[0.10] dark:bg-[#0A0909] dark:text-[#EDE8E0]">
+                <CrimsonTrails variant="hero" />
 
-                <div className="relative flex flex-col gap-8 p-7 sm:p-10 md:max-w-[62%]">
-                  <div>
-                    <h1 className="text-[34px] font-semibold leading-[1.06] tracking-[-0.03em] sm:text-5xl">
+                <div className="relative flex flex-col justify-between gap-8 p-7 sm:p-10 lg:flex-row lg:items-end">
+                  <div className="max-w-xl">
+                    <h1 className="font-display text-[34px] font-bold leading-[1.02] tracking-[-0.038em] text-[#FDFCF9] dark:text-[#EDE8E0] sm:text-5xl">
                       Rides to Mapúa Intramuros
                     </h1>
-                    <p className="mt-4 max-w-md text-[15px] leading-relaxed text-red-100/85 sm:text-[17px]">
-                      Pick a stop along the driver&apos;s route, preview your color-coded distance ticket, and reserve a seat at least 24 hours before departure.
+                    <p className="mt-3.5 max-w-lg text-[14px] leading-relaxed text-[#FDFCF9]/85 dark:text-[#A8A097] sm:text-[15px]">
+                      Pick an along-the-way stop, preview your color-coded distance ticket, and reserve a seat at least 24 hours before departure.
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-                    {!tripsLoading && trips.length > 0 && (
+                  <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
+                    {!tripsLoading && activeTrips.length > 0 && (
                       <dl className="flex gap-8">
                         <div>
-                          <dd className="font-display text-4xl font-semibold tracking-tight tabular-nums text-white">
-                            {trips.length}
+                          <dd className="font-display text-3xl font-bold tracking-tight tabular-nums text-[#FDFCF9] dark:text-[#EDE8E0] sm:text-4xl">
+                            {activeTrips.length}
                           </dd>
-                          <dt className="text-xs text-red-100/80">upcoming rides</dt>
+                          <dt className="text-xs font-medium text-[#FDFCF9]/95 dark:text-[#A8A097]">upcoming rides</dt>
                         </div>
                         <div>
-                          <dd className="font-display text-4xl font-semibold tracking-tight tabular-nums text-white">
+                          <dd className="font-display text-3xl font-bold tracking-tight tabular-nums text-[#FDFCF9] dark:text-[#F5B841] sm:text-4xl">
                             {seatsOpen}
                           </dd>
-                          <dt className="text-xs text-red-100/80">open seats</dt>
+                          <dt className="text-xs font-medium text-[#FDFCF9]/95 dark:text-[#A8A097]">open seats</dt>
                         </div>
                       </dl>
                     )}
@@ -332,6 +336,65 @@ export default function App() {
                 </div>
               </section>
 
+              {/* Corridor search & distance-tier filter strip */}
+              {!tripsLoading && activeTrips.length > 0 && (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="relative max-w-md flex-1">
+                    <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search origin, pick-up stop, or driver..."
+                      aria-label="Filter rides by origin, stop, or driver"
+                      className="w-full rounded-full border border-slate-200 bg-surface py-2 pl-10 pr-9 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-[#D62818] focus:outline-none focus:ring-2 focus:ring-[#D62818]/25"
+                    />
+                    {searchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery('')}
+                        aria-label="Clear search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:text-slate-900"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by ticket tier">
+                    <button
+                      type="button"
+                      onClick={() => setTierFilter('ALL')}
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                        tierFilter === 'ALL'
+                          ? 'bg-slate-900 text-paper'
+                          : 'border border-slate-200 bg-surface text-slate-500 hover:text-slate-900'
+                      }`}
+                    >
+                      All corridors
+                    </button>
+                    {TICKET_TIERS.map((tier) => {
+                      const active = tierFilter === tier.color;
+                      return (
+                        <button
+                          key={tier.color}
+                          type="button"
+                          onClick={() => setTierFilter(active ? 'ALL' : tier.color)}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                            active
+                              ? `${tier.badgeClass}`
+                              : 'border border-slate-200 bg-surface text-slate-500 hover:text-slate-900'
+                          }`}
+                        >
+                          <span className={`h-2 w-2 rounded-full ${tier.dotClass}`} aria-hidden />
+                          {tier.name.replace(' Ticket', '')} ({tier.distanceBracket})
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {tripsLoading ? (
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                   <TripCardSkeleton />
@@ -347,8 +410,27 @@ export default function App() {
                     ? 'Be the first to post a ride to Intramuros.'
                     : 'Switch to Driver mode to post the first ride to Intramuros.'}
                 </EmptyState>
+              ) : filteredBrowseTrips.length === 0 ? (
+                <EmptyState
+                  icon={<Search className="h-5 w-5" />}
+                  title="No matching corridors"
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setTierFilter('ALL');
+                      }}
+                      className={btn('secondary', 'sm')}
+                    >
+                      Reset filters
+                    </button>
+                  }
+                >
+                  Try clearing your corridor search or ticket tier filter to view all scheduled rides.
+                </EmptyState>
               ) : (
-                tripGrid(activeTrips, false)
+                tripGrid(filteredBrowseTrips, false)
               )}
             </>
           )}
@@ -361,14 +443,14 @@ export default function App() {
                     Manage your upcoming carpools or review completed rides, ticket payouts, and passenger ratings.
                   </PageHeading>
 
-                  <div className="inline-flex rounded-full bg-slate-200/75 p-1 text-sm font-medium">
+                  <div className="inline-flex rounded-full border border-slate-200 bg-surface-2 p-1 text-xs font-semibold">
                     <button
                       type="button"
                       onClick={() => setRidesView('upcoming')}
                       className={`rounded-full px-4 py-1.5 transition ${
                         ridesView === 'upcoming'
-                          ? 'bg-thumb text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-thumb text-slate-900 shadow-thumb'
+                          : 'text-slate-500 hover:text-slate-900'
                       }`}
                     >
                       Upcoming ({activeDrivenTrips.length})
@@ -378,8 +460,8 @@ export default function App() {
                       onClick={() => setRidesView('past')}
                       className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 transition ${
                         ridesView === 'past'
-                          ? 'bg-thumb text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-thumb text-slate-900 shadow-thumb'
+                          : 'text-slate-500 hover:text-slate-900'
                       }`}
                     >
                       <History className="h-3.5 w-3.5" />
@@ -417,14 +499,14 @@ export default function App() {
                     Track your upcoming reserved seats, view your 4-digit completion PIN, confirm arrival, or rate your drivers.
                   </PageHeading>
 
-                  <div className="inline-flex rounded-full bg-slate-200/75 p-1 text-sm font-medium">
+                  <div className="inline-flex rounded-full border border-slate-200 bg-surface-2 p-1 text-xs font-semibold">
                     <button
                       type="button"
                       onClick={() => setRidesView('upcoming')}
                       className={`rounded-full px-4 py-1.5 transition ${
                         ridesView === 'upcoming'
-                          ? 'bg-thumb text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-thumb text-slate-900 shadow-thumb'
+                          : 'text-slate-500 hover:text-slate-900'
                       }`}
                     >
                       Upcoming ({activeBookings.length})
@@ -434,8 +516,8 @@ export default function App() {
                       onClick={() => setRidesView('past')}
                       className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 transition ${
                         ridesView === 'past'
-                          ? 'bg-thumb text-slate-900 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-thumb text-slate-900 shadow-thumb'
+                          : 'text-slate-500 hover:text-slate-900'
                       }`}
                     >
                       <History className="h-3.5 w-3.5" />
@@ -525,20 +607,20 @@ export default function App() {
                         id="map-trip"
                         value={selectedMapTripId || ''}
                         onChange={(e) => setSelectedMapTripId(e.target.value)}
-                        className="max-w-[18rem] appearance-none truncate rounded-xl border border-slate-300 bg-surface dark:bg-slate-100 py-2.5 pl-4 pr-9 text-[15px] font-medium text-slate-900 transition hover:border-slate-400 focus:border-cardinal-600 focus:outline-none focus:ring-4 focus:ring-cardinal-600/15"
+                        className="max-w-[19rem] appearance-none truncate rounded-full border border-slate-200 bg-surface py-2 pl-4 pr-9 text-sm font-medium text-slate-900 transition hover:border-slate-300 focus:border-[#D62818] focus:outline-none focus:ring-2 focus:ring-[#D62818]/25"
                       >
                         {activeTrips.map((t) => (
                           <option key={t.id} value={t.id}>
-                            {t.origin_name} with {t.driver_name}
+                            {t.origin_name} · {t.driver_name}
                           </option>
                         ))}
                       </select>
-                      <ChevronDown className="pointer-events-none absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                      <ChevronDown className="pointer-events-none absolute right-3.5 top-2.5 h-4 w-4 text-slate-400" />
                     </div>
                   ) : undefined
                 }
               >
-                Follow the driver in real time, see each pick-up stop, chat with quick replies, and watch the ETA to Mapúa Intramuros update.
+                Follow the driver in real time, inspect each pick-up stop, coordinate in trip chat, and watch the ETA to Mapúa Intramuros update.
               </PageHeading>
 
               {selectedMapTripId ? (

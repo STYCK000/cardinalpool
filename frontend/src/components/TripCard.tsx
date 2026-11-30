@@ -119,8 +119,8 @@ export const TripCard: React.FC<TripCardProps> = ({
   };
 
   return (
-    <article className={`${cardCls} flex flex-col`}>
-      <div className="space-y-5 p-5">
+    <article className={`${cardCls} flex flex-col overflow-hidden`}>
+      <div className="space-y-5 p-5 sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -130,74 +130,78 @@ export const TripCard: React.FC<TripCardProps> = ({
                 {trip.driver_role === 'FACULTY' ? 'Faculty driver' : 'Student driver'}
               </span>
             </div>
-            <h3 className="mt-2 text-lg font-semibold leading-tight tracking-tight text-slate-900">
+            <h3 className="mt-2.5 text-[19px] font-bold leading-snug tracking-[-0.025em] text-slate-900">
               {trip.origin_name}
             </h3>
-            <p className="mt-0.5 text-sm text-slate-500">
+            <p className="mt-0.5 text-[13px] text-slate-500">
               to Mapúa Intramuros
-              {trip.distance_km ? ` • ${Number(trip.distance_km).toFixed(1)} km route` : ''}
+              {trip.distance_km ? ` · ${Number(trip.distance_km).toFixed(1)} km route` : ''}
             </p>
           </div>
 
-          <div className="shrink-0 rounded-xl bg-gold-400/15 px-3 py-2 text-center ring-1 ring-gold-500/30">
-            <div className="flex items-center justify-center gap-1 text-lg font-semibold tabular-nums text-amber-900">
-              <Ticket className="h-4 w-4 text-gold-600" />
+          <div className="shrink-0 rounded-2xl border border-amber-500/30 bg-amber-50 px-3.5 py-2 text-center">
+            <div className="flex items-center justify-center gap-1.5 font-display text-lg font-bold tabular-nums text-amber-900">
+              <Ticket className="h-4 w-4 text-gold-400" />
               {isOwnTrip ? trip.ticket_cost : previewTier.ticketCost}
             </div>
-            <div className="text-[11px] text-amber-800/70">tickets / seat</div>
+            <div className="text-[11px] font-medium text-amber-800/80">tickets / seat</div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-slate-50 p-3.5 text-sm">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-2xl border border-slate-200/80 bg-surface-2 p-4 text-sm">
           <div className="flex items-start gap-2.5">
             <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
             <div>
               <div className="font-semibold leading-tight text-slate-900">{dayLabel}</div>
-              <div className="text-xs text-slate-500">{timeLabel}</div>
+              <div className="mt-0.5 text-xs tabular-nums text-slate-500">{timeLabel}</div>
             </div>
           </div>
 
           <div>
-            <div className="flex items-center gap-1" aria-hidden>
+            <div className="flex items-center gap-1.5" aria-hidden>
               {Array.from({ length: trip.total_seats }).map((_, i) => (
                 <span
                   key={i}
                   className={`h-2.5 w-2.5 rounded-full ${
-                    i < seatsTaken ? 'bg-cardinal-700' : 'border-2 border-slate-300 bg-surface'
+                    i < seatsTaken
+                      ? 'bg-[#D62818]'
+                      : 'border border-slate-400 bg-transparent'
                   }`}
                 />
               ))}
             </div>
-            <div className="mt-1 text-xs text-slate-600">
-              <span className="font-semibold text-slate-900">{trip.available_seats}</span> of{' '}
-              {trip.total_seats} seats open
+            <div className="mt-1.5 text-xs text-slate-500">
+              <span className="font-semibold tabular-nums text-slate-900">{trip.available_seats}</span> of{' '}
+              <span className="tabular-nums">{trip.total_seats}</span> seats open
             </div>
           </div>
 
-          <div className="col-span-2 flex items-center gap-2.5 border-t border-slate-200/80 pt-3">
+          <div className="col-span-2 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500">
             <Car className="h-4 w-4 shrink-0 text-slate-400" />
-            <div className="min-w-0 text-xs text-slate-600">
-              <span className="font-semibold text-slate-900">{trip.driver_name}</span>
-              {trip.driver_avg_rating != null && (
-                <span className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
-                  <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
-                  {trip.driver_avg_rating.toFixed(1)}
-                  {trip.driver_rating_count ? ` (${trip.driver_rating_count})` : ''}
-                </span>
-              )}
-              <span className="mx-1.5 text-slate-300">|</span>
+            <span className="font-semibold text-slate-900">{trip.driver_name}</span>
+            {trip.driver_avg_rating != null && (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-500/30">
+                <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                {trip.driver_avg_rating.toFixed(1)}
+                {trip.driver_rating_count ? ` (${trip.driver_rating_count})` : ''}
+              </span>
+            )}
+            <span className="text-slate-300">·</span>
+            <span>
               {trip.vehicle_color} {trip.vehicle_make} {trip.vehicle_model}
-              <span className="ml-1.5 rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-slate-700 ring-1 ring-slate-200">
+            </span>
+            {trip.vehicle_plate_number && (
+              <span className="rounded border border-slate-200 bg-surface px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
                 {trip.vehicle_plate_number}
               </span>
-            </div>
+            )}
           </div>
         </div>
 
         {isOwnTrip && (
-          <div className="space-y-3 rounded-xl border border-cardinal-100 bg-cardinal-50/50 p-3.5">
+          <div className="space-y-3 rounded-2xl border border-cardinal-200 bg-cardinal-50 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-sm font-semibold text-accent">
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
                 <UserCheck className="h-4 w-4 text-accent" />
                 Riders on this trip ({bookedRiders.length})
               </div>
@@ -216,11 +220,11 @@ export const TripCard: React.FC<TripCardProps> = ({
                 Nobody has booked yet. Riders and their pick-up stops will show up here.
               </p>
             ) : (
-              <ul className="space-y-2">
+              <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-surface">
                 {bookedRiders.map((b) => (
                   <li
                     key={b.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-surface p-3"
+                    className="flex flex-wrap items-center justify-between gap-3 p-3.5"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900">
@@ -228,7 +232,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                         <Pill>{b.rider_role === 'FACULTY' ? 'Faculty' : 'Student'}</Pill>
                         <TicketBadge color={b.ticket_color} showPayout />
                         {b.rider_avg_rating != null && (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-500/30">
                             <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
                             {b.rider_avg_rating.toFixed(1)}
                           </span>
@@ -243,13 +247,13 @@ export const TripCard: React.FC<TripCardProps> = ({
                       {b.rider_department && (
                         <div className="text-xs text-slate-500">
                           {b.rider_department}
-                          {b.rider_university_id ? `, ID ${b.rider_university_id}` : ''}
+                          {b.rider_university_id ? ` · ID ${b.rider_university_id}` : ''}
                         </div>
                       )}
-                      <div className="flex items-start gap-1.5 pt-0.5 text-xs font-semibold text-accent">
-                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-600" />
+                      <div className="flex items-start gap-1.5 pt-0.5 text-xs font-semibold text-slate-900">
+                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-400" />
                         <span>
-                          {b.pickup_sequence ? `Stop ${b.pickup_sequence} at ` : ''}
+                          {b.pickup_sequence ? `Stop ${b.pickup_sequence} · ` : ''}
                           {b.pickup_label}
                           {b.distance_km ? ` (${Number(b.distance_km).toFixed(1)} km)` : ''}
                           {b.pickup_address && (
@@ -270,7 +274,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                       </button>
                     )}
                     {trip.status === 'COMPLETED' && b.driver_has_rated && (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
                         <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
                         Rated {b.driver_rating_stars}/5
                       </span>
@@ -296,7 +300,7 @@ export const TripCard: React.FC<TripCardProps> = ({
             )}
 
             {showCompletePanel && trip.status === 'IN_PROGRESS' && (
-              <div className="space-y-3 rounded-xl border border-amber-200 bg-surface p-3.5">
+              <div className="space-y-3 rounded-xl border border-amber-500/35 bg-surface p-4">
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
                   <KeyRound className="h-4 w-4 text-accent" />
                   Confirm arrival to release held tickets
@@ -313,9 +317,9 @@ export const TripCard: React.FC<TripCardProps> = ({
                     {activeRiders.map((b) => (
                       <div
                         key={b.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-surface-2 px-3 py-2 text-xs"
                       >
-                        <div className="font-medium text-slate-800">{b.rider_name}</div>
+                        <div className="font-medium text-slate-900">{b.rider_name}</div>
                         {b.rider_confirmed ? (
                           <Pill tone="green">Confirmed by rider</Pill>
                         ) : (
@@ -331,7 +335,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                                 [b.id]: e.target.value.replace(/\D/g, '').slice(0, 4),
                               }))
                             }
-                            className="w-28 rounded-lg border border-slate-300 bg-surface px-2.5 py-1.5 text-center font-mono text-sm font-semibold tracking-widest text-slate-900 focus:border-cardinal-600 focus:outline-none focus:ring-2 focus:ring-cardinal-600/20"
+                            className="w-28 rounded-lg border border-slate-300 bg-surface px-2.5 py-1.5 text-center font-mono text-sm font-semibold tracking-widest text-slate-900 focus:border-[#D62818] focus:outline-none focus:ring-2 focus:ring-[#D62818]/25"
                           />
                         )}
                       </div>
@@ -362,22 +366,22 @@ export const TripCard: React.FC<TripCardProps> = ({
         )}
 
         <fieldset className="min-w-0">
-          <legend className="mb-2.5 text-xs font-semibold text-slate-700">
+          <legend className="mb-2.5 text-xs font-semibold text-slate-600">
             {isOwnTrip ? 'Your route' : 'Choose where you get picked up'}
           </legend>
 
           <div className="relative">
             <span
               aria-hidden
-              className="absolute bottom-4 left-[11px] top-4 w-0.5 rounded-full bg-slate-200"
+              className="absolute bottom-5 left-[22.5px] top-5 w-px bg-slate-200"
             />
 
-            <div className="relative flex items-center gap-3 py-1.5">
+            <div className="relative flex items-center gap-3 border border-transparent px-2.5 py-1.5">
               <span className="flex h-6 w-6 shrink-0 items-center justify-center">
-                <span className="h-3 w-3 rounded-full border-[3px] border-emerald-600 bg-surface" />
+                <span className="h-2.5 w-2.5 rounded-full border-2 border-emerald-400 bg-surface" />
               </span>
               <div className="min-w-0">
-                <div className="truncate text-sm font-semibold text-slate-800">{trip.origin_name}</div>
+                <div className="truncate text-sm font-semibold text-slate-900">{trip.origin_name}</div>
                 <div className="text-[11px] text-slate-500">Driver starts here</div>
               </div>
             </div>
@@ -394,14 +398,14 @@ export const TripCard: React.FC<TripCardProps> = ({
               return (
                 <label
                   key={stop.id}
-                  className={`relative my-1 flex items-center gap-3 rounded-xl border px-2 py-2 transition-colors duration-150 focus-within:ring-2 focus-within:ring-cardinal-600/40 ${
+                  className={`relative my-1 flex items-center gap-3 rounded-xl border px-2.5 py-2 transition duration-150 focus-within:ring-2 focus-within:ring-[#D62818]/40 ${
                     isOwnTrip ? 'cursor-default' : 'cursor-pointer'
                   } ${
                     selected
-                      ? 'border-cardinal-600 bg-cardinal-50/70'
+                      ? 'border-[#D62818] bg-cardinal-50'
                       : isOwnTrip
                         ? 'border-transparent'
-                        : 'border-transparent hover:bg-slate-50'
+                        : 'border-transparent hover:bg-surface-2'
                   }`}
                 >
                   {!isOwnTrip && (
@@ -415,8 +419,10 @@ export const TripCard: React.FC<TripCardProps> = ({
                     />
                   )}
                   <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold transition-colors duration-150 ${
-                      selected ? 'bg-cardinal-700 text-white' : 'bg-gold-400 text-[#1d1d1f]'
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold transition-colors duration-150 ${
+                      selected
+                        ? 'bg-[#D62818] text-[#EDE8E0]'
+                        : 'bg-gold-400 text-[#0A0909]'
                     }`}
                   >
                     {idx + 1}
@@ -432,7 +438,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                       )}
                     </div>
                     <div className="truncate text-[11px] text-slate-500">
-                      {stop.address} • ~{stopKm} km to campus
+                      {stop.address} · ~{stopKm} km to campus
                     </div>
                   </div>
                   <span className="shrink-0 text-xs font-medium tabular-nums text-slate-500">
@@ -442,12 +448,12 @@ export const TripCard: React.FC<TripCardProps> = ({
               );
             })}
 
-            <div className="relative flex items-center gap-3 py-1.5">
+            <div className="relative flex items-center gap-3 border border-transparent px-2.5 py-1.5">
               <span className="flex h-6 w-6 shrink-0 items-center justify-center">
-                <span className="h-3 w-3 rounded-full bg-cardinal-700 ring-4 ring-cardinal-100" />
+                <span className="h-3 w-3 rounded-full bg-[#D62818] ring-4 ring-[#D62818]/20" />
               </span>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-800">Mapúa Intramuros</div>
+                <div className="text-sm font-semibold text-slate-900">Mapúa Intramuros</div>
                 <div className="text-[11px] text-slate-500">Final stop</div>
               </div>
             </div>
@@ -455,7 +461,7 @@ export const TripCard: React.FC<TripCardProps> = ({
         </fieldset>
 
         {!isOwnTrip && !isEnded && (
-          <div className={`rounded-xl border p-3.5 text-xs ${previewTier.borderClass} ${previewTier.surfaceClass}`}>
+          <div className={`rounded-2xl border p-4 text-xs ${previewTier.borderClass} ${previewTier.surfaceClass}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-semibold text-slate-900">
                 <Route className="h-3.5 w-3.5 text-accent" />
@@ -471,17 +477,18 @@ export const TripCard: React.FC<TripCardProps> = ({
                   ~{estimatedPickupDistanceKm} km from {selectedStop?.label || 'stop'}
                 </span>
               </div>
-              <div className="font-semibold tabular-nums text-slate-900">
+              <div className="whitespace-nowrap font-semibold tabular-nums text-slate-900">
                 {previewTier.ticketCost} tickets held
               </div>
             </div>
 
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-900/[0.08] pt-2">
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5">
               <span className="text-slate-600">
-                Your wallet: <strong className="tabular-nums text-slate-900">{riderTicketBalance} tickets</strong>
+                Your wallet:{' '}
+                <strong className="tabular-nums text-slate-900">{riderTicketBalance} tickets</strong>
               </span>
               {hasEnoughTickets ? (
-                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300">
+                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Enough tickets ({riderTicketBalance - previewTier.ticketCost} left after hold)
                 </span>
@@ -496,21 +503,21 @@ export const TripCard: React.FC<TripCardProps> = ({
         )}
 
         {!isOwnTrip && trip.booking_eligible === false && trip.booking_window_reason && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
             <span>{trip.booking_window_reason}</span>
           </div>
         )}
       </div>
 
-      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-slate-100 px-5 py-4">
+      <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-slate-200/80 bg-surface-2/60 px-5 py-3.5 sm:px-6">
         {!isEnded ? (
           <button type="button" onClick={() => onOpenMap(trip.id)} className={btn('secondary', 'sm')}>
             <MapPin className="h-3.5 w-3.5 text-accent" />
             Live route and ETA
           </button>
         ) : (
-          <span className="text-xs font-medium text-slate-400">
+          <span className="text-xs font-medium text-slate-500">
             {trip.status === 'COMPLETED' ? 'Trip completed' : 'Trip cancelled'}
           </span>
         )}

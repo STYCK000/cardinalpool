@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { BrandMark } from './ui';
 
 export type ActiveTab = 'browse' | 'my-trips' | 'map' | 'wallet' | 'admin' | 'profile';
 
@@ -69,21 +70,21 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
 
   return (
     <>
-      <header className="glass sticky top-0 z-40 border-b border-slate-900/[0.08]">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
+      <header className="glass sticky top-0 z-40 border-b border-slate-200/80">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:px-5 lg:px-8">
           <button
             type="button"
             onClick={() => onSelectTab('browse')}
-            className="flex items-center gap-2.5 rounded-xl transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-600 focus-visible:ring-offset-2"
+            className="flex shrink-0 items-center gap-2 rounded-xl transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
             aria-label="CardiRide home"
           >
-            <img src="/cardiride-icon.png" alt="" className="h-8 w-8 rounded-[10px] object-contain" />
-            <span className="hidden font-display text-[17px] font-semibold tracking-tight text-slate-900 sm:block">
+            <BrandMark size="sm" />
+            <span className="hidden font-display text-[17px] font-bold tracking-[-0.03em] text-slate-900 lg:block">
               CardiRide
             </span>
           </button>
 
-          <nav className="ml-3 hidden items-center gap-0.5 md:flex" aria-label="Primary">
+          <nav className="ml-1 hidden items-center gap-0.5 md:flex lg:ml-2 lg:gap-1" aria-label="Primary">
             {navItems.map(({ id, label, Icon }) => {
               const active = activeTab === id;
               return (
@@ -92,39 +93,42 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
                   type="button"
                   onClick={() => onSelectTab(id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[14px] font-medium tracking-[-0.01em] transition duration-200 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-600 ${
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12.5px] font-medium tracking-[-0.01em] transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] xl:px-3 xl:text-[13px] ${
                     active
-                      ? 'bg-slate-900/[0.07] text-slate-900'
-                      : 'text-slate-500 hover:bg-slate-900/[0.04] hover:text-slate-900'
+                      ? 'bg-surface-2 text-slate-900 ring-1 ring-inset ring-slate-200'
+                      : 'text-slate-500 hover:bg-surface-2/60 hover:text-slate-900'
                   }`}
                 >
-                  <Icon className="h-[17px] w-[17px]" strokeWidth={active ? 2.1 : 1.8} />
+                  <Icon
+                    className={`h-[15px] w-[15px] shrink-0 ${active ? 'text-[#D62818]' : ''}`}
+                    strokeWidth={active ? 2.1 : 1.8}
+                  />
                   {label}
                 </button>
               );
             })}
           </nav>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 lg:gap-2">
             <button
               type="button"
               onClick={() => onSelectTab('wallet')}
               title="Cardinal ticket balance"
-              className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/[0.05] px-3 py-1.5 text-[13px] font-semibold tabular-nums text-slate-900 transition duration-200 hover:bg-slate-900/[0.09] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-600"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-surface-2 px-2.5 py-1.5 text-[12.5px] font-semibold tabular-nums text-slate-900 transition duration-200 hover:bg-surface-3 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] xl:px-3 xl:text-[13px]"
             >
-              <Ticket className="h-4 w-4 text-gold-600" strokeWidth={2} />
+              <Ticket className="h-3.5 w-3.5 text-gold-400" strokeWidth={2.1} />
               {user.ticket_balance}
-              <span className="hidden text-xs font-medium text-slate-500 sm:inline">tickets</span>
+              <span className="hidden text-xs font-normal text-slate-500 xl:inline">tickets</span>
             </button>
 
             <div
               role="group"
               aria-label="Switch between rider and driver mode"
-              className="relative grid grid-cols-2 rounded-full bg-slate-900/[0.06] p-0.5 text-[13px] font-medium"
+              className="relative grid shrink-0 grid-cols-2 rounded-full border border-slate-200 bg-surface-2 p-0.5 text-[12px] font-semibold"
             >
               <span
                 aria-hidden
-                className={`absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full bg-thumb shadow-thumb transition-transform duration-[450ms] ease-apple ${
+                className={`absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full bg-thumb shadow-thumb transition-transform duration-300 ease-apple ${
                   shownMode === 'DRIVER' ? 'translate-x-full' : 'translate-x-0'
                 }`}
               />
@@ -134,8 +138,8 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
                   type="button"
                   aria-pressed={shownMode === m}
                   onClick={() => handleSelectMode(m)}
-                  className={`relative z-10 rounded-full px-3.5 py-1 transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-600 ${
-                    shownMode === m ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'
+                  className={`relative z-10 whitespace-nowrap rounded-full px-2.5 py-1 text-center transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] xl:px-3.5 ${
+                    shownMode === m ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'
                   }`}
                 >
                   {m === 'RIDER' ? 'Rider' : 'Driver'}
@@ -146,14 +150,14 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
             <button
               type="button"
               onClick={() => setPreference(resolved === 'dark' ? 'light' : 'dark')}
-              title={resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              aria-label={resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="hidden rounded-full p-2 text-slate-500 transition duration-200 hover:bg-slate-900/[0.05] hover:text-slate-900 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-600 sm:inline-flex"
+              title={resolved === 'dark' ? 'Switch to daylight mode' : 'Switch to obsidian dark mode'}
+              aria-label={resolved === 'dark' ? 'Switch to daylight mode' : 'Switch to obsidian dark mode'}
+              className="hidden rounded-full p-2 text-slate-500 transition duration-200 hover:bg-surface-2 hover:text-slate-900 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] sm:inline-flex"
             >
               {resolved === 'dark' ? (
-                <Sun className="h-[18px] w-[18px]" strokeWidth={1.8} />
+                <Sun className="h-[17px] w-[17px]" strokeWidth={1.8} />
               ) : (
-                <Moon className="h-[18px] w-[18px]" strokeWidth={1.8} />
+                <Moon className="h-[17px] w-[17px]" strokeWidth={1.8} />
               )}
             </button>
 
@@ -162,9 +166,9 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
               onClick={logout}
               title="Sign out"
               aria-label="Sign out"
-              className="rounded-full p-2 text-slate-500 transition duration-200 hover:bg-slate-900/[0.05] hover:text-slate-900 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-600"
+              className="rounded-full p-2 text-slate-500 transition duration-200 hover:bg-surface-2 hover:text-slate-900 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
             >
-              <LogOut className="h-[18px] w-[18px]" strokeWidth={1.8} />
+              <LogOut className="h-[17px] w-[17px]" strokeWidth={1.8} />
             </button>
           </div>
         </div>
@@ -172,7 +176,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
 
       <nav
         aria-label="Primary"
-        className="glass fixed inset-x-0 bottom-0 z-40 border-t border-slate-900/[0.08] pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="glass fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         <div className={`mx-auto grid max-w-md ${isAdmin ? 'grid-cols-6' : 'grid-cols-5'}`}>
           {navItems.map(({ id, short, Icon }) => {
@@ -183,12 +187,12 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
                 type="button"
                 onClick={() => onSelectTab(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10px] font-medium transition-colors duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cardinal-600 ${
-                  active ? 'text-accent' : 'text-slate-400'
+                className={`flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10px] font-medium transition-colors duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D62818] ${
+                  active ? 'text-[#D62818] dark:text-[#F26C5C]' : 'text-slate-400'
                 }`}
               >
                 <Icon
-                  className={`h-[22px] w-[22px] transition-transform duration-300 ${active ? 'scale-105' : ''}`}
+                  className={`h-[21px] w-[21px] transition-transform duration-200 ${active ? 'scale-105' : ''}`}
                   strokeWidth={active ? 2.1 : 1.7}
                 />
                 {short}

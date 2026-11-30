@@ -2,12 +2,6 @@ import React, { useEffect, useRef } from 'react';
 import { Marker, Popup, TileLayer } from 'react-leaflet';
 import L from 'leaflet';
 
-/**
- * Shared map pieces so the trip editor and the live map look the same.
- * Marker wrappers have zero size and the chip centers itself on the coordinate,
- * so labels of any length stay anchored correctly.
- */
-
 const chipIcon = (variant: string, html: string) =>
   L.divIcon({
     className: 'cr-marker',
@@ -32,22 +26,22 @@ export const stopIcon = (num: number) =>
   });
 
 /**
- * Top-down Grab / inDrive-style CardiRide car SVG marker rotated to match road heading.
+ * Top-down Cardinal Red car SVG marker rotated to match road heading.
  */
 export const createCarIcon = (headingDeg = 0) =>
   L.divIcon({
     className: 'cr-car-marker',
     html: `
       <div style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;">
-        <div style="position:absolute;inset:2px;border-radius:9999px;background:rgba(185,28,28,0.18);animation:ping 1.8s cubic-bezier(0,0,0.2,1) infinite;"></div>
-        <div style="transform:rotate(${Math.round(headingDeg)}deg);transition:transform 300ms ease-out;filter:drop-shadow(0 4px 6px rgba(15,23,42,0.45));">
+        <div style="position:absolute;inset:2px;border-radius:9999px;background:rgba(214,40,24,0.24);animation:ping 1.8s cubic-bezier(0,0,0.2,1) infinite;"></div>
+        <div style="transform:rotate(${Math.round(headingDeg)}deg);transition:transform 300ms ease-out;filter:drop-shadow(0 4px 8px rgba(0,0,0,0.55));">
           <svg width="32" height="32" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect x="9" y="3" width="18" height="30" rx="6.5" fill="#B91C1C" stroke="#FFFFFF" stroke-width="2"/>
-            <path d="M12 11.5C12 9.8 13.5 8.5 18 8.5C22.5 8.5 24 9.8 24 11.5L23.2 15.2H12.8L12 11.5Z" fill="#0F172A"/>
-            <rect x="13" y="16.5" width="10" height="7" rx="2" fill="#991B1B"/>
-            <path d="M13 24.5H23L23.6 27.5C23.6 28.4 22.8 29 21.8 29H14.2C13.2 29 12.4 28.4 12.4 27.5L13 24.5Z" fill="#1E293B"/>
-            <rect x="11.5" y="4.8" width="3.5" height="2" rx="1" fill="#FDE68A"/>
-            <rect x="21" y="4.8" width="3.5" height="2" rx="1" fill="#FDE68A"/>
+            <rect x="9" y="3" width="18" height="30" rx="6.5" fill="#D62818" stroke="#EDE8E0" stroke-width="2"/>
+            <path d="M12 11.5C12 9.8 13.5 8.5 18 8.5C22.5 8.5 24 9.8 24 11.5L23.2 15.2H12.8L12 11.5Z" fill="#0A0909"/>
+            <rect x="13" y="16.5" width="10" height="7" rx="2" fill="#9E170C"/>
+            <path d="M13 24.5H23L23.6 27.5C23.6 28.4 22.8 29 21.8 29H14.2C13.2 29 12.4 28.4 12.4 27.5L13 24.5Z" fill="#181515"/>
+            <rect x="11.5" y="4.8" width="3.5" height="2" rx="1" fill="#F5B841"/>
+            <rect x="21" y="4.8" width="3.5" height="2" rx="1" fill="#F5B841"/>
           </svg>
         </div>
       </div>
@@ -76,10 +70,6 @@ interface SmoothCarMarkerProps {
   durationMs?: number;
 }
 
-/**
- * Smoothly glides the driver's car marker between GPS updates using requestAnimationFrame
- * and rotates the car along the road heading (Grab / inDrive style).
- */
 export const SmoothCarMarker: React.FC<SmoothCarMarkerProps> = ({
   position,
   heading,
@@ -114,7 +104,6 @@ export const SmoothCarMarker: React.FC<SmoothCarMarkerProps> = ({
     const startTime = performance.now();
     const animate = (now: number) => {
       const t = Math.min(1, (now - startTime) / durationMs);
-      // Smooth ease-out curve for natural vehicle motion
       const ease = 1 - Math.pow(1 - t, 3);
       const lat = from[0] + (to[0] - from[0]) * ease;
       const lng = from[1] + (to[1] - from[1]) * ease;
@@ -161,8 +150,8 @@ export const BaseTiles: React.FC = () => (
   />
 );
 
-/** White casing under the red line keeps the route readable on busy streets. */
+/** Luminous warm-bone casing under the Cardinal Red trail keeps routes crisp on both obsidian and daylight maps. */
 export const routeStyles = {
-  casing: { color: '#ffffff', weight: 9, opacity: 0.95 },
-  line: { color: '#B91C1C', weight: 5, opacity: 1 },
+  casing: { color: '#EDE8E0', weight: 9, opacity: 0.92 },
+  line: { color: '#D62818', weight: 5, opacity: 1 },
 };

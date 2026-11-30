@@ -123,7 +123,7 @@ export const WalletDashboard: React.FC = () => {
       value: wallet.heldTickets,
       note: 'Held in escrow until ride arrival',
       Icon: Lock,
-      iconCls: 'text-gold-600',
+      iconCls: 'text-gold-400',
       valueCls: 'text-slate-900',
     },
     {
@@ -131,7 +131,7 @@ export const WalletDashboard: React.FC = () => {
       value: `+${wallet.totalEarned}`,
       note: 'Bonuses, trip payouts and releases',
       Icon: ArrowDownLeft,
-      iconCls: 'text-emerald-600',
+      iconCls: 'text-emerald-500',
       valueCls: 'text-emerald-700',
     },
     {
@@ -139,7 +139,7 @@ export const WalletDashboard: React.FC = () => {
       value: `-${wallet.totalSpent}`,
       note: 'Bookings and cash redemptions',
       Icon: ArrowUpRight,
-      iconCls: 'text-rose-600',
+      iconCls: 'text-rose-500',
       valueCls: 'text-rose-700',
     },
   ];
@@ -148,8 +148,10 @@ export const WalletDashboard: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="max-w-2xl">
-          <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Ticket wallet</h2>
-          <p className="mt-1 text-sm leading-relaxed text-slate-500">
+          <h2 className="text-[28px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[32px]">
+            Ticket wallet
+          </h2>
+          <p className="mt-1.5 text-[14px] leading-relaxed text-slate-500">
             Track your incoming, outgoing, and held tickets. Distance-based color-coded tickets determine exact cash payouts when drivers turn in collected tickets.
           </p>
         </div>
@@ -164,8 +166,8 @@ export const WalletDashboard: React.FC = () => {
           role={notice.type === 'error' ? 'alert' : 'status'}
           className={`rounded-2xl border px-4 py-3 text-sm font-medium ${
             notice.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-rose-200 bg-rose-50 text-rose-800'
+              ? 'border-emerald-500/30 bg-emerald-50 text-emerald-900'
+              : 'border-rose-500/30 bg-rose-50 text-rose-800'
           }`}
         >
           {notice.text}
@@ -173,20 +175,20 @@ export const WalletDashboard: React.FC = () => {
       )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div className="flex flex-col justify-between rounded-3xl bg-cardinal-800 p-6 text-white shadow-card">
-          <div className="flex items-center justify-between text-sm font-medium text-red-100">
+        <div className="flex flex-col justify-between rounded-[22px] border border-[#D62818]/40 bg-[#0A0909] p-6 text-[#EDE8E0] shadow-card">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#A8A097]">
             Available balance
-            <Ticket className="h-5 w-5 text-gold-400" />
+            <Ticket className="h-5 w-5 text-[#F5B841]" />
           </div>
           <div className="mt-6">
-            <div className="font-display text-5xl font-semibold tabular-nums tracking-tight text-gold-400">
+            <div className="font-display text-5xl font-bold tabular-nums tracking-[-0.04em] text-[#F5B841]">
               {wallet.ticketBalance}
             </div>
-            <div className="mt-1 text-sm text-red-200">Cardinal tickets</div>
+            <div className="mt-1 text-sm text-[#A8A097]">Cardinal tickets</div>
           </div>
         </div>
 
-        <dl className={`${cardCls} grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-3 sm:divide-x sm:divide-y-0`}>
+        <dl className={`${cardCls} grid grid-cols-1 divide-y divide-slate-200 sm:grid-cols-3 sm:divide-x sm:divide-y-0`}>
           {stats.map(({ label, value, note, Icon, iconCls, valueCls }) => (
             <div key={label} className="flex flex-col justify-between gap-4 p-5">
               <dt className="flex items-center justify-between text-xs font-medium text-slate-500">
@@ -194,7 +196,9 @@ export const WalletDashboard: React.FC = () => {
                 <Icon className={`h-4 w-4 ${iconCls}`} />
               </dt>
               <div>
-                <dd className={`font-display text-3xl font-semibold tabular-nums ${valueCls}`}>{value}</dd>
+                <dd className={`font-display text-3xl font-bold tabular-nums tracking-tight ${valueCls}`}>
+                  {value}
+                </dd>
                 <p className="mt-1 text-xs leading-snug text-slate-500">{note}</p>
               </div>
             </div>
@@ -202,10 +206,12 @@ export const WalletDashboard: React.FC = () => {
         </dl>
       </div>
 
-      <section className={`${cardCls} space-y-3 p-5`}>
+      <section className={`${cardCls} space-y-3 p-5 sm:p-6`}>
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">Distance-based ticket color guide</h3>
-          <p className="text-xs text-slate-500">
+          <h3 className="text-sm font-bold tracking-[-0.015em] text-slate-900">
+            Distance-based ticket color guide
+          </h3>
+          <p className="mt-0.5 text-xs text-slate-500">
             Each ticket color reflects the trip distance tier and fixed PHP cash payout for drivers.
           </p>
         </div>
@@ -214,10 +220,10 @@ export const WalletDashboard: React.FC = () => {
 
       {showDriverSection && (
         <section className={`${cardCls} overflow-hidden`}>
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
             <div>
-              <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-                <Banknote className="h-5 w-5 text-emerald-600" />
+              <h3 className="flex items-center gap-2 text-base font-bold tracking-[-0.02em] text-slate-900">
+                <Banknote className="h-5 w-5 text-emerald-500" />
                 Driver collected tickets &amp; cash payout
               </h3>
               <p className="mt-0.5 text-xs text-slate-500">
@@ -235,7 +241,7 @@ export const WalletDashboard: React.FC = () => {
             </button>
           </div>
 
-          <div className="grid gap-4 p-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="grid gap-4 p-5 sm:p-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {payout.breakdown.map((row) => {
                 const tierMeta = TICKET_TIERS.find((t) => t.color === row.color) ?? TICKET_TIERS[0];
@@ -246,14 +252,16 @@ export const WalletDashboard: React.FC = () => {
                   >
                     <TicketBadge color={row.color} />
                     <div className="mt-3 flex items-baseline justify-between">
-                      <span className="font-display text-3xl font-semibold tabular-nums text-slate-900">
+                      <span className="font-display text-3xl font-bold tabular-nums text-slate-900">
                         {row.count}
                       </span>
-                      <span className="text-xs font-medium text-slate-500">× ₱{row.unitPayoutPhp}</span>
+                      <span className="text-xs font-medium tabular-nums text-slate-500">
+                        × ₱{row.unitPayoutPhp}
+                      </span>
                     </div>
                     <div className="mt-1 flex items-center justify-between text-xs">
                       <span className="text-slate-500">{row.distanceBracket}</span>
-                      <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+                      <span className="font-semibold tabular-nums text-emerald-700">
                         ₱{row.cashPhp.toLocaleString()}
                       </span>
                     </div>
@@ -262,16 +270,16 @@ export const WalletDashboard: React.FC = () => {
               })}
             </div>
 
-            <div className="flex flex-col justify-between rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5 dark:border-emerald-800/60 dark:bg-emerald-950/30">
+            <div className="flex flex-col justify-between rounded-2xl border border-emerald-500/30 bg-emerald-50 p-5">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                <div className="text-xs font-semibold text-emerald-800">
                   Total cash ready to dispense
                 </div>
-                <div className="mt-2 font-display text-4xl font-semibold tabular-nums tracking-tight text-slate-900">
+                <div className="mt-2 font-display text-4xl font-bold tabular-nums tracking-tight text-slate-900">
                   ₱{payout.readyToDispenseCashPhp.toLocaleString()}
                 </div>
               </div>
-              <div className="mt-4 space-y-1 border-t border-emerald-200/80 pt-3 text-xs text-slate-600 dark:border-emerald-800/50">
+              <div className="mt-4 space-y-1 border-t border-emerald-500/20 pt-3 text-xs text-slate-600">
                 <div className="flex justify-between">
                   <span>Driver</span>
                   <span className="font-semibold text-slate-900">{payout.driverName}</span>
@@ -287,15 +295,15 @@ export const WalletDashboard: React.FC = () => {
           </div>
 
           {wallet.payoutRequests.length > 0 && (
-            <div className="border-t border-slate-100 px-5 py-4">
-              <h4 className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <div className="border-t border-slate-200 px-5 py-4 sm:px-6">
+              <h4 className="mb-3 text-xs font-semibold text-slate-500">
                 Payout Turn-In Requests
               </h4>
               <div className="space-y-2.5">
                 {wallet.payoutRequests.map((pr) => (
                   <div
                     key={pr.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-xs"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-surface-2 px-4 py-3 text-xs"
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -309,17 +317,17 @@ export const WalletDashboard: React.FC = () => {
                           })}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+                      <div className="flex flex-wrap items-center gap-2.5 text-[11px] tabular-nums text-slate-500">
                         <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                          <span className="h-2 w-2 rounded-full bg-emerald-400" />
                           {pr.green_count} Green
                         </span>
                         <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-2 rounded-full bg-sky-500" />
+                          <span className="h-2 w-2 rounded-full bg-sky-400" />
                           {pr.blue_count} Blue
                         </span>
                         <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-2 rounded-full bg-amber-500" />
+                          <span className="h-2 w-2 rounded-full bg-amber-400" />
                           {pr.gold_count} Gold
                         </span>
                       </div>
@@ -330,7 +338,7 @@ export const WalletDashboard: React.FC = () => {
                         <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
                           <CheckCircle2 className="h-3.5 w-3.5" /> Pending
                         </span>
-                        <span className="text-slate-300">→</span>
+                        <span className="text-slate-400">→</span>
                         <span
                           className={`inline-flex items-center gap-1 font-medium ${
                             pr.status === 'VERIFIED' || pr.status === 'DISPENSED'
@@ -345,7 +353,7 @@ export const WalletDashboard: React.FC = () => {
                           )}
                           Verified
                         </span>
-                        <span className="text-slate-300">→</span>
+                        <span className="text-slate-400">→</span>
                         <span
                           className={`inline-flex items-center gap-1 font-medium ${
                             pr.status === 'DISPENSED' ? 'text-emerald-700' : 'text-slate-400'
@@ -361,7 +369,7 @@ export const WalletDashboard: React.FC = () => {
                       </div>
 
                       <div className="text-right tabular-nums">
-                        <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                        <div className="text-sm font-bold text-emerald-700">
                           ₱{Number(pr.total_cash_php).toLocaleString()}
                         </div>
                         <div className="text-[11px] text-slate-500">{pr.total_ticket_cards} ticket(s)</div>
@@ -376,15 +384,15 @@ export const WalletDashboard: React.FC = () => {
       )}
 
       <section className={`${cardCls} overflow-hidden`}>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-6">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setHistoryTab('ledger')}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                 historyTab === 'ledger'
-                  ? 'bg-cardinal-700 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#D62818] text-[#EDE8E0]'
+                  : 'bg-surface-2 text-slate-600 hover:text-slate-900'
               }`}
             >
               Ticket ledger ({filteredTx.length})
@@ -394,8 +402,8 @@ export const WalletDashboard: React.FC = () => {
               onClick={() => setHistoryTab('trips')}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                 historyTab === 'trips'
-                  ? 'bg-cardinal-700 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#D62818] text-[#EDE8E0]'
+                  : 'bg-surface-2 text-slate-600 hover:text-slate-900'
               }`}
             >
               <Route className="h-3.5 w-3.5" />
@@ -404,16 +412,16 @@ export const WalletDashboard: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 text-xs">
+            <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-surface-2 p-1 text-xs">
               {COLOR_FILTERS.map((cf) => (
                 <button
                   key={cf.id}
                   type="button"
                   onClick={() => setColorFilter(cf.id)}
-                  className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                  className={`rounded-full px-2.5 py-1 font-medium transition ${
                     colorFilter === cf.id
-                      ? 'bg-thumb text-slate-900 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-800'
+                      ? 'bg-thumb text-slate-900 shadow-thumb'
+                      : 'text-slate-500 hover:text-slate-900'
                   }`}
                 >
                   {cf.label}
@@ -424,11 +432,11 @@ export const WalletDashboard: React.FC = () => {
             <div
               role="group"
               aria-label="Filter transactions"
-              className="relative grid grid-cols-3 rounded-xl bg-slate-100 p-1 text-xs font-semibold"
+              className="relative grid grid-cols-3 rounded-full border border-slate-200 bg-surface-2 p-1 text-xs font-semibold"
             >
               <span
                 aria-hidden
-                className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-lg bg-thumb shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.3,0.9,0.3,1)]"
+                className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-thumb shadow-thumb transition-transform duration-300 ease-apple"
                 style={{ transform: `translateX(${filterIndex * 100}%)` }}
               />
               {TX_FILTERS.map((f) => (
@@ -437,8 +445,8 @@ export const WalletDashboard: React.FC = () => {
                   type="button"
                   aria-pressed={filter === f.id}
                   onClick={() => setFilter(f.id)}
-                  className={`relative z-10 rounded-lg px-3 py-1 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-600 ${
-                    filter === f.id ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'
+                  className={`relative z-10 rounded-full px-3 py-1 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
+                    filter === f.id ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'
                   }`}
                 >
                   {f.label}
@@ -452,27 +460,29 @@ export const WalletDashboard: React.FC = () => {
           filteredTx.length === 0 ? (
             <EmptyStateInline />
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-slate-200">
               {filteredTx.map((tx) => {
                 const credit = tx.amount > 0;
                 return (
-                  <li key={tx.id} className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-slate-50/70">
+                  <li key={tx.id} className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-surface-2/60 sm:px-6">
                     <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                        credit ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${
+                        credit
+                          ? 'border-emerald-500/30 bg-emerald-50 text-emerald-700'
+                          : 'border-rose-500/30 bg-rose-50 text-rose-700'
                       }`}
                     >
                       {credit ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium text-slate-900">{tx.description}</div>
+                      <div className="truncate text-sm font-semibold text-slate-900">{tx.description}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                         <Pill tone={credit ? 'green' : tx.tx_type === 'BOOKING_ESCROW' ? 'amber' : 'neutral'}>
                           {TX_LABELS[tx.tx_type] ?? tx.tx_type.replace(/_/g, ' ').toLowerCase()}
                         </Pill>
                         {tx.ticket_color && <TicketBadge color={tx.ticket_color} />}
                         {tx.distance_km != null && tx.distance_km > 0 && (
-                          <span>{Number(tx.distance_km).toFixed(1)} km</span>
+                          <span className="tabular-nums">{Number(tx.distance_km).toFixed(1)} km</span>
                         )}
                         {tx.payout_status && <StatusPill status={tx.payout_status} />}
                         <span>
@@ -486,7 +496,7 @@ export const WalletDashboard: React.FC = () => {
                       </div>
                     </div>
                     <div className="shrink-0 text-right">
-                      <div className={`text-sm font-semibold tabular-nums ${credit ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      <div className={`text-sm font-bold tabular-nums ${credit ? 'text-emerald-700' : 'text-rose-700'}`}>
                         {credit ? `+${tx.amount}` : tx.amount} tickets
                       </div>
                       <div className="mt-0.5 text-xs tabular-nums text-slate-500">
@@ -502,20 +512,20 @@ export const WalletDashboard: React.FC = () => {
           <EmptyStateInline />
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-100 text-left text-xs">
-              <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+              <thead className="bg-surface-2 text-[11px] font-semibold text-slate-500">
                 <tr>
-                  <th className="px-5 py-3">Date &amp; Role</th>
+                  <th className="px-5 py-3 sm:px-6">Date &amp; Role</th>
                   <th className="px-4 py-3">Route (Pick-up → Drop-off)</th>
                   <th className="px-4 py-3">Distance &amp; Ticket</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Tickets / Payout</th>
+                  <th className="px-5 py-3 text-right sm:px-6">Tickets / Payout</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-200">
                 {filteredTrips.map((item) => (
-                  <tr key={item.booking_id} className="hover:bg-slate-50/60">
-                    <td className="whitespace-nowrap px-5 py-3.5">
+                  <tr key={item.booking_id} className="hover:bg-surface-2/60">
+                    <td className="whitespace-nowrap px-5 py-3.5 sm:px-6">
                       <div className="font-semibold text-slate-900">
                         {new Date(item.departure_time).toLocaleDateString(undefined, {
                           month: 'short',
@@ -539,7 +549,7 @@ export const WalletDashboard: React.FC = () => {
                     <td className="whitespace-nowrap px-4 py-3.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <TicketBadge color={item.ticket_color} />
-                        <span className="tabular-nums text-slate-600">
+                        <span className="tabular-nums text-slate-500">
                           {Number(item.distance_km || 0).toFixed(1)} km
                         </span>
                       </div>
@@ -552,7 +562,7 @@ export const WalletDashboard: React.FC = () => {
                         )}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 text-right tabular-nums">
+                    <td className="whitespace-nowrap px-5 py-3.5 text-right tabular-nums sm:px-6">
                       <div
                         className={`font-semibold ${
                           item.my_role === 'DRIVER' ? 'text-emerald-700' : 'text-slate-900'
@@ -577,10 +587,10 @@ export const WalletDashboard: React.FC = () => {
 
 const EmptyStateInline: React.FC = () => (
   <div className="flex flex-col items-center px-6 py-12 text-center">
-    <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
+    <div className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-surface-2 text-slate-500">
       <Receipt className="h-5 w-5" />
     </div>
-    <p className="mt-3 text-sm font-semibold text-slate-800">No ticket records found</p>
+    <p className="mt-3 text-sm font-semibold text-slate-900">No ticket records found</p>
     <p className="mt-1 text-sm text-slate-500">Ticket and trip activity will appear as you book and drive.</p>
   </div>
 );

@@ -5,12 +5,10 @@ export type ResolvedTheme = 'light' | 'dark';
 
 const STORAGE_KEY = 'cardiride-theme';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
-const META_COLOR: Record<ResolvedTheme, string> = { light: '#F5F5F7', dark: '#000000' };
+const META_COLOR: Record<ResolvedTheme, string> = { light: '#F4F1EA', dark: '#0A0909' };
 
 interface ThemeContextValue {
-  /** What the person picked. "system" follows the device. */
   preference: ThemePreference;
-  /** What is actually showing right now. */
   resolved: ResolvedTheme;
   setPreference: (next: ThemePreference) => void;
 }
@@ -22,9 +20,9 @@ function readPreference(): ThemePreference {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored === 'light' || stored === 'dark' || stored === 'system') return stored;
   } catch {
-    /* storage can be blocked, fall back to the device setting */
+    /* ignore storage errors */
   }
-  return 'system';
+  return 'dark';
 }
 
 function systemPrefersDark(): boolean {
@@ -34,25 +32,19 @@ function systemPrefersDark(): boolean {
 function applyTheme(resolved: ResolvedTheme) {
   const root = document.documentElement;
   const isDark = resolved === 'dark';
-  const changed = root.classList.contains('dark') !== isDark;
 
-  // Fade colors for a moment so the switch feels smooth instead of abrupt
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (changed && !reduceMotion) {
-    root.classList.add('theme-transition');
-    window.setTimeout(() => root.classList.remove('theme-transition'), 360);
-  }
-
+  root.classList.add('no-theme-transition');
   root.classList.toggle('dark', isDark);
   root.style.colorScheme = resolved;
   document.getElementById('theme-color')?.setAttribute('content', META_COLOR[resolved]);
+  void root.offsetHeight;
+  requestAnimationFrame(() => root.classList.remove('no-theme-transition'));
 }
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [preference, setPreferenceState] = useState<ThemePreference>(readPreference);
   const [systemDark, setSystemDark] = useState<boolean>(systemPrefersDark);
 
-  // Follow the device while the preference is "system"
   useEffect(() => {
     const query = window.matchMedia(DARK_QUERY);
     const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
@@ -60,7 +52,6 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => query.removeEventListener('change', onChange);
   }, []);
 
-  // Keep other open tabs in step
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY) setPreferenceState(readPreference());
@@ -80,7 +71,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       localStorage.setItem(STORAGE_KEY, next);
     } catch {
-      /* ignore, the choice still applies for this session */
+      /* ignore storage errors */
     }
   }, []);
 

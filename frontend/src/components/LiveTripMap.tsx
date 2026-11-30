@@ -220,7 +220,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
           <Skeleton className="h-28 rounded-2xl" />
           <Skeleton className="h-28 rounded-2xl" />
         </div>
-        <Skeleton className="h-[420px] rounded-2xl sm:h-[520px]" />
+        <Skeleton className="h-[460px] rounded-2xl sm:h-[520px]" />
       </div>
     );
   }
@@ -229,8 +229,8 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
   const stopEtaKm = myPickupEta?.driverToPickupKm ?? campusEta?.driverToPickupKm;
 
   return (
-    <div className="space-y-4">
-      {/* ETA and controls */}
+    <div className="space-y-5">
+      {/* ETA telemetry & tracking controls */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className={`${cardCls} p-5`}>
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
@@ -238,30 +238,30 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
             {myBooking ? `ETA to your stop, ${myBooking.pickup_label}` : 'ETA to next pick-up stop'}
           </div>
           <div className="mt-3 flex items-baseline gap-1.5">
-            <span className="font-display text-4xl font-semibold tabular-nums text-slate-900">
+            <span className="font-display text-4xl font-bold tabular-nums tracking-tight text-slate-900">
               {stopEtaMinutes ?? '--'}
             </span>
             <span className="text-sm font-medium text-slate-500">min</span>
           </div>
           <div className="mt-1 text-xs text-slate-500">
-            {stopEtaKm != null ? `${stopEtaKm} km away` : 'Waiting for the driver to share a live position'}
+            {stopEtaKm != null ? `${stopEtaKm} km away` : 'Waiting for driver GPS'}
           </div>
         </div>
 
-        <div className="rounded-2xl bg-cardinal-800 p-5 text-white shadow-card">
-          <div className="flex items-center gap-2 text-xs font-semibold text-red-200">
-            <Navigation className="h-4 w-4 text-gold-400" />
+        <div className="rounded-[20px] border border-[#D62818]/40 bg-[#0A0909] p-5 text-[#EDE8E0] shadow-card">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#A8A097]">
+            <Navigation className="h-4 w-4 text-[#F5B841]" />
             ETA to Mapúa Intramuros
           </div>
           <div className="mt-3 flex items-baseline gap-1.5">
-            <span className="font-display text-4xl font-semibold tabular-nums text-gold-400">
+            <span className="font-display text-4xl font-bold tabular-nums tracking-tight text-[#F5B841]">
               {campusEta?.driverToCampusMinutes ?? '--'}
             </span>
-            <span className="text-sm text-red-200">min</span>
+            <span className="text-sm text-[#A8A097]">min</span>
           </div>
-          <div className="mt-1 text-xs text-red-200">
+          <div className="mt-1 text-xs text-[#A8A097]">
             {campusEta
-              ? `${campusEta.driverToCampusKm} km to go, arriving about ${new Date(
+              ? `${campusEta.driverToCampusKm} km to go · arriving ~${new Date(
                   campusEta.etaToCampusIso
                 ).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
               : 'Calculating route'}
@@ -271,7 +271,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
         <div className={`${cardCls} flex flex-col justify-between gap-3 p-5`}>
           <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500">
             <span className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-emerald-600" />
+              <Users className="h-4 w-4 text-emerald-500" />
               Live tracking
             </span>
             {driverIsLive ? (
@@ -305,117 +305,121 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
         </div>
       </div>
 
-      {/* Map */}
-      <div className="h-[420px] overflow-hidden rounded-2xl border border-slate-200/80 shadow-card sm:h-[540px]">
-        <MapContainer center={MAPUA_INTRAMUROS_COORDS} zoom={13} scrollWheelZoom>
-          <BaseTiles />
-          <FitBoundsOnRoute coords={routeLatLngs} />
+      {/* Split Map + Real-Time Driver-Rider Chat */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="h-[420px] overflow-hidden rounded-[20px] border border-slate-200/90 shadow-card sm:h-[520px] lg:col-span-7">
+          <MapContainer center={MAPUA_INTRAMUROS_COORDS} zoom={13} scrollWheelZoom>
+            <BaseTiles />
+            <FitBoundsOnRoute coords={routeLatLngs} />
 
-          <Polyline positions={routeLatLngs} pathOptions={routeStyles.casing} />
-          <Polyline positions={routeLatLngs} pathOptions={routeStyles.line} />
+            <Polyline positions={routeLatLngs} pathOptions={routeStyles.casing} />
+            <Polyline positions={routeLatLngs} pathOptions={routeStyles.line} />
 
-          <Marker position={[trip.origin_lat, trip.origin_lng]} icon={startIcon}>
-            <Popup>
-              <strong>Start</strong>
-              <br />
-              {trip.origin_name}
-            </Popup>
-          </Marker>
+            <Marker position={[trip.origin_lat, trip.origin_lng]} icon={startIcon}>
+              <Popup>
+                <strong>Start</strong>
+                <br />
+                {trip.origin_name}
+              </Popup>
+            </Marker>
 
-          {trip.pickup_points.map((stop, idx) => {
-            const stopRiders = passengers.filter((b) => b.pickup_point_id === stop.id);
-            return (
-              <Marker key={stop.id} position={[stop.lat, stop.lng]} icon={stopIcon(idx + 1)}>
-                <Popup>
-                  <div className="space-y-1 text-xs">
-                    <strong>
-                      Stop {idx + 1}, {stop.label}
-                    </strong>
-                    <p className="text-slate-600">{stop.address}</p>
-                    {stopRiders.length > 0 && (
-                      <div className="border-t border-slate-200 pt-1">
-                        <div className="font-semibold text-slate-800">Riders here</div>
-                        {stopRiders.map((r) => (
-                          <div key={r.id} className="text-accent">
-                            {r.rider_name} ({r.status === 'BOARDED' ? 'picked up' : 'waiting'})
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {pickupEtas[stop.id]?.driverToPickupMinutes != null && (
-                      <p className="font-semibold text-accent">
-                        Driver ETA {pickupEtas[stop.id].driverToPickupMinutes} min
-                      </p>
-                    )}
-                  </div>
-                </Popup>
-              </Marker>
-            );
-          })}
+            {trip.pickup_points.map((stop, idx) => {
+              const stopRiders = passengers.filter((b) => b.pickup_point_id === stop.id);
+              return (
+                <Marker key={stop.id} position={[stop.lat, stop.lng]} icon={stopIcon(idx + 1)}>
+                  <Popup>
+                    <div className="space-y-1 text-xs">
+                      <strong>
+                        Stop {idx + 1}, {stop.label}
+                      </strong>
+                      <p className="opacity-75">{stop.address}</p>
+                      {stopRiders.length > 0 && (
+                        <div className="border-t border-slate-200/40 pt-1">
+                          <div className="font-semibold">Riders here</div>
+                          {stopRiders.map((r) => (
+                            <div key={r.id}>
+                              {r.rider_name} ({r.status === 'BOARDED' ? 'picked up' : 'waiting'})
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      {pickupEtas[stop.id]?.driverToPickupMinutes != null && (
+                        <p className="font-semibold text-[#D62818]">
+                          Driver ETA {pickupEtas[stop.id].driverToPickupMinutes} min
+                        </p>
+                      )}
+                    </div>
+                  </Popup>
+                </Marker>
+              );
+            })}
 
-          <Marker position={MAPUA_INTRAMUROS_COORDS} icon={campusIcon}>
-            <Popup>
-              <strong>Mapúa University Intramuros</strong>
-              <br />
-              658 Muralla St, Intramuros, Manila
-            </Popup>
-          </Marker>
+            <Marker position={MAPUA_INTRAMUROS_COORDS} icon={campusIcon}>
+              <Popup>
+                <strong>Mapúa University Intramuros</strong>
+                <br />
+                658 Muralla St, Intramuros, Manila
+              </Popup>
+            </Marker>
 
-          {/* Smoothly gliding driver car: live GPS -> simulated demo drive -> parked at Start */}
-          {(() => {
-            const liveDriver = Object.values(liveLocations).find((l) => l.role === 'DRIVER');
-            const carPos: [number, number] = simCarPos
-              ? simCarPos
-              : liveDriver
-                ? [liveDriver.lat, liveDriver.lng]
-                : [trip.origin_lat, trip.origin_lng];
-            return (
-              <SmoothCarMarker
-                position={carPos}
-                heading={simCarPos ? null : liveDriver?.heading ?? null}
-                driverName={trip.driver_name}
-                updatedAt={liveDriver?.updated_at ?? new Date().toISOString()}
-                durationMs={950}
-              />
-            );
-          })()}
+            {(() => {
+              const liveDriver = Object.values(liveLocations).find((l) => l.role === 'DRIVER');
+              const carPos: [number, number] = simCarPos
+                ? simCarPos
+                : liveDriver
+                  ? [liveDriver.lat, liveDriver.lng]
+                  : [trip.origin_lat, trip.origin_lng];
+              return (
+                <SmoothCarMarker
+                  position={carPos}
+                  heading={simCarPos ? null : liveDriver?.heading ?? null}
+                  driverName={trip.driver_name}
+                  updatedAt={liveDriver?.updated_at ?? new Date().toISOString()}
+                  durationMs={950}
+                />
+              );
+            })()}
 
-          {Object.values(liveLocations)
-            .filter((loc) => loc.role !== 'DRIVER')
-            .map((loc) => (
-              <Marker key={loc.user_id} position={[loc.lat, loc.lng]} icon={riderIcon}>
-                <Popup>
-                  <div className="text-xs">
-                    <strong>{loc.full_name}</strong> (Rider)
-                    <br />
-                    Updated {new Date(loc.updated_at).toLocaleTimeString()}
-                  </div>
-                </Popup>
-              </Marker>
-            ))}
-        </MapContainer>
+            {Object.values(liveLocations)
+              .filter((loc) => loc.role !== 'DRIVER')
+              .map((loc) => (
+                <Marker key={loc.user_id} position={[loc.lat, loc.lng]} icon={riderIcon}>
+                  <Popup>
+                    <div className="text-xs">
+                      <strong>{loc.full_name}</strong> (Rider)
+                      <br />
+                      Updated {new Date(loc.updated_at).toLocaleTimeString()}
+                    </div>
+                  </Popup>
+                </Marker>
+              ))}
+          </MapContainer>
+        </div>
+
+        <div className="lg:col-span-5">
+          <TripChatPanel tripId={tripId} isDriver={isDriver} />
+        </div>
       </div>
 
       {/* Passenger manifest */}
-      {/* Real-Time Driver <-> Rider Chat */}
-      <TripChatPanel tripId={tripId} isDriver={isDriver} />
-
-      <section className={`${cardCls} space-y-4 p-5`}>
+      <section className={`${cardCls} space-y-4 p-5 sm:p-6`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+            <h3 className="flex items-center gap-2 text-base font-bold tracking-[-0.02em] text-slate-900">
               <UserCheck className="h-5 w-5 text-accent" />
               {isDriver ? 'Your pick-up list' : 'Passengers and stops'} ({passengers.length})
             </h3>
-            <p className="mt-0.5 text-xs text-slate-500">Ordered by pick-up stop along the route to Intramuros.</p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Ordered by pick-up stop along the route to Intramuros.
+            </p>
           </div>
-          <div className="text-xs font-semibold text-slate-600">
+          <div className="text-xs font-semibold tabular-nums text-slate-500">
             {trip.total_seats - trip.available_seats} of {trip.total_seats} seats filled
           </div>
         </div>
 
         {passengers.length === 0 ? (
-          <div className="rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-500">
+          <div className="rounded-xl border border-slate-200 bg-surface-2 p-5 text-center text-sm text-slate-500">
             Nobody has booked this trip yet. Riders and their pick-up stops will appear here.
           </div>
         ) : (
@@ -425,42 +429,46 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
               return (
                 <div
                   key={b.id}
-                  className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4"
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-surface-2 p-4"
                 >
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900">
                         {b.rider_name}
                         <Pill>{b.rider_role === 'FACULTY' ? 'Faculty' : 'Student'}</Pill>
                       </div>
-                      <StatusPill status={b.status} />
-                      <TicketBadge color={b.ticket_color} />
+                      <div className="flex items-center gap-1.5">
+                        <StatusPill status={b.status} />
+                        <TicketBadge color={b.ticket_color} />
+                      </div>
                     </div>
 
                     {b.rider_department && (
                       <div className="text-xs text-slate-500">
                         {b.rider_department}
-                        {b.rider_university_id ? `, ID ${b.rider_university_id}` : ''}
+                        {b.rider_university_id ? ` · ID ${b.rider_university_id}` : ''}
                       </div>
                     )}
 
                     <div className="flex items-start gap-1.5 pt-1 text-xs">
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gold-600" />
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gold-400" />
                       <div>
-                        <div className="font-semibold text-accent">
-                          {b.pickup_sequence ? `Stop ${b.pickup_sequence} at ` : ''}
+                        <div className="font-semibold text-slate-900">
+                          {b.pickup_sequence ? `Stop ${b.pickup_sequence} · ` : ''}
                           {b.pickup_label}
                         </div>
-                        {b.pickup_address && <div className="text-[11px] text-slate-500">{b.pickup_address}</div>}
+                        {b.pickup_address && (
+                          <div className="text-[11px] text-slate-500">{b.pickup_address}</div>
+                        )}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 pt-3 text-xs">
+                  <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs">
                     <span className="tabular-nums text-slate-600">
                       {stopEta?.driverToPickupMinutes != null
                         ? `Driver ETA ${stopEta.driverToPickupMinutes} min (${stopEta.driverToPickupKm} km)`
-                        : `${b.seats_booked} seat, ${b.tickets_escrowed} tickets${b.completion_pin ? ` • PIN ${b.completion_pin}` : ''}`}
+                        : `${b.seats_booked} seat · ${b.tickets_escrowed} tickets${b.completion_pin ? ` · PIN ${b.completion_pin}` : ''}`}
                     </span>
 
                     {isDriver && b.status === 'CONFIRMED' && (
