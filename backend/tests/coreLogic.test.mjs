@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const MIN_ADVANCE_BOOKING_MS = 24 * 60 * 60 * 1000;
+const MIN_ADVANCE_BOOKING_MS = 12 * 60 * 60 * 1000;
 const MAPUA_INTRAMUROS = { lat: 14.5902, lng: 120.9787 };
 
 const TICKET_TIERS = [
@@ -56,15 +56,15 @@ test('Institutional Email Validation: allows Mapúa student & faculty domains on
   assert.equal(validateMapuaEmail('fake@mymail.mapua.edu.ph.evil.com').valid, false);
 });
 
-test('24-Hour Advance Booking Rule: rejects < 24h and accepts >= 24h', () => {
+test('12-Hour Advance Booking Rule: rejects < 12h and accepts >= 12h', () => {
   const now = new Date('2026-11-26T08:00:00Z');
-  const twentyThreeHoursLater = new Date(now.getTime() + 23 * 60 * 60 * 1000);
+  const elevenHoursLater = new Date(now.getTime() + 11 * 60 * 60 * 1000);
+  const twelveHoursLater = new Date(now.getTime() + 12 * 60 * 60 * 1000);
   const twentyFourHoursLater = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-  const thirtySixHoursLater = new Date(now.getTime() + 36 * 60 * 60 * 1000);
 
-  assert.equal(validateAdvanceBookingWindow(twentyThreeHoursLater, now).allowed, false);
+  assert.equal(validateAdvanceBookingWindow(elevenHoursLater, now).allowed, false);
+  assert.equal(validateAdvanceBookingWindow(twelveHoursLater, now).allowed, true);
   assert.equal(validateAdvanceBookingWindow(twentyFourHoursLater, now).allowed, true);
-  assert.equal(validateAdvanceBookingWindow(thirtySixHoursLater, now).allowed, true);
 });
 
 test('Distance & ETA Geometry: Welcome Rotonda to Mapúa Intramuros is ~3.9 km', () => {

@@ -141,6 +141,21 @@ export interface Trip {
   booking_eligible?: boolean;
   hours_until_departure?: number;
   booking_window_reason?: string | null;
+  my_booking_id?: string | null;
+  my_booking_status?: string | null;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  email: string;
+  full_name: string;
+  university_role: UniversityRole;
+  university_id_number: string;
+  department: string;
+  active_mode: UserMode;
+  can_drive: boolean;
+  is_admin: boolean;
+  ticket_balance: number;
 }
 
 export interface TicketTransaction {

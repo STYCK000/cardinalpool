@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { query, withTransaction } from '../config/db';
 import { env } from '../config/env';
-import { STARTING_TICKET_BALANCE } from '../config/constants';
+import { STARTING_TICKET_BALANCE, isAdminUser } from '../config/constants';
 import { AppError } from '../middleware/errorHandler';
 import { requireAuth } from '../middleware/auth';
 import { sendVerificationEmail, validateMapuaEmail } from '../services/emailService';
@@ -53,8 +53,11 @@ router.post('/register', async (req, res, next) => {
       );
     }
 
-    const isAdmin = emailCheck.inferredRole === 'FACULTY';
     const normalizedEmail = body.email.trim().toLowerCase();
+    const isAdmin = isAdminUser({
+      email: normalizedEmail,
+      university_role: emailCheck.inferredRole,
+    });
     const passwordHash = await bcrypt.hash(body.password, 10);
     const verificationToken = crypto.randomBytes(32).toString('hex');
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
@@ -217,7 +220,7 @@ router.post('/login', async (req, res, next) => {
       token,
       user: {
         ...safeUser,
-        is_admin: Boolean(safeUser.is_admin || safeUser.university_role === 'FACULTY'),
+        is_admin: isAdminUser(safeUser),
       },
     });
   } catch (err) {
@@ -239,7 +242,7 @@ router.get('/me', requireAuth, async (req, res, next) => {
     const row = result.rows[0];
     res.json({
       user: row
-        ? { ...row, is_admin: Boolean(row.is_admin || row.university_role === 'FACULTY') }
+        ? { ...row, is_admin: isAdminUser(row) }
         : null,
     });
   } catch (err) {

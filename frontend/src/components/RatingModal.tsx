@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Star, X } from 'lucide-react';
 import { apiRequest } from '../services/api';
 import { Spinner, btn, cardCls, inputCls } from './ui';
@@ -70,20 +70,36 @@ export const RatingModal: React.FC<RatingModalProps> = ({
 
   const activeStars = hoverStars || stars;
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md animate-overlay-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rating-modal-title"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4 backdrop-blur-md animate-overlay-in"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className={`${cardCls} w-full max-w-md overflow-hidden shadow-lift animate-sheet-in`}>
-        <div className="flex items-center justify-between border-b border-[#D62818]/30 bg-[#0A0909] px-5 py-4 text-[#EDE8E0]">
+        <div className="flex items-center justify-between border-b border-slate-200 bg-surface px-5 py-4 text-slate-900">
           <div>
-            <h2 className="font-display text-base font-bold tracking-[-0.02em]">
+            <h2 id="rating-modal-title" className="font-display text-base font-bold tracking-[-0.02em] text-slate-900">
               Rate {targetRole === 'DRIVER' ? 'Your Driver' : 'Your Rider'}
             </h2>
-            <p className="mt-0.5 text-xs text-[#A8A097]">{tripSummary}</p>
+            <p className="mt-0.5 text-xs text-slate-500">{tripSummary}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full p-1.5 text-[#A8A097] transition hover:bg-white/10 hover:text-[#EDE8E0]"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
             aria-label="Close rating modal"
           >
             <X className="h-5 w-5" />
@@ -109,7 +125,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                   onMouseEnter={() => setHoverStars(value)}
                   onMouseLeave={() => setHoverStars(0)}
                   onClick={() => setStars(value)}
-                  className="rounded-full p-1 transition hover:scale-110 focus:outline-none"
+                  className="rounded-full p-1 transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
                   aria-label={`${value} star${value > 1 ? 's' : ''}`}
                 >
                   <Star

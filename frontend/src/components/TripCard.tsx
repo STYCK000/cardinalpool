@@ -24,10 +24,11 @@ interface TripCardProps {
   trip: Trip;
   isOwnTrip: boolean;
   riderTicketBalance?: number;
-  onBook: (tripId: string, pickupPointId: string) => Promise<void>;
+  onBook: (tripId: string, pickupPointId: string, seatsBooked?: number) => Promise<void>;
   onOpenMap: (tripId: string) => void;
   onStartTrip?: (tripId: string) => Promise<void>;
   onCompleteTrip?: (tripId: string, pins?: Record<string, string>) => Promise<void>;
+  onCancelTrip?: (tripId: string) => Promise<void>;
   onMarkBoarded?: (bookingId: string) => Promise<void>;
   onRateRider?: (booking: TripBookingItem, tripOrigin: string) => void;
 }
@@ -40,15 +41,18 @@ export const TripCard: React.FC<TripCardProps> = ({
   onOpenMap,
   onStartTrip,
   onCompleteTrip,
+  onCancelTrip,
   onMarkBoarded,
   onRateRider,
 }) => {
   const [selectedPickupId, setSelectedPickupId] = useState<string>(
     trip.pickup_points[0]?.id || ''
   );
+  const [seatsBooked, setSeatsBooked] = useState<number>(1);
   const [busy, setBusy] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [showCompletePanel, setShowCompletePanel] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [pinInputs, setPinInputs] = useState<Record<string, string>>({});
 
   const selectedStop =
@@ -66,13 +70,17 @@ export const TripCard: React.FC<TripCardProps> = ({
     : getTicketTierByColor(trip.ticket_color);
 
   const tripHeaderTier = getTicketTierByColor(trip.ticket_color);
-  const hasEnoughTickets = riderTicketBalance >= previewTier.ticketCost;
+  const maxSelectableSeats = Math.max(1, Math.min(4, trip.available_seats || 1));
+  const safeSeatsBooked = Math.min(seatsBooked, maxSelectableSeats);
+  const totalBookingCost = previewTier.ticketCost * safeSeatsBooked;
+  const hasEnoughTickets = riderTicketBalance >= totalBookingCost;
+  const alreadyBooked = Boolean(trip.my_booking_id);
 
   const handleBookClick = async () => {
-    if (!selectedPickupId || !hasEnoughTickets) return;
+    if (!selectedPickupId || !hasEnoughTickets || alreadyBooked) return;
     setBusy(true);
     try {
-      await onBook(trip.id, selectedPickupId);
+      await onBook(trip.id, selectedPickupId, safeSeatsBooked);
     } finally {
       setBusy(false);
     }
@@ -460,14 +468,33 @@ export const TripCard: React.FC<TripCardProps> = ({
           </div>
         </fieldset>
 
-        {!isOwnTrip && !isEnded && (
+        {!isOwnTrip && !isEnded && !alreadyBooked && (
           <div className={`rounded-2xl border p-4 text-xs ${previewTier.borderClass} ${previewTier.surfaceClass}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-semibold text-slate-900">
                 <Route className="h-3.5 w-3.5 text-accent" />
                 Pre-Booking Ticket Preview
               </div>
-              <TicketTierLegend compact />
+              <div className="flex items-center gap-2">
+                {maxSelectableSeats > 1 && (
+                  <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                    Seats:
+                    <select
+                      aria-label="Seats to book"
+                      value={safeSeatsBooked}
+                      onChange={(e) => setSeatsBooked(Number(e.target.value))}
+                      className="rounded-lg border border-slate-300 bg-surface px-2 py-0.5 text-xs font-semibold text-slate-900"
+                    >
+                      {Array.from({ length: maxSelectableSeats }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <TicketTierLegend compact />
+              </div>
             </div>
 
             <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -478,7 +505,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                 </span>
               </div>
               <div className="whitespace-nowrap font-semibold tabular-nums text-slate-900">
-                {previewTier.ticketCost} tickets held
+                {totalBookingCost} tickets held
               </div>
             </div>
 
@@ -490,19 +517,29 @@ export const TripCard: React.FC<TripCardProps> = ({
               {hasEnoughTickets ? (
                 <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  Enough tickets ({riderTicketBalance - previewTier.ticketCost} left after hold)
+                  Enough tickets ({riderTicketBalance - totalBookingCost} left after hold)
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 font-semibold text-rose-700">
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  Need {previewTier.ticketCost - riderTicketBalance} more tickets
+                  Need {totalBookingCost - riderTicketBalance} more tickets
                 </span>
               )}
             </div>
           </div>
         )}
 
-        {!isOwnTrip && trip.booking_eligible === false && trip.booking_window_reason && (
+        {!isOwnTrip && alreadyBooked && (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
+            <span className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              You already reserved a seat on this carpool
+            </span>
+            <Pill tone="green">{trip.my_booking_status === 'BOARDED' ? 'Picked up' : 'Confirmed'}</Pill>
+          </div>
+        )}
+
+        {!isOwnTrip && !alreadyBooked && trip.booking_eligible === false && trip.booking_window_reason && (
           <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
             <span>{trip.booking_window_reason}</span>
@@ -522,7 +559,7 @@ export const TripCard: React.FC<TripCardProps> = ({
           </span>
         )}
 
-        {!isOwnTrip && (
+        {!isOwnTrip && !alreadyBooked && (
           <button
             type="button"
             onClick={handleBookClick}
@@ -536,11 +573,57 @@ export const TripCard: React.FC<TripCardProps> = ({
                 ? 'Booking closed'
                 : !hasEnoughTickets
                   ? 'Insufficient tickets'
-                  : `Book seat (${previewTier.ticketCost} tickets)`}
+                  : `Book ${safeSeatsBooked > 1 ? `${safeSeatsBooked} seats` : 'seat'} (${totalBookingCost} tickets)`}
           </button>
         )}
 
-        {isOwnTrip && trip.status === 'SCHEDULED' && onStartTrip && (
+        {!isOwnTrip && alreadyBooked && (
+          <button
+            type="button"
+            onClick={() => onOpenMap(trip.id)}
+            className={`ml-auto ${btn('primary', 'sm')}`}
+          >
+            View live ride
+          </button>
+        )}
+
+        {isOwnTrip && trip.status === 'SCHEDULED' && onCancelTrip && !confirmCancel && (
+          <button
+            type="button"
+            onClick={() => setConfirmCancel(true)}
+            className={btn('danger', 'sm')}
+          >
+            Cancel trip
+          </button>
+        )}
+
+        {isOwnTrip && trip.status === 'SCHEDULED' && onCancelTrip && confirmCancel && (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={actionBusy === 'cancel'}
+              onClick={() =>
+                runAction('cancel', async () => {
+                  await onCancelTrip(trip.id);
+                  setConfirmCancel(false);
+                })
+              }
+              className={btn('danger', 'sm')}
+            >
+              {actionBusy === 'cancel' && <Spinner className="h-3.5 w-3.5" />}
+              Confirm cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmCancel(false)}
+              className={btn('ghost', 'sm')}
+            >
+              Keep
+            </button>
+          </div>
+        )}
+
+        {isOwnTrip && trip.status === 'SCHEDULED' && onStartTrip && !confirmCancel && (
           <button
             type="button"
             disabled={actionBusy === 'start'}

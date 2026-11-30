@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query, withTransaction } from '../config/db';
-import { MAPUA_INTRAMUROS_DESTINATION } from '../config/constants';
+import { MAPUA_INTRAMUROS_DESTINATION, MIN_ADVANCE_BOOKING_HOURS } from '../config/constants';
 import { getTicketTierByDistance } from '../config/ticketTiers';
 import { requireAuth, requireDriverCapability } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { validateAdvanceBookingWindow } from '../services/bookingRules';
 import { computeDrivingRoute, calculateDynamicEta } from '../services/etaService';
 import { applyTicketDelta } from '../services/ticketService';
+import { getIo } from '../sockets/trackingSocket';
 
 const router = Router();
 
@@ -37,6 +38,26 @@ const completeTripSchema = z.object({
   pins: z.record(z.string(), z.string().trim()).optional(),
 });
 
+const updateTripSchema = z.object({
+  totalSeats: z.number().int().min(1).max(8).optional(),
+  notes: z.string().max(500).optional(),
+  departureTime: z.string().datetime({ offset: true }).optional(),
+});
+
+async function notifyTripParticipants(tripId: string, driverId: string, event: string, payload: Record<string, unknown>) {
+  const io = getIo();
+  if (!io) return;
+  io.to(`trip:${tripId}`).emit(event, payload);
+  io.to(`user:${driverId}`).emit(event, payload);
+  const ridersRes = await query<{ rider_id: string }>(
+    `SELECT DISTINCT rider_id FROM bookings WHERE trip_id = $1 AND status IN ('CONFIRMED', 'BOARDED', 'COMPLETED', 'REFUNDED')`,
+    [tripId]
+  );
+  for (const r of ridersRes.rows) {
+    io.to(`user:${r.rider_id}`).emit(event, payload);
+  }
+}
+
 router.post('/', requireAuth, requireDriverCapability, async (req, res, next) => {
   try {
     const body = createTripSchema.parse(req.body);
@@ -47,7 +68,7 @@ router.post('/', requireAuth, requireDriverCapability, async (req, res, next) =>
       throw new AppError(
         400,
         'DEPARTURE_TOO_SOON',
-        'Trips must be scheduled at least 24 hours in advance so riders can pre-book.'
+        `Trips must be scheduled at least ${MIN_ADVANCE_BOOKING_HOURS} hours in advance so riders can pre-book.`
       );
     }
 
@@ -158,6 +179,12 @@ router.get('/', requireAuth, async (req, res, next) => {
               u.vehicle_make, u.vehicle_model, u.vehicle_color, u.vehicle_plate_number,
               (SELECT ROUND(AVG(r.stars)::numeric, 1)::float FROM trip_ratings r WHERE r.ratee_id = t.driver_id) AS driver_avg_rating,
               (SELECT COUNT(*)::int FROM trip_ratings r WHERE r.ratee_id = t.driver_id) AS driver_rating_count,
+              (SELECT b.id FROM bookings b
+               WHERE b.trip_id = t.id AND b.rider_id = $1 AND b.status IN ('CONFIRMED', 'BOARDED')
+               LIMIT 1) AS my_booking_id,
+              (SELECT b.status FROM bookings b
+               WHERE b.trip_id = t.id AND b.rider_id = $1 AND b.status IN ('CONFIRMED', 'BOARDED')
+               LIMIT 1) AS my_booking_status,
               COALESCE(
                 (SELECT json_agg(p ORDER BY p.sequence_order ASC)
                  FROM pickup_points p WHERE p.trip_id = t.id),
@@ -340,7 +367,80 @@ router.post('/:id/start', requireAuth, async (req, res, next) => {
       throw new AppError(400, 'CANNOT_START_TRIP', 'Trip not found, not owned by you, or already started.');
     }
 
-    res.json({ trip: result.rows[0] });
+    const startedTrip = result.rows[0];
+    await notifyTripParticipants(startedTrip.id, startedTrip.driver_id, 'trip:status', {
+      tripId: startedTrip.id,
+      status: startedTrip.status,
+      originName: startedTrip.origin_name,
+    });
+
+    res.json({ trip: startedTrip });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/:id', requireAuth, async (req, res, next) => {
+  try {
+    const body = updateTripSchema.parse(req.body || {});
+    const updated = await withTransaction(async (client) => {
+      const tripRes = await client.query(
+        `SELECT * FROM trips WHERE id = $1 AND driver_id = $2 FOR UPDATE`,
+        [req.params.id, req.user!.id]
+      );
+      if (tripRes.rowCount === 0) {
+        throw new AppError(404, 'TRIP_NOT_FOUND', 'Trip not found or you are not the driver.');
+      }
+      const trip = tripRes.rows[0];
+      if (trip.status !== 'SCHEDULED') {
+        throw new AppError(400, 'TRIP_LOCKED', 'Only scheduled trips can be edited.');
+      }
+
+      const bookedSeats = Number(trip.total_seats) - Number(trip.available_seats);
+      const nextTotalSeats = body.totalSeats ?? trip.total_seats;
+      if (nextTotalSeats < bookedSeats) {
+        throw new AppError(
+          400,
+          'SEATS_BELOW_BOOKED',
+          `Cannot reduce seats below ${bookedSeats} already booked.`
+        );
+      }
+
+      let nextDeparture = trip.departure_time;
+      if (body.departureTime) {
+        if (bookedSeats > 0) {
+          throw new AppError(
+            400,
+            'DEPARTURE_LOCKED',
+            'Cannot change departure time once riders have already booked.'
+          );
+        }
+        const depDate = new Date(body.departureTime);
+        const check = validateAdvanceBookingWindow(depDate);
+        if (!check.allowed) {
+          throw new AppError(
+            400,
+            'DEPARTURE_TOO_SOON',
+            `Trips must be scheduled at least ${MIN_ADVANCE_BOOKING_HOURS} hours in advance.`
+          );
+        }
+        nextDeparture = depDate.toISOString();
+      }
+
+      const nextAvailable = nextTotalSeats - bookedSeats;
+      const nextNotes = body.notes !== undefined ? body.notes.trim() || null : trip.notes;
+
+      const saveRes = await client.query(
+        `UPDATE trips
+         SET total_seats = $1, available_seats = $2, departure_time = $3, notes = $4
+         WHERE id = $5
+         RETURNING *`,
+        [nextTotalSeats, nextAvailable, nextDeparture, nextNotes, trip.id]
+      );
+      return saveRes.rows[0];
+    });
+
+    res.json({ message: 'Trip details updated.', trip: updated });
   } catch (err) {
     next(err);
   }
@@ -429,6 +529,12 @@ router.post('/:id/complete', requireAuth, async (req, res, next) => {
       };
     });
 
+    await notifyTripParticipants(summary.trip.id, summary.trip.driver_id, 'trip:status', {
+      tripId: summary.trip.id,
+      status: summary.trip.status,
+      originName: summary.trip.origin_name,
+    });
+
     res.json({
       message: `Trip completed at Mapúa Intramuros! ${summary.totalTicketsPaid} Cardinal Tickets transferred to your wallet.`,
       ...summary,
@@ -478,6 +584,12 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
       );
 
       return { trip: cancelled.rows[0], refundedBookings: bookingsRes.rowCount ?? 0 };
+    });
+
+    await notifyTripParticipants(result.trip.id, result.trip.driver_id, 'trip:status', {
+      tripId: result.trip.id,
+      status: result.trip.status,
+      originName: result.trip.origin_name,
     });
 
     res.json({

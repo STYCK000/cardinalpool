@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Banknote, CheckCircle2, RefreshCw, ShieldCheck } from 'lucide-react';
-import { PayoutRequestItem, PayoutRequestStatus } from '../types';
+import { Banknote, CheckCircle2, Coins, RefreshCw, Search, ShieldCheck } from 'lucide-react';
+import { AdminUserSummary, PayoutRequestItem, PayoutRequestStatus } from '../types';
 import { apiRequest } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { TicketTierLegend } from './TicketBadge';
-import { EmptyState, Skeleton, Spinner, StatusPill, btn, cardCls } from './ui';
+import { EmptyState, Skeleton, Spinner, StatusPill, btn, cardCls, inputCls } from './ui';
 
 interface AdminPayoutResponse {
   payoutRequests: PayoutRequestItem[];
@@ -25,24 +26,68 @@ const STATUS_TABS: Array<{ id: 'ALL' | PayoutRequestStatus; label: string }> = [
 ];
 
 export const AdminDispensingView: React.FC = () => {
+  const { user: currentUser, refreshUser } = useAuth();
   const [data, setData] = useState<AdminPayoutResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'ALL' | PayoutRequestStatus>('ALL');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDispenseId, setConfirmDispenseId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Admin ticket grant state
+  const [userQuery, setUserQuery] = useState('');
+  const [usersList, setUsersList] = useState<AdminUserSummary[]>([]);
+  const [selectedUserId, setSelectedUserId] = useState<string>('');
+  const [grantAmount, setGrantAmount] = useState<number>(50);
+  const [grantReason, setGrantReason] = useState('');
+  const [granting, setGranting] = useState(false);
 
   const loadRequests = async () => {
     if (data) setRefreshing(true);
     else setLoading(true);
     try {
-      const res = await apiRequest<AdminPayoutResponse>('/admin/payout-requests');
+      const [res, usersRes] = await Promise.all([
+        apiRequest<AdminPayoutResponse>('/admin/payout-requests'),
+        apiRequest<{ users: AdminUserSummary[] }>('/admin/users'),
+      ]);
       setData(res);
+      setUsersList(usersRes.users);
+      setSelectedUserId((prev) =>
+        prev && usersRes.users.some((u) => u.id === prev) ? prev : usersRes.users[0]?.id || ''
+      );
     } catch (err) {
       setNotice({ type: 'error', text: (err as Error).message });
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+  };
+
+  const handleGrantTickets = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedUserId || !grantAmount) return;
+    setNotice(null);
+    setGranting(true);
+    try {
+      const res = await apiRequest<{ message: string; userId: string }>('/admin/grant-tickets', {
+        method: 'POST',
+        body: JSON.stringify({
+          userId: selectedUserId,
+          amount: Number(grantAmount),
+          reason: grantReason.trim() || undefined,
+        }),
+      });
+      setNotice({ type: 'success', text: res.message });
+      setGrantReason('');
+      await loadRequests();
+      if (res.userId === currentUser?.id) {
+        await refreshUser();
+      }
+    } catch (err) {
+      setNotice({ type: 'error', text: (err as Error).message });
+    } finally {
+      setGranting(false);
     }
   };
 
@@ -97,9 +142,9 @@ export const AdminDispensingView: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="max-w-2xl">
-          <h2 className="text-[28px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[32px]">
+          <h1 className="text-[28px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[32px]">
             Admin Cash Dispensing
-          </h2>
+          </h1>
           <p className="mt-1.5 text-[14px] leading-relaxed text-slate-500">
             Verify drivers&apos; submitted color-coded ticket counts, see the exact cash amount to dispense, and mark payouts as completed to deduct redeemed tickets from their wallets.
           </p>
@@ -152,6 +197,114 @@ export const AdminDispensingView: React.FC = () => {
           Active Payout Rate Reference
         </div>
         <TicketTierLegend />
+      </section>
+
+      <section className={`${cardCls} space-y-4 p-5 sm:p-6`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-2 text-base font-bold tracking-[-0.02em] text-slate-900">
+              <Coins className="h-5 w-5 text-gold-400" />
+              Grant or Adjust User Tickets
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Top up rider or driver balances for prototype testing or balance corrections (logged as an Admin Adjustment).
+            </p>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={userQuery}
+              onChange={(e) => setUserQuery(e.target.value)}
+              placeholder="Filter Mapúa accounts..."
+              className="w-full rounded-full border border-slate-200 bg-surface-2 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#D62818] focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <form onSubmit={handleGrantTickets} className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
+          <div className="sm:col-span-5">
+            <label htmlFor="admin-user-select" className="mb-1 block text-xs font-medium text-slate-600">
+              Mapúa account
+            </label>
+            <select
+              id="admin-user-select"
+              value={selectedUserId}
+              onChange={(e) => setSelectedUserId(e.target.value)}
+              className={`${inputCls} py-2 text-xs sm:text-xs`}
+            >
+              {usersList
+                .filter((u) => {
+                  const q = userQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    u.full_name.toLowerCase().includes(q) ||
+                    u.email.toLowerCase().includes(q) ||
+                    u.university_id_number.toLowerCase().includes(q)
+                  );
+                })
+                .map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.full_name} ({u.email}) — {u.ticket_balance} tickets
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          <div className="sm:col-span-3">
+            <label htmlFor="admin-grant-amount" className="mb-1 block text-xs font-medium text-slate-600">
+              Tickets (+/-)
+            </label>
+            <div className="flex items-center gap-1.5">
+              <input
+                id="admin-grant-amount"
+                type="number"
+                min={-500}
+                max={1000}
+                required
+                value={grantAmount}
+                onChange={(e) => setGrantAmount(Number(e.target.value))}
+                className={`${inputCls} py-2 text-xs sm:text-xs`}
+              />
+              {[25, 50, 100].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setGrantAmount(preset)}
+                  className="shrink-0 rounded-full border border-slate-200 bg-surface-2 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:border-[#D62818]/40"
+                >
+                  +{preset}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="sm:col-span-2">
+            <label htmlFor="admin-grant-reason" className="mb-1 block text-xs font-medium text-slate-600">
+              Note (optional)
+            </label>
+            <input
+              id="admin-grant-reason"
+              type="text"
+              maxLength={240}
+              value={grantReason}
+              onChange={(e) => setGrantReason(e.target.value)}
+              placeholder="Prototype top-up"
+              className={`${inputCls} py-2 text-xs sm:text-xs`}
+            />
+          </div>
+
+          <div className="sm:col-span-2">
+            <button
+              type="submit"
+              disabled={granting || !selectedUserId || !grantAmount}
+              className={`${btn('primary', 'sm')} w-full py-2.5`}
+            >
+              {granting && <Spinner className="h-3.5 w-3.5" />}
+              Apply
+            </button>
+          </div>
+        </form>
       </section>
 
       <section className={`${cardCls} overflow-hidden`}>
@@ -258,21 +411,45 @@ export const AdminDispensingView: React.FC = () => {
                             Verify
                           </button>
                         )}
-                        {(pr.status === 'PENDING' || pr.status === 'VERIFIED') && (
-                          <button
-                            type="button"
-                            disabled={busyId === `${pr.id}:dispense`}
-                            onClick={() => handleAction(pr.id, 'dispense')}
-                            className={btn('success', 'sm')}
-                          >
-                            {busyId === `${pr.id}:dispense` ? (
-                              <Spinner className="h-3.5 w-3.5" />
-                            ) : (
+                        {(pr.status === 'PENDING' || pr.status === 'VERIFIED') &&
+                          (confirmDispenseId === pr.id ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={busyId === `${pr.id}:dispense`}
+                                onClick={async () => {
+                                  await handleAction(pr.id, 'dispense');
+                                  setConfirmDispenseId(null);
+                                }}
+                                className={btn('success', 'sm')}
+                              >
+                                {busyId === `${pr.id}:dispense` ? (
+                                  <Spinner className="h-3.5 w-3.5" />
+                                ) : (
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                )}
+                                Confirm ₱{Number(pr.total_cash_php).toLocaleString()}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyId === `${pr.id}:dispense`}
+                                onClick={() => setConfirmDispenseId(null)}
+                                className={btn('secondary', 'sm')}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyId === `${pr.id}:dispense`}
+                              onClick={() => setConfirmDispenseId(pr.id)}
+                              className={btn('success', 'sm')}
+                            >
                               <CheckCircle2 className="h-3.5 w-3.5" />
-                            )}
-                            Mark Dispensed
-                          </button>
-                        )}
+                              Mark Dispensed
+                            </button>
+                          ))}
                         {pr.status === 'DISPENSED' && (
                           <span className="text-[11px] font-medium text-slate-500">
                             Completed{pr.dispensed_by_name ? ` by ${pr.dispensed_by_name}` : ''}

@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query, withTransaction } from '../config/db';
-import { MAPUA_INTRAMUROS_DESTINATION } from '../config/constants';
+import { MAPUA_INTRAMUROS_DESTINATION, MIN_ADVANCE_BOOKING_HOURS } from '../config/constants';
 import { generateCompletionPin, getTicketTierByDistance } from '../config/ticketTiers';
 import { requireAuth } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { validateAdvanceBookingWindow } from '../services/bookingRules';
 import { computeDrivingRoute } from '../services/etaService';
 import { applyTicketDelta } from '../services/ticketService';
+import { getIo } from '../sockets/trackingSocket';
 
 const router = Router();
 
@@ -50,11 +51,25 @@ router.post('/', requireAuth, async (req, res, next) => {
         throw new AppError(
           400,
           'BOOKING_WINDOW_CLOSED',
-          windowCheck.reason || 'Must book at least 24 hours ahead.',
+          windowCheck.reason || `Must book at least ${MIN_ADVANCE_BOOKING_HOURS} hours ahead.`,
           {
             hoursUntilDeparture: Number(windowCheck.hoursUntilDeparture.toFixed(2)),
             requiredHours: windowCheck.requiredHours,
           }
+        );
+      }
+
+      const existingActive = await client.query(
+        `SELECT id FROM bookings
+         WHERE trip_id = $1 AND rider_id = $2 AND status IN ('CONFIRMED', 'BOARDED')
+         LIMIT 1`,
+        [trip.id, req.user!.id]
+      );
+      if ((existingActive.rowCount ?? 0) > 0) {
+        throw new AppError(
+          409,
+          'ALREADY_BOOKED',
+          'You already have an active seat booked on this trip.'
         );
       }
 
@@ -126,12 +141,20 @@ router.post('/', requireAuth, async (req, res, next) => {
 
       return {
         booking,
+        driverId: trip.driver_id,
         tier,
         distanceKm,
         balanceAfter: walletUpdate.balanceAfter,
         pickupLabel: pickupPoint.label,
       };
     });
+
+    const io = getIo();
+    if (io) {
+      const payload = { tripId: outcome.booking.trip_id, bookingId: outcome.booking.id, status: outcome.booking.status };
+      io.to(`trip:${outcome.booking.trip_id}`).emit('booking:updated', payload);
+      io.to(`user:${outcome.driverId}`).emit('booking:updated', payload);
+    }
 
     res.status(201).json({
       message: `Seat confirmed at ${outcome.pickupLabel}! ${outcome.booking.tickets_escrowed} ${outcome.tier.name}s placed in Held Tickets. Completion PIN: ${outcome.booking.completion_pin}`,
@@ -190,7 +213,15 @@ router.post('/:id/board', requireAuth, async (req, res, next) => {
       throw new AppError(400, 'CANNOT_BOARD', 'Confirmed booking not found or you are not the driver.');
     }
 
-    res.json({ message: 'Passenger marked as picked up!', booking: result.rows[0] });
+    const boarded = result.rows[0];
+    const io = getIo();
+    if (io) {
+      const payload = { tripId: boarded.trip_id, bookingId: boarded.id, status: boarded.status };
+      io.to(`trip:${boarded.trip_id}`).emit('booking:updated', payload);
+      io.to(`user:${boarded.rider_id}`).emit('booking:updated', payload);
+    }
+
+    res.json({ message: 'Passenger marked as picked up!', booking: boarded });
   } catch (err) {
     next(err);
   }
@@ -219,9 +250,19 @@ router.post('/:id/confirm-completion', requireAuth, async (req, res, next) => {
       );
     }
 
+    const confirmedBooking = result.rows[0];
+    const io = getIo();
+    if (io) {
+      io.to(`trip:${confirmedBooking.trip_id}`).emit('booking:updated', {
+        tripId: confirmedBooking.trip_id,
+        bookingId: confirmedBooking.id,
+        riderConfirmed: true,
+      });
+    }
+
     res.json({
       message: 'Arrival confirmed! The driver can now complete the trip and receive the held tickets.',
-      booking: result.rows[0],
+      booking: confirmedBooking,
     });
   } catch (err) {
     next(err);
@@ -250,7 +291,7 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
         throw new AppError(
           400,
           'CANCELLATION_WINDOW_CLOSED',
-          'Bookings cannot be cancelled within 24 hours of scheduled departure.'
+          `Bookings cannot be cancelled within ${MIN_ADVANCE_BOOKING_HOURS} hours of scheduled departure.`
         );
       }
 
@@ -271,12 +312,26 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
         description: `Released ${booking.tickets_escrowed} held Cardinal Tickets for cancelled carpool booking`,
       });
 
-      return { refundedTickets: booking.tickets_escrowed, ticketBalance: wallet.balanceAfter };
+      return {
+        refundedTickets: booking.tickets_escrowed,
+        ticketBalance: wallet.balanceAfter,
+        tripId: booking.trip_id,
+        bookingId: booking.id,
+        driverId: booking.driver_id,
+      };
     });
+
+    const io = getIo();
+    if (io) {
+      const payload = { tripId: outcome.tripId, bookingId: outcome.bookingId, status: 'REFUNDED' };
+      io.to(`trip:${outcome.tripId}`).emit('booking:updated', payload);
+      io.to(`user:${outcome.driverId}`).emit('booking:updated', payload);
+    }
 
     res.json({
       message: `Booking cancelled and ${outcome.refundedTickets} held Cardinal Tickets released back to your wallet.`,
-      ...outcome,
+      refundedTickets: outcome.refundedTickets,
+      ticketBalance: outcome.ticketBalance,
     });
   } catch (err) {
     next(err);

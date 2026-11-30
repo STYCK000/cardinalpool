@@ -2,9 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import {
+  Car,
   CheckCircle2,
   Clock,
+  KeyRound,
   MapPin,
+  MessageSquare,
   Navigation,
   Play,
   Radio,
@@ -24,6 +27,8 @@ import { Pill, Skeleton, Spinner, StatusPill, btn, cardCls } from './ui';
 
 interface LiveTripMapProps {
   tripId: string;
+  compact?: boolean;
+  onTripUpdated?: () => Promise<void> | void;
 }
 
 function FitBoundsOnRoute({ coords }: { coords: [number, number][] }) {
@@ -36,7 +41,7 @@ function FitBoundsOnRoute({ coords }: { coords: [number, number][] }) {
   return null;
 }
 
-export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
+export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = false, onTripUpdated }) => {
   const { user } = useAuth();
   const [trip, setTrip] = useState<Trip | null>(null);
   const [routeLatLngs, setRouteLatLngs] = useState<[number, number][]>([MAPUA_INTRAMUROS_COORDS]);
@@ -46,33 +51,48 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
   const [sharingGps, setSharingGps] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [simCarPos, setSimCarPos] = useState<[number, number] | null>(null);
+  const [sideTab, setSideTab] = useState<'chat' | 'stops'>('chat');
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [confirmingArrival, setConfirmingArrival] = useState(false);
+  const [startingTrip, setStartingTrip] = useState(false);
+  const [completingTrip, setCompletingTrip] = useState(false);
+  const [pinInputs, setPinInputs] = useState<Record<string, string>>({});
   const watchIdRef = useRef<number | null>(null);
   const simTimerRef = useRef<number | null>(null);
 
   const loadTripDetails = async (activeCheck?: () => boolean) => {
-    const res = await apiRequest<{ trip: Trip }>(`/trips/${tripId}`);
-    if (activeCheck && !activeCheck()) return;
-    const loadedTrip = res.trip;
-    setTrip(loadedTrip);
-    if (loadedTrip.eta) setCampusEta(loadedTrip.eta);
+    try {
+      setLoadErr(null);
+      const res = await apiRequest<{ trip: Trip }>(`/trips/${tripId}`);
+      if (activeCheck && !activeCheck()) return;
+      const loadedTrip = res.trip;
+      setTrip(loadedTrip);
+      if (loadedTrip.eta) setCampusEta(loadedTrip.eta);
 
-    const map: Record<string, LiveLocation> = {};
-    (loadedTrip.live_locations || []).forEach((loc) => {
-      map[loc.user_id] = loc;
-    });
-    setLiveLocations(map);
+      const map: Record<string, LiveLocation> = {};
+      (loadedTrip.live_locations || []).forEach((loc) => {
+        map[loc.user_id] = loc;
+      });
+      setLiveLocations(map);
 
-    const savedCoords = loadedTrip.route_geojson?.coordinates || [];
-    if (savedCoords.length > loadedTrip.pickup_points.length + 4) {
-      setRouteLatLngs(savedCoords.map(([lng, lat]) => [lat, lng]));
-    } else {
-      const waypoints = [
-        { lat: loadedTrip.origin_lat, lng: loadedTrip.origin_lng },
-        ...loadedTrip.pickup_points.map((p) => ({ lat: p.lat, lng: p.lng })),
-        { lat: MAPUA_INTRAMUROS_COORDS[0], lng: MAPUA_INTRAMUROS_COORDS[1] },
-      ];
-      const road = await fetchRoadRoute(waypoints);
-      if (!activeCheck || activeCheck()) setRouteLatLngs(road.coordinates);
+      const savedCoords = loadedTrip.route_geojson?.coordinates || [];
+      if (savedCoords.length > loadedTrip.pickup_points.length + 4) {
+        setRouteLatLngs(savedCoords.map(([lng, lat]) => [lat, lng]));
+      } else {
+        const waypoints = [
+          { lat: loadedTrip.origin_lat, lng: loadedTrip.origin_lng },
+          ...loadedTrip.pickup_points.map((p) => ({ lat: p.lat, lng: p.lng })),
+          { lat: MAPUA_INTRAMUROS_COORDS[0], lng: MAPUA_INTRAMUROS_COORDS[1] },
+        ];
+        const road = await fetchRoadRoute(waypoints);
+        if (!activeCheck || activeCheck()) setRouteLatLngs(road.coordinates);
+      }
+    } catch (err) {
+      if (!activeCheck || activeCheck()) {
+        setLoadErr((err as Error).message || 'Could not load live trip details.');
+      }
     }
   };
 
@@ -109,6 +129,13 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
     socket.on('trip:locations_snapshot', handleSnapshot);
     socket.on('location:broadcast', handleBroadcast);
     socket.on('eta:update', handleEtaUpdate);
+    const handleRefresh = (payload: { tripId?: string }) => {
+      if (!payload?.tripId || payload.tripId === tripId) {
+        void loadTripDetails(() => active);
+      }
+    };
+    socket.on('trip:status', handleRefresh);
+    socket.on('booking:updated', handleRefresh);
 
     return () => {
       active = false;
@@ -116,6 +143,8 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
       socket.off('trip:locations_snapshot', handleSnapshot);
       socket.off('location:broadcast', handleBroadcast);
       socket.off('eta:update', handleEtaUpdate);
+      socket.off('trip:status', handleRefresh);
+      socket.off('booking:updated', handleRefresh);
       if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current);
       if (simTimerRef.current !== null) window.clearInterval(simTimerRef.current);
     };
@@ -127,8 +156,68 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
   const passengers = trip?.bookings || [];
 
   const handleMarkPickedUp = async (bookingId: string) => {
-    await apiRequest(`/bookings/${bookingId}/board`, { method: 'POST' });
-    await loadTripDetails();
+    setActionErr(null);
+    try {
+      await apiRequest(`/bookings/${bookingId}/board`, { method: 'POST' });
+      await loadTripDetails();
+      await onTripUpdated?.();
+    } catch (err) {
+      setActionErr((err as Error).message || 'Could not mark rider as picked up.');
+    }
+  };
+
+  const handleConfirmArrival = async () => {
+    if (!myBooking) return;
+    setActionErr(null);
+    setActionMsg(null);
+    setConfirmingArrival(true);
+    try {
+      const res = await apiRequest<{ message: string }>(`/bookings/${myBooking.id}/confirm-completion`, {
+        method: 'POST',
+      });
+      setActionMsg(res.message);
+      await loadTripDetails();
+      await onTripUpdated?.();
+    } catch (err) {
+      setActionErr((err as Error).message);
+    } finally {
+      setConfirmingArrival(false);
+    }
+  };
+
+  const handleStartTrip = async () => {
+    setActionErr(null);
+    setActionMsg(null);
+    setStartingTrip(true);
+    try {
+      await apiRequest(`/trips/${tripId}/start`, { method: 'POST' });
+      setActionMsg('Trip is now live! Riders can see your ETA.');
+      await loadTripDetails();
+      await onTripUpdated?.();
+    } catch (err) {
+      setActionErr((err as Error).message);
+    } finally {
+      setStartingTrip(false);
+    }
+  };
+
+  const handleCompleteTrip = async () => {
+    setActionErr(null);
+    setActionMsg(null);
+    setCompletingTrip(true);
+    try {
+      const res = await apiRequest<{ message: string }>(`/trips/${tripId}/complete`, {
+        method: 'POST',
+        body: JSON.stringify({ pins: pinInputs }),
+      });
+      setActionMsg(res.message);
+      await loadTripDetails();
+      await onTripUpdated?.();
+    } catch (err) {
+      setActionErr((err as Error).message);
+    } finally {
+      setCompletingTrip(false);
+    }
   };
 
   const toggleRealGps = () => {
@@ -140,7 +229,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
     }
 
     if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your browser. Use Simulate Route below for testing.');
+      setActionErr('Geolocation is not supported by your browser.');
       return;
     }
 
@@ -212,6 +301,20 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
     }
   };
 
+  if (loadErr && !trip) {
+    return (
+      <div
+        role="alert"
+        className={`${cardCls} flex flex-wrap items-center justify-between gap-3 border-rose-500/30 bg-rose-50 p-5 text-sm text-rose-900`}
+      >
+        <span>{loadErr}</span>
+        <button type="button" onClick={() => void loadTripDetails()} className={btn('secondary', 'sm')}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+
   if (!trip) {
     return (
       <div className="space-y-4" aria-busy="true">
@@ -227,87 +330,174 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
 
   const stopEtaMinutes = myPickupEta?.driverToPickupMinutes ?? campusEta?.driverToPickupMinutes;
   const stopEtaKm = myPickupEta?.driverToPickupKm ?? campusEta?.driverToPickupKm;
+  const activeRiders = passengers.filter((b) => b.status === 'CONFIRMED' || b.status === 'BOARDED');
+  const allRidersReadyForCompletion = activeRiders.every(
+    (b) => b.rider_confirmed || (pinInputs[b.id] && pinInputs[b.id].trim().length === 4)
+  );
+
+  const journeyHeadline =
+    trip.status === 'COMPLETED'
+      ? 'Arrived at Mapúa Intramuros'
+      : trip.status === 'CANCELLED'
+        ? 'Trip cancelled'
+        : trip.status === 'IN_PROGRESS'
+          ? myBooking?.status === 'BOARDED'
+            ? 'On the way to Mapúa Intramuros'
+            : myBooking
+              ? `Driver heading to ${myBooking.pickup_label}`
+              : 'Trip live · En route to Mapúa Intramuros'
+          : `Scheduled · ${new Date(trip.departure_time).toLocaleString(undefined, {
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+            })}`;
 
   return (
-    <div className="space-y-5">
-      {/* ETA telemetry & tracking controls */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className={`${cardCls} p-5`}>
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-            <Clock className="h-4 w-4 text-accent" />
-            {myBooking ? `ETA to your stop, ${myBooking.pickup_label}` : 'ETA to next pick-up stop'}
+    <div className="space-y-4">
+      {/* Compact live status & ETA bar (adapts cleanly to Daylight & Obsidian) */}
+      <div className={`${cardCls} border-[#D62818]/30 p-4`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill status={trip.status} />
+              {driverIsLive ? (
+                <Pill tone="green" live>
+                  GPS live
+                </Pill>
+              ) : (
+                <span className="text-[11px] text-slate-500">GPS standby</span>
+              )}
+              {trip.vehicle_plate_number && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-surface-2 px-2 py-0.5 font-mono text-[11px] text-slate-800">
+                  <Car className="h-3 w-3 text-amber-600 dark:text-[#F5B841]" />
+                  {trip.vehicle_color} {trip.vehicle_make} · {trip.vehicle_plate_number}
+                </span>
+              )}
+            </div>
+            <div className="truncate font-display text-lg font-bold tracking-[-0.02em] text-slate-900">
+              {journeyHeadline}
+            </div>
           </div>
-          <div className="mt-3 flex items-baseline gap-1.5">
-            <span className="font-display text-4xl font-bold tabular-nums tracking-tight text-slate-900">
-              {stopEtaMinutes ?? '--'}
-            </span>
-            <span className="text-sm font-medium text-slate-500">min</span>
-          </div>
-          <div className="mt-1 text-xs text-slate-500">
-            {stopEtaKm != null ? `${stopEtaKm} km away` : 'Waiting for driver GPS'}
+
+          {/* Inline ETA readouts */}
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+            <div>
+              <div className="flex items-center gap-1 text-[11px] text-slate-500">
+                <Clock className="h-3.5 w-3.5 text-accent" />
+                {myBooking ? 'To your stop' : 'Next stop'}
+              </div>
+              <div className="font-display text-2xl font-bold tabular-nums text-slate-900">
+                {stopEtaMinutes ?? '--'}{' '}
+                <span className="text-xs font-normal text-slate-500">
+                  min {stopEtaKm != null ? `(${stopEtaKm} km)` : ''}
+                </span>
+              </div>
+            </div>
+
+            <div className="border-l border-slate-200 pl-4 sm:pl-6">
+              <div className="flex items-center gap-1 text-[11px] text-slate-500">
+                <Navigation className="h-3.5 w-3.5 text-amber-600 dark:text-[#F5B841]" />
+                To Mapúa Intramuros
+              </div>
+              <div className="font-display text-2xl font-bold tabular-nums text-amber-700 dark:text-[#F5B841]">
+                {campusEta?.driverToCampusMinutes ?? '--'}{' '}
+                <span className="text-xs font-normal text-slate-500">
+                  min {campusEta ? `(${campusEta.driverToCampusKm} km)` : ''}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="rounded-[20px] border border-[#D62818]/40 bg-[#0A0909] p-5 text-[#EDE8E0] shadow-card">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#A8A097]">
-            <Navigation className="h-4 w-4 text-[#F5B841]" />
-            ETA to Mapúa Intramuros
-          </div>
-          <div className="mt-3 flex items-baseline gap-1.5">
-            <span className="font-display text-4xl font-bold tabular-nums tracking-tight text-[#F5B841]">
-              {campusEta?.driverToCampusMinutes ?? '--'}
-            </span>
-            <span className="text-sm text-[#A8A097]">min</span>
-          </div>
-          <div className="mt-1 text-xs text-[#A8A097]">
-            {campusEta
-              ? `${campusEta.driverToCampusKm} km to go · arriving ~${new Date(
-                  campusEta.etaToCampusIso
-                ).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
-              : 'Calculating route'}
-          </div>
-        </div>
-
-        <div className={`${cardCls} flex flex-col justify-between gap-3 p-5`}>
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500">
-            <span className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-emerald-500" />
-              Live tracking
-            </span>
-            {driverIsLive ? (
-              <Pill tone="green" live>
-                Driver is live
-              </Pill>
-            ) : (
-              <Pill>Driver offline</Pill>
+        {/* Action & PIN row */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {(isDriver || myBooking) && (
+              <button
+                type="button"
+                onClick={toggleRealGps}
+                aria-pressed={sharingGps}
+                className={sharingGps ? btn('success', 'sm') : btn('secondary', 'sm')}
+              >
+                <Radio className="h-3.5 w-3.5" />
+                {sharingGps ? 'Stop GPS' : 'Share GPS'}
+              </button>
+            )}
+            {import.meta.env.DEV && isDriver && (
+              <button
+                type="button"
+                onClick={toggleSimulateDrive}
+                title="Simulates driving along the route to test live ETA updates"
+                className={btn('secondary', 'sm')}
+              >
+                {simulating ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                {simulating ? 'Stop simulation' : 'Simulate drive'}
+              </button>
             )}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={toggleRealGps}
-              aria-pressed={sharingGps}
-              className={sharingGps ? btn('success', 'sm') : btn('secondary', 'sm')}
-            >
-              <Radio className="h-3.5 w-3.5" />
-              {sharingGps ? 'Stop sharing GPS' : 'Share my GPS'}
-            </button>
-            <button
-              type="button"
-              onClick={toggleSimulateDrive}
-              title="Simulates driving along the route so you can test live ETA updates"
-              className={btn('ghost', 'sm')}
-            >
-              {simulating ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-              {simulating ? 'Stop demo drive' : 'Simulate route'}
-            </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {myBooking && myBooking.completion_pin && trip.status !== 'COMPLETED' && (
+              <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-50 px-3 py-1 text-xs dark:bg-[#F5B841]/10">
+                <KeyRound className="h-3.5 w-3.5 text-amber-700 dark:text-[#F5B841]" />
+                <span className="text-amber-800/80 dark:text-[#A8A097]">PIN</span>
+                <span className="font-mono font-bold tracking-[0.2em] text-amber-900 dark:text-[#F5B841]">
+                  {myBooking.completion_pin}
+                </span>
+              </div>
+            )}
+
+            {myBooking && trip.status === 'IN_PROGRESS' && !myBooking.rider_confirmed && (
+              <button
+                type="button"
+                disabled={confirmingArrival}
+                onClick={handleConfirmArrival}
+                className={btn('success', 'sm')}
+              >
+                {confirmingArrival ? <Spinner className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                Confirm arrival
+              </button>
+            )}
+
+            {myBooking?.rider_confirmed && trip.status !== 'COMPLETED' && (
+              <Pill tone="green">Arrival confirmed</Pill>
+            )}
+
+            {isDriver && trip.status === 'SCHEDULED' && (
+              <button
+                type="button"
+                disabled={startingTrip}
+                onClick={handleStartTrip}
+                className={btn('success', 'sm')}
+              >
+                {startingTrip && <Spinner className="h-3.5 w-3.5" />}
+                Start live trip
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Split Map + Real-Time Driver-Rider Chat */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <div className="h-[420px] overflow-hidden rounded-[20px] border border-slate-200/90 shadow-card sm:h-[520px] lg:col-span-7">
+      {actionMsg && (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-900">
+          {actionMsg}
+        </div>
+      )}
+      {actionErr && (
+        <div className="rounded-xl border border-rose-500/30 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+          {actionErr}
+        </div>
+      )}
+
+      {/* Split Map + Tabbed Operations Panel (Chat / Stops & Riders) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div
+          className={`overflow-hidden rounded-[20px] border border-slate-200/90 shadow-card lg:col-span-7 ${
+            compact ? 'h-[320px] sm:h-[380px]' : 'h-[360px] sm:h-[500px]'
+          }`}
+        >
           <MapContainer center={MAPUA_INTRAMUROS_COORDS} zoom={13} scrollWheelZoom>
             <BaseTiles />
             <FitBoundsOnRoute coords={routeLatLngs} />
@@ -396,103 +586,174 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
           </MapContainer>
         </div>
 
-        <div className="lg:col-span-5">
-          <TripChatPanel tripId={tripId} isDriver={isDriver} />
-        </div>
-      </div>
-
-      {/* Passenger manifest */}
-      <section className={`${cardCls} space-y-4 p-5 sm:p-6`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="flex items-center gap-2 text-base font-bold tracking-[-0.02em] text-slate-900">
-              <UserCheck className="h-5 w-5 text-accent" />
-              {isDriver ? 'Your pick-up list' : 'Passengers and stops'} ({passengers.length})
-            </h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Ordered by pick-up stop along the route to Intramuros.
-            </p>
+        {/* Right Side Tabbed Panel: Chat vs Stops & Riders */}
+        <div className="flex flex-col lg:col-span-5">
+          <div className="mb-2.5 flex items-center gap-1.5 rounded-full border border-slate-200 bg-surface-2 p-1 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setSideTab('chat')}
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 transition ${
+                sideTab === 'chat'
+                  ? 'bg-thumb text-slate-900 shadow-thumb'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              <MessageSquare className="h-3.5 w-3.5 text-accent" />
+              Trip Chat
+            </button>
+            <button
+              type="button"
+              onClick={() => setSideTab('stops')}
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 transition ${
+                sideTab === 'stops'
+                  ? 'bg-thumb text-slate-900 shadow-thumb'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              <UserCheck className="h-3.5 w-3.5 text-emerald-500" />
+              Stops &amp; Riders ({passengers.length})
+            </button>
           </div>
-          <div className="text-xs font-semibold tabular-nums text-slate-500">
-            {trip.total_seats - trip.available_seats} of {trip.total_seats} seats filled
-          </div>
-        </div>
 
-        {passengers.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 bg-surface-2 p-5 text-center text-sm text-slate-500">
-            Nobody has booked this trip yet. Riders and their pick-up stops will appear here.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {passengers.map((b) => {
-              const stopEta = pickupEtas[b.pickup_point_id];
-              return (
-                <div
-                  key={b.id}
-                  className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-surface-2 p-4"
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900">
-                        {b.rider_name}
-                        <Pill>{b.rider_role === 'FACULTY' ? 'Faculty' : 'Student'}</Pill>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <StatusPill status={b.status} />
-                        <TicketBadge color={b.ticket_color} />
-                      </div>
-                    </div>
-
-                    {b.rider_department && (
-                      <div className="text-xs text-slate-500">
-                        {b.rider_department}
-                        {b.rider_university_id ? ` · ID ${b.rider_university_id}` : ''}
-                      </div>
-                    )}
-
-                    <div className="flex items-start gap-1.5 pt-1 text-xs">
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gold-400" />
-                      <div>
-                        <div className="font-semibold text-slate-900">
-                          {b.pickup_sequence ? `Stop ${b.pickup_sequence} · ` : ''}
-                          {b.pickup_label}
-                        </div>
-                        {b.pickup_address && (
-                          <div className="text-[11px] text-slate-500">{b.pickup_address}</div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs">
-                    <span className="tabular-nums text-slate-600">
-                      {stopEta?.driverToPickupMinutes != null
-                        ? `Driver ETA ${stopEta.driverToPickupMinutes} min (${stopEta.driverToPickupKm} km)`
-                        : `${b.seats_booked} seat · ${b.tickets_escrowed} tickets${b.completion_pin ? ` · PIN ${b.completion_pin}` : ''}`}
+          {sideTab === 'chat' ? (
+            <div className="flex-1">
+              <TripChatPanel tripId={tripId} isDriver={isDriver} />
+            </div>
+          ) : (
+            <section className={`${cardCls} flex flex-1 flex-col justify-between space-y-4 p-4 sm:p-5`}>
+              <div className="space-y-4">
+                <div>
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+                    <span>Stops along route</span>
+                    <span className="tabular-nums text-slate-500">
+                      {trip.total_seats - trip.available_seats}/{trip.total_seats} seats filled
                     </span>
-
-                    {isDriver && b.status === 'CONFIRMED' && (
-                      <button
-                        type="button"
-                        disabled={markingId === b.id}
-                        onClick={() => markPickedUp(b.id)}
-                        className={btn('success', 'sm')}
-                      >
-                        {markingId === b.id ? (
-                          <Spinner className="h-3.5 w-3.5" />
-                        ) : (
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                        )}
-                        Mark picked up
-                      </button>
-                    )}
+                  </div>
+                  <div className="mt-2 space-y-1.5">
+                    {trip.pickup_points.map((stop, idx) => {
+                      const eta = pickupEtas[stop.id];
+                      const isMyStop = myBooking?.pickup_point_id === stop.id;
+                      return (
+                        <div
+                          key={stop.id}
+                          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                            isMyStop
+                              ? 'border-[#D62818] bg-cardinal-50'
+                              : 'border-slate-200 bg-surface-2'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gold-400 font-mono text-[10px] font-bold text-[#0A0909]">
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="truncate font-semibold text-slate-900">
+                                {stop.label} {isMyStop ? '(Your stop)' : ''}
+                              </div>
+                              <div className="truncate text-[11px] text-slate-500">{stop.address}</div>
+                            </div>
+                          </div>
+                          <span className="shrink-0 tabular-nums font-medium text-slate-600">
+                            {eta?.driverToPickupMinutes != null
+                              ? `${eta.driverToPickupMinutes} min`
+                              : `+${stop.estimated_offset_minutes}m`}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+
+                <div>
+                  <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                    <Users className="h-3.5 w-3.5 text-accent" />
+                    {isDriver ? 'Booked riders' : 'Passengers'} ({passengers.length})
+                  </h4>
+                  {passengers.length === 0 ? (
+                    <div className="rounded-xl border border-slate-200 bg-surface-2 p-4 text-center text-xs text-slate-500">
+                      No riders booked on this trip yet.
+                    </div>
+                  ) : (
+                    <div className="max-h-64 space-y-2 overflow-y-auto pr-0.5">
+                      {passengers.map((b) => (
+                        <div
+                          key={b.id}
+                          className="space-y-2 rounded-xl border border-slate-200 bg-surface-2 p-3 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+                              <span>{b.rider_name}</span>
+                              <StatusPill status={b.status} />
+                            </div>
+                            <TicketBadge color={b.ticket_color} />
+                          </div>
+                          <div className="flex items-center gap-1 text-[11px] text-slate-500">
+                            <MapPin className="h-3 w-3 text-gold-400" />
+                            <span>
+                              {b.pickup_sequence ? `Stop ${b.pickup_sequence} · ` : ''}
+                              {b.pickup_label} · {b.seats_booked} seat(s)
+                            </span>
+                          </div>
+                          {isDriver && b.status === 'CONFIRMED' && (
+                            <button
+                              type="button"
+                              disabled={markingId === b.id}
+                              onClick={() => markPickedUp(b.id)}
+                              className={btn('success', 'sm')}
+                            >
+                              {markingId === b.id ? (
+                                <Spinner className="h-3.5 w-3.5" />
+                              ) : (
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                              )}
+                              Mark picked up
+                            </button>
+                          )}
+                          {isDriver && trip.status === 'IN_PROGRESS' && (b.status === 'CONFIRMED' || b.status === 'BOARDED') && (
+                            <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-2">
+                              <span className="text-[11px] text-slate-500">Arrival check</span>
+                              {b.rider_confirmed ? (
+                                <Pill tone="green">Confirmed by rider</Pill>
+                              ) : (
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  maxLength={4}
+                                  placeholder="4-digit PIN"
+                                  value={pinInputs[b.id] || ''}
+                                  onChange={(e) =>
+                                    setPinInputs((prev) => ({
+                                      ...prev,
+                                      [b.id]: e.target.value.replace(/\D/g, '').slice(0, 4),
+                                    }))
+                                  }
+                                  className="w-24 rounded-lg border border-slate-300 bg-surface px-2 py-1 text-center font-mono text-xs font-semibold tracking-widest text-slate-900 focus:border-[#D62818] focus:outline-none"
+                                />
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {isDriver && trip.status === 'IN_PROGRESS' && (
+                <button
+                  type="button"
+                  disabled={completingTrip || !allRidersReadyForCompletion}
+                  onClick={handleCompleteTrip}
+                  className={`${btn('primary', 'sm')} w-full`}
+                >
+                  {completingTrip && <Spinner className="h-3.5 w-3.5" />}
+                  Arrived at Mapúa — Claim Tickets
+                </button>
+              )}
+            </section>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query } from '../config/db';
+import { isAdminUser } from '../config/constants';
 import { requireAuth } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 
@@ -46,7 +47,7 @@ router.patch('/mode', requireAuth, async (req, res, next) => {
 
     const row = result.rows[0];
     res.json({
-      user: { ...row, is_admin: Boolean(row.is_admin || row.university_role === 'FACULTY') },
+      user: { ...row, is_admin: isAdminUser(row) },
     });
   } catch (err) {
     next(err);
@@ -86,7 +87,7 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
 
     const row = result.rows[0];
     res.json({
-      user: { ...row, is_admin: Boolean(row.is_admin || row.university_role === 'FACULTY') },
+      user: { ...row, is_admin: isAdminUser(row) },
     });
   } catch (err) {
     next(err);

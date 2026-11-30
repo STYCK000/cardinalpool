@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { query } from '../config/db';
+import { isAdminUser } from '../config/constants';
 
 export interface AuthUser {
   id: string;
@@ -60,7 +61,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       universityRole: row.university_role,
       activeMode: row.active_mode,
       canDrive: row.can_drive,
-      isAdmin: Boolean(row.is_admin || row.university_role === 'FACULTY'),
+      isAdmin: isAdminUser(row),
       emailVerified: row.email_verified,
     };
 

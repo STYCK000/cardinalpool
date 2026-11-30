@@ -143,7 +143,7 @@ export const AuthView: React.FC = () => {
     {
       Icon: CalendarClock,
       title: 'Plan ahead',
-      body: 'Seats are booked at least 24 hours before departure.',
+      body: 'Seats are booked at least 12 hours before departure.',
     },
     {
       Icon: Ticket,
@@ -542,6 +542,34 @@ export const AuthView: React.FC = () => {
                   ? 'Create account'
                   : 'Sign in'}
             </button>
+
+            {!isRegister && (
+              <div className="rounded-xl border border-slate-200 bg-surface-2 p-3">
+                <div className="mb-2 text-[11px] font-semibold text-slate-500">
+                  Quick demo accounts (password: <span className="font-mono">Cardinal2026!</span>)
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { label: 'Student Rider', email: 'jdelacruz@mymail.mapua.edu.ph' },
+                    { label: 'Student Driver', email: 'mreyes@mymail.mapua.edu.ph' },
+                    { label: 'Faculty Admin', email: 'engr.santos@mapua.edu.ph' },
+                  ].map((demo) => (
+                    <button
+                      key={demo.email}
+                      type="button"
+                      onClick={() => {
+                        setEmail(demo.email);
+                        setPassword('Cardinal2026!');
+                        setError(null);
+                      }}
+                      className="rounded-full border border-slate-200 bg-surface px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-[#D62818]/50 hover:text-slate-900"
+                    >
+                      {demo.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <p className="flex items-center justify-center gap-1.5 pt-1 text-xs text-slate-500 lg:hidden">
               <ShieldCheck className="h-3.5 w-3.5 text-accent" />

@@ -44,19 +44,24 @@ export const WalletDashboard: React.FC = () => {
   const { user, refreshUser } = useAuth();
   const [wallet, setWallet] = useState<WalletData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [submittingPayout, setSubmittingPayout] = useState(false);
+  const [confirmingPayout, setConfirmingPayout] = useState(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [historyTab, setHistoryTab] = useState<'ledger' | 'trips'>('ledger');
+  const [historyTab, setHistoryTab] = useState<'ledger' | 'trips' | 'cashout'>('ledger');
   const [filter, setFilter] = useState<'ALL' | 'CREDITS' | 'DEBITS'>('ALL');
   const [colorFilter, setColorFilter] = useState<'ALL' | TicketColor>('ALL');
 
   const loadWallet = async () => {
     if (wallet) setRefreshing(true);
     else setLoading(true);
+    setLoadError(null);
     try {
       const data = await apiRequest<WalletData>('/wallet');
       setWallet(data);
+    } catch (err) {
+      setLoadError((err as Error).message || 'Could not load ticket wallet.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -83,6 +88,21 @@ export const WalletDashboard: React.FC = () => {
       setSubmittingPayout(false);
     }
   };
+
+  if (loadError && !wallet) {
+    return (
+      <div
+        role="alert"
+        className={`${cardCls} flex flex-wrap items-center justify-between gap-3 border-rose-500/30 bg-rose-50 p-5 text-sm text-rose-900`}
+      >
+        <span>{loadError}</span>
+        <button type="button" onClick={loadWallet} className={btn('secondary', 'sm')}>
+          <RefreshCw className="h-3.5 w-3.5" />
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   if (loading || !wallet) {
     return (
@@ -148,17 +168,20 @@ export const WalletDashboard: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="max-w-2xl">
-          <h2 className="text-[28px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[32px]">
+          <h1 className="text-[28px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[32px]">
             Ticket wallet
-          </h2>
+          </h1>
           <p className="mt-1.5 text-[14px] leading-relaxed text-slate-500">
             Track your incoming, outgoing, and held tickets. Distance-based color-coded tickets determine exact cash payouts when drivers turn in collected tickets.
           </p>
         </div>
-        <button type="button" onClick={loadWallet} disabled={refreshing} className={btn('secondary', 'sm')}>
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <TicketTierLegend compact />
+          <button type="button" onClick={loadWallet} disabled={refreshing} className={btn('secondary', 'sm')}>
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {notice && (
@@ -175,16 +198,16 @@ export const WalletDashboard: React.FC = () => {
       )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div className="flex flex-col justify-between rounded-[22px] border border-[#D62818]/40 bg-[#0A0909] p-6 text-[#EDE8E0] shadow-card">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#A8A097]">
+        <div className={`${cardCls} flex flex-col justify-between border-[#D62818]/35 p-6`}>
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             Available balance
-            <Ticket className="h-5 w-5 text-[#F5B841]" />
+            <Ticket className="h-5 w-5 text-amber-600 dark:text-[#F5B841]" />
           </div>
           <div className="mt-6">
-            <div className="font-display text-5xl font-bold tabular-nums tracking-[-0.04em] text-[#F5B841]">
+            <div className="font-display text-5xl font-bold tabular-nums tracking-[-0.04em] text-amber-700 dark:text-[#F5B841]">
               {wallet.ticketBalance}
             </div>
-            <div className="mt-1 text-sm text-[#A8A097]">Cardinal tickets</div>
+            <div className="mt-1 text-sm text-slate-500">Cardinal tickets</div>
           </div>
         </div>
 
@@ -206,186 +229,9 @@ export const WalletDashboard: React.FC = () => {
         </dl>
       </div>
 
-      <section className={`${cardCls} space-y-3 p-5 sm:p-6`}>
-        <div>
-          <h3 className="text-sm font-bold tracking-[-0.015em] text-slate-900">
-            Distance-based ticket color guide
-          </h3>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Each ticket color reflects the trip distance tier and fixed PHP cash payout for drivers.
-          </p>
-        </div>
-        <TicketTierLegend />
-      </section>
-
-      {showDriverSection && (
-        <section className={`${cardCls} overflow-hidden`}>
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
-            <div>
-              <h3 className="flex items-center gap-2 text-base font-bold tracking-[-0.02em] text-slate-900">
-                <Banknote className="h-5 w-5 text-emerald-500" />
-                Driver collected tickets &amp; cash payout
-              </h3>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Completed trip tickets ready to turn in for cash dispensing.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleRequestPayout}
-              disabled={submittingPayout || payout.readyToTurnInCards === 0}
-              className={btn('success', 'sm')}
-            >
-              {submittingPayout ? <Spinner className="h-3.5 w-3.5" /> : <Banknote className="h-3.5 w-3.5" />}
-              Request Payout / Turn In Tickets
-            </button>
-          </div>
-
-          <div className="grid gap-4 p-5 sm:p-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {payout.breakdown.map((row) => {
-                const tierMeta = TICKET_TIERS.find((t) => t.color === row.color) ?? TICKET_TIERS[0];
-                return (
-                  <div
-                    key={row.color}
-                    className={`rounded-2xl border p-4 ${tierMeta.borderClass} ${tierMeta.surfaceClass}`}
-                  >
-                    <TicketBadge color={row.color} />
-                    <div className="mt-3 flex items-baseline justify-between">
-                      <span className="font-display text-3xl font-bold tabular-nums text-slate-900">
-                        {row.count}
-                      </span>
-                      <span className="text-xs font-medium tabular-nums text-slate-500">
-                        × ₱{row.unitPayoutPhp}
-                      </span>
-                    </div>
-                    <div className="mt-1 flex items-center justify-between text-xs">
-                      <span className="text-slate-500">{row.distanceBracket}</span>
-                      <span className="font-semibold tabular-nums text-emerald-700">
-                        ₱{row.cashPhp.toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-col justify-between rounded-2xl border border-emerald-500/30 bg-emerald-50 p-5">
-              <div>
-                <div className="text-xs font-semibold text-emerald-800">
-                  Total cash ready to dispense
-                </div>
-                <div className="mt-2 font-display text-4xl font-bold tabular-nums tracking-tight text-slate-900">
-                  ₱{payout.readyToDispenseCashPhp.toLocaleString()}
-                </div>
-              </div>
-              <div className="mt-4 space-y-1 border-t border-emerald-500/20 pt-3 text-xs text-slate-600">
-                <div className="flex justify-between">
-                  <span>Driver</span>
-                  <span className="font-semibold text-slate-900">{payout.driverName}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Collected tickets to turn in</span>
-                  <span className="font-semibold tabular-nums text-slate-900">
-                    {payout.readyToTurnInCards} ticket(s) ({payout.readyToTurnInCredits} credits)
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {wallet.payoutRequests.length > 0 && (
-            <div className="border-t border-slate-200 px-5 py-4 sm:px-6">
-              <h4 className="mb-3 text-xs font-semibold text-slate-500">
-                Payout Turn-In Requests
-              </h4>
-              <div className="space-y-2.5">
-                {wallet.payoutRequests.map((pr) => (
-                  <div
-                    key={pr.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-surface-2 px-4 py-3 text-xs"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <StatusPill status={pr.status} />
-                        <span className="font-semibold text-slate-900">{pr.driver_name || payout.driverName}</span>
-                        <span className="text-slate-500">
-                          {new Date(pr.created_at).toLocaleDateString(undefined, {
-                            month: 'short',
-                            day: 'numeric',
-                            year: 'numeric',
-                          })}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2.5 text-[11px] tabular-nums text-slate-500">
-                        <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                          {pr.green_count} Green
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-2 rounded-full bg-sky-400" />
-                          {pr.blue_count} Blue
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-2 rounded-full bg-amber-400" />
-                          {pr.gold_count} Gold
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                      <div className="hidden items-center gap-1.5 text-[11px] sm:flex">
-                        <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Pending
-                        </span>
-                        <span className="text-slate-400">→</span>
-                        <span
-                          className={`inline-flex items-center gap-1 font-medium ${
-                            pr.status === 'VERIFIED' || pr.status === 'DISPENSED'
-                              ? 'text-emerald-700'
-                              : 'text-slate-400'
-                          }`}
-                        >
-                          {pr.status === 'VERIFIED' || pr.status === 'DISPENSED' ? (
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                          ) : (
-                            <Clock className="h-3.5 w-3.5" />
-                          )}
-                          Verified
-                        </span>
-                        <span className="text-slate-400">→</span>
-                        <span
-                          className={`inline-flex items-center gap-1 font-medium ${
-                            pr.status === 'DISPENSED' ? 'text-emerald-700' : 'text-slate-400'
-                          }`}
-                        >
-                          {pr.status === 'DISPENSED' ? (
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                          ) : (
-                            <Clock className="h-3.5 w-3.5" />
-                          )}
-                          Dispensed
-                        </span>
-                      </div>
-
-                      <div className="text-right tabular-nums">
-                        <div className="text-sm font-bold text-emerald-700">
-                          ₱{Number(pr.total_cash_php).toLocaleString()}
-                        </div>
-                        <div className="text-[11px] text-slate-500">{pr.total_ticket_cards} ticket(s)</div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-      )}
-
       <section className={`${cardCls} overflow-hidden`}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-6">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setHistoryTab('ledger')}
@@ -409,54 +255,266 @@ export const WalletDashboard: React.FC = () => {
               <Route className="h-3.5 w-3.5" />
               Trip history ({filteredTrips.length})
             </button>
+            {showDriverSection && (
+              <button
+                type="button"
+                onClick={() => setHistoryTab('cashout')}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  historyTab === 'cashout'
+                    ? 'bg-[#D62818] text-[#EDE8E0]'
+                    : 'bg-surface-2 text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Banknote className="h-3.5 w-3.5" />
+                Driver cash-out
+                {payout.readyToTurnInCards > 0 && (
+                  <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                    ₱{payout.readyToDispenseCashPhp.toLocaleString()}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-surface-2 p-1 text-xs">
-              {COLOR_FILTERS.map((cf) => (
-                <button
-                  key={cf.id}
-                  type="button"
-                  onClick={() => setColorFilter(cf.id)}
-                  className={`rounded-full px-2.5 py-1 font-medium transition ${
-                    colorFilter === cf.id
-                      ? 'bg-thumb text-slate-900 shadow-thumb'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  {cf.label}
-                </button>
-              ))}
-            </div>
+          {historyTab !== 'cashout' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 rounded-full border border-slate-200 bg-surface-2 p-1 text-xs">
+                {COLOR_FILTERS.map((cf) => (
+                  <button
+                    key={cf.id}
+                    type="button"
+                    onClick={() => setColorFilter(cf.id)}
+                    className={`rounded-full px-2.5 py-1 font-medium transition ${
+                      colorFilter === cf.id
+                        ? 'bg-thumb text-slate-900 shadow-thumb'
+                        : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    {cf.label}
+                  </button>
+                ))}
+              </div>
 
-            <div
-              role="group"
-              aria-label="Filter transactions"
-              className="relative grid grid-cols-3 rounded-full border border-slate-200 bg-surface-2 p-1 text-xs font-semibold"
-            >
-              <span
-                aria-hidden
-                className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-thumb shadow-thumb transition-transform duration-300 ease-apple"
-                style={{ transform: `translateX(${filterIndex * 100}%)` }}
-              />
-              {TX_FILTERS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  aria-pressed={filter === f.id}
-                  onClick={() => setFilter(f.id)}
-                  className={`relative z-10 rounded-full px-3 py-1 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
-                    filter === f.id ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
+              <div
+                role="group"
+                aria-label="Filter transactions"
+                className="relative grid grid-cols-3 rounded-full border border-slate-200 bg-surface-2 p-1 text-xs font-semibold"
+              >
+                <span
+                  aria-hidden
+                  className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-thumb shadow-thumb transition-transform duration-300 ease-apple"
+                  style={{ transform: `translateX(${filterIndex * 100}%)` }}
+                />
+                {TX_FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={filter === f.id}
+                    onClick={() => setFilter(f.id)}
+                    className={`relative z-10 rounded-full px-3 py-1 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
+                      filter === f.id ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
-        {historyTab === 'ledger' ? (
+        {historyTab === 'cashout' && showDriverSection ? (
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-6">
+              <div>
+                <h3 className="flex items-center gap-2 text-base font-bold tracking-[-0.02em] text-slate-900">
+                  <Banknote className="h-5 w-5 text-emerald-500" />
+                  Driver collected tickets &amp; cash payout
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Completed trip tickets ready to turn in for cash dispensing.
+                </p>
+              </div>
+              {confirmingPayout ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-slate-600">
+                    Submit ₱{payout.readyToDispenseCashPhp.toLocaleString()} turn-in?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await handleRequestPayout();
+                      setConfirmingPayout(false);
+                    }}
+                    disabled={submittingPayout}
+                    className={btn('success', 'sm')}
+                  >
+                    {submittingPayout ? <Spinner className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                    Confirm turn-in
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingPayout(false)}
+                    disabled={submittingPayout}
+                    className={btn('secondary', 'sm')}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingPayout(true)}
+                  disabled={submittingPayout || payout.readyToTurnInCards === 0}
+                  className={btn('success', 'sm')}
+                >
+                  <Banknote className="h-3.5 w-3.5" />
+                  Request Payout / Turn In Tickets
+                </button>
+              )}
+            </div>
+
+            <div className="grid gap-4 p-5 sm:p-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {payout.breakdown.map((row) => {
+                  const tierMeta = TICKET_TIERS.find((t) => t.color === row.color) ?? TICKET_TIERS[0];
+                  return (
+                    <div
+                      key={row.color}
+                      className={`rounded-2xl border p-4 ${tierMeta.borderClass} ${tierMeta.surfaceClass}`}
+                    >
+                      <TicketBadge color={row.color} />
+                      <div className="mt-3 flex items-baseline justify-between">
+                        <span className="font-display text-3xl font-bold tabular-nums text-slate-900">
+                          {row.count}
+                        </span>
+                        <span className="text-xs font-medium tabular-nums text-slate-500">
+                          × ₱{row.unitPayoutPhp}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between text-xs">
+                        <span className="text-slate-500">{row.distanceBracket}</span>
+                        <span className="font-semibold tabular-nums text-emerald-700">
+                          ₱{row.cashPhp.toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-col justify-between rounded-2xl border border-emerald-500/30 bg-emerald-50 p-5">
+                <div>
+                  <div className="text-xs font-semibold text-emerald-800">
+                    Total cash ready to dispense
+                  </div>
+                  <div className="mt-2 font-display text-4xl font-bold tabular-nums tracking-tight text-slate-900">
+                    ₱{payout.readyToDispenseCashPhp.toLocaleString()}
+                  </div>
+                </div>
+                <div className="mt-4 space-y-1 border-t border-emerald-500/20 pt-3 text-xs text-slate-600">
+                  <div className="flex justify-between">
+                    <span>Driver</span>
+                    <span className="font-semibold text-slate-900">{payout.driverName}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Collected tickets to turn in</span>
+                    <span className="font-semibold tabular-nums text-slate-900">
+                      {payout.readyToTurnInCards} ticket(s) ({payout.readyToTurnInCredits} credits)
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {wallet.payoutRequests.length > 0 && (
+              <div className="border-t border-slate-200 px-5 py-4 sm:px-6">
+                <h4 className="mb-3 text-xs font-semibold text-slate-500">
+                  Payout Turn-In Requests
+                </h4>
+                <div className="space-y-2.5">
+                  {wallet.payoutRequests.map((pr) => (
+                    <div
+                      key={pr.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-surface-2 px-4 py-3 text-xs"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <StatusPill status={pr.status} />
+                          <span className="font-semibold text-slate-900">{pr.driver_name || payout.driverName}</span>
+                          <span className="text-slate-500">
+                            {new Date(pr.created_at).toLocaleDateString(undefined, {
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            })}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2.5 text-[11px] tabular-nums text-slate-500">
+                          <span className="inline-flex items-center gap-1">
+                            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                            {pr.green_count} Green
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span className="h-2 w-2 rounded-full bg-sky-400" />
+                            {pr.blue_count} Blue
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span className="h-2 w-2 rounded-full bg-amber-400" />
+                            {pr.gold_count} Gold
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-4">
+                        <div className="hidden items-center gap-1.5 text-[11px] sm:flex">
+                          <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Pending
+                          </span>
+                          <span className="text-slate-400">→</span>
+                          <span
+                            className={`inline-flex items-center gap-1 font-medium ${
+                              pr.status === 'VERIFIED' || pr.status === 'DISPENSED'
+                                ? 'text-emerald-700'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {pr.status === 'VERIFIED' || pr.status === 'DISPENSED' ? (
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                            ) : (
+                              <Clock className="h-3.5 w-3.5" />
+                            )}
+                            Verified
+                          </span>
+                          <span className="text-slate-400">→</span>
+                          <span
+                            className={`inline-flex items-center gap-1 font-medium ${
+                              pr.status === 'DISPENSED' ? 'text-emerald-700' : 'text-slate-400'
+                            }`}
+                          >
+                            {pr.status === 'DISPENSED' ? (
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                            ) : (
+                              <Clock className="h-3.5 w-3.5" />
+                            )}
+                            Dispensed
+                          </span>
+                        </div>
+
+                        <div className="text-right tabular-nums">
+                          <div className="text-sm font-bold text-emerald-700">
+                            ₱{Number(pr.total_cash_php).toLocaleString()}
+                          </div>
+                          <div className="text-[11px] text-slate-500">{pr.total_ticket_cards} ticket(s)</div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : historyTab === 'ledger' ? (
           filteredTx.length === 0 ? (
             <EmptyStateInline />
           ) : (

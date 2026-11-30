@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Car,
+  ChevronDown,
   Compass,
   LogOut,
-  MapPin,
   Moon,
   ShieldCheck,
   Sun,
@@ -15,20 +15,49 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { BrandMark } from './ui';
 
-export type ActiveTab = 'browse' | 'my-trips' | 'map' | 'wallet' | 'admin' | 'profile';
+export type ActiveTab = 'explore' | 'activity' | 'wallet' | 'admin' | 'profile';
 
 interface NavbarProps {
   activeTab: ActiveTab;
+  liveRideCount?: number;
+  upcomingCount?: number;
   onSelectTab: (tab: ActiveTab) => void;
   onModeError: (msg: string) => void;
 }
 
 type UserMode = 'RIDER' | 'DRIVER';
 
-export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeError }) => {
+export const Navbar: React.FC<NavbarProps> = ({
+  activeTab,
+  liveRideCount = 0,
+  upcomingCount = 0,
+  onSelectTab,
+  onModeError,
+}) => {
   const { user, logout, switchMode } = useAuth();
   const { resolved, setPreference } = useTheme();
   const [pendingMode, setPendingMode] = useState<UserMode | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
   if (!user) return null;
 
   const shownMode: UserMode = pendingMode ?? user.active_mode;
@@ -40,32 +69,47 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
       await switchMode(next);
     } catch (err) {
       onModeError((err as Error).message);
+      setMenuOpen(false);
       onSelectTab('profile');
     } finally {
       setPendingMode(null);
     }
   };
 
-  const isDriver = user.active_mode === 'DRIVER';
   const isAdmin = Boolean(user.is_admin || user.university_role === 'FACULTY');
+  const initials = user.full_name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join('');
 
-  const navItems: Array<{
+  const primaryTabs: Array<{
     id: ActiveTab;
     label: string;
-    short: string;
     Icon: React.ComponentType<{ className?: string; strokeWidth?: string | number }>;
+    badge?: 'live' | 'count';
   }> = [
-    { id: 'browse', label: 'Find rides', short: 'Rides', Icon: Compass },
+    { id: 'explore', label: 'Explore', Icon: Compass },
     {
-      id: 'my-trips',
-      label: isDriver ? 'My trips' : 'My bookings',
-      short: isDriver ? 'Trips' : 'Bookings',
+      id: 'activity',
+      label: 'Activity',
       Icon: Car,
+      badge: liveRideCount > 0 ? 'live' : upcomingCount > 0 ? 'count' : undefined,
     },
-    { id: 'map', label: 'Live map', short: 'Map', Icon: MapPin },
-    { id: 'wallet', label: 'Wallet', short: 'Wallet', Icon: Wallet },
-    ...(isAdmin ? [{ id: 'admin' as const, label: 'Dispense', short: 'Admin', Icon: ShieldCheck }] : []),
-    { id: 'profile', label: 'Profile', short: 'Profile', Icon: User },
+    { id: 'wallet', label: 'Wallet', Icon: Wallet },
+  ];
+
+  const mobileTabs: Array<{
+    id: ActiveTab;
+    label: string;
+    Icon: React.ComponentType<{ className?: string; strokeWidth?: string | number }>;
+    hasLiveDot?: boolean;
+  }> = [
+    { id: 'explore', label: 'Explore', Icon: Compass },
+    { id: 'activity', label: 'Activity', Icon: Car, hasLiveDot: liveRideCount > 0 },
+    { id: 'wallet', label: 'Wallet', Icon: Wallet },
+    { id: 'profile', label: 'Profile', Icon: User },
   ];
 
   return (
@@ -74,18 +118,19 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:px-5 lg:px-8">
           <button
             type="button"
-            onClick={() => onSelectTab('browse')}
+            onClick={() => onSelectTab('explore')}
             className="flex shrink-0 items-center gap-2 rounded-xl transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
             aria-label="CardiRide home"
           >
             <BrandMark size="sm" />
-            <span className="hidden font-display text-[17px] font-bold tracking-[-0.03em] text-slate-900 lg:block">
+            <span className="font-display text-[17px] font-bold tracking-[-0.03em] text-slate-900">
               CardiRide
             </span>
           </button>
 
-          <nav className="ml-1 hidden items-center gap-0.5 md:flex lg:ml-2 lg:gap-1" aria-label="Primary">
-            {navItems.map(({ id, label, Icon }) => {
+          {/* 3 Clean Primary Tabs on Desktop */}
+          <nav className="ml-2 hidden items-center gap-1 md:flex lg:ml-4" aria-label="Primary">
+            {primaryTabs.map(({ id, label, Icon, badge }) => {
               const active = activeTab === id;
               return (
                 <button
@@ -93,7 +138,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
                   type="button"
                   onClick={() => onSelectTab(id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12.5px] font-medium tracking-[-0.01em] transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] xl:px-3 xl:text-[13px] ${
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-medium tracking-[-0.01em] transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
                     active
                       ? 'bg-surface-2 text-slate-900 ring-1 ring-inset ring-slate-200'
                       : 'text-slate-500 hover:bg-surface-2/60 hover:text-slate-900'
@@ -104,27 +149,39 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
                     strokeWidth={active ? 2.1 : 1.8}
                   />
                   {label}
+                  {badge === 'live' && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                      <span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      Live
+                    </span>
+                  )}
+                  {badge === 'count' && (
+                    <span className="rounded-full bg-surface-3 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-slate-700">
+                      {upcomingCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 lg:gap-2">
+          {/* Right Utility Controls */}
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => onSelectTab('wallet')}
               title="Cardinal ticket balance"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-surface-2 px-2.5 py-1.5 text-[12.5px] font-semibold tabular-nums text-slate-900 transition duration-200 hover:bg-surface-3 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] xl:px-3 xl:text-[13px]"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-surface-2 px-2.5 py-1.5 text-[12.5px] font-semibold tabular-nums text-slate-900 transition duration-200 hover:bg-surface-3 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] sm:px-3 sm:text-[13px]"
             >
               <Ticket className="h-3.5 w-3.5 text-gold-400" strokeWidth={2.1} />
               {user.ticket_balance}
-              <span className="hidden text-xs font-normal text-slate-500 xl:inline">tickets</span>
+              <span className="hidden text-xs font-normal text-slate-500 sm:inline">tickets</span>
             </button>
 
             <div
               role="group"
               aria-label="Switch between rider and driver mode"
-              className="relative grid shrink-0 grid-cols-2 rounded-full border border-slate-200 bg-surface-2 p-0.5 text-[12px] font-semibold"
+              className="relative hidden shrink-0 grid-cols-2 rounded-full border border-slate-200 bg-surface-2 p-0.5 text-[12px] font-semibold sm:grid"
             >
               <span
                 aria-hidden
@@ -138,7 +195,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
                   type="button"
                   aria-pressed={shownMode === m}
                   onClick={() => handleSelectMode(m)}
-                  className={`relative z-10 whitespace-nowrap rounded-full px-2.5 py-1 text-center transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] xl:px-3.5 ${
+                  className={`relative z-10 whitespace-nowrap rounded-full px-3 py-1 text-center transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
                     shownMode === m ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'
                   }`}
                 >
@@ -147,39 +204,141 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setPreference(resolved === 'dark' ? 'light' : 'dark')}
-              title={resolved === 'dark' ? 'Switch to daylight mode' : 'Switch to obsidian dark mode'}
-              aria-label={resolved === 'dark' ? 'Switch to daylight mode' : 'Switch to obsidian dark mode'}
-              className="hidden rounded-full p-2 text-slate-500 transition duration-200 hover:bg-surface-2 hover:text-slate-900 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] sm:inline-flex"
-            >
-              {resolved === 'dark' ? (
-                <Sun className="h-[17px] w-[17px]" strokeWidth={1.8} />
-              ) : (
-                <Moon className="h-[17px] w-[17px]" strokeWidth={1.8} />
-              )}
-            </button>
+            {/* Account Avatar Menu */}
+            <div ref={menuRef} className="relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-full border p-1 pr-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
+                  activeTab === 'profile' || activeTab === 'admin'
+                    ? 'border-[#D62818] bg-cardinal-50'
+                    : 'border-slate-200 bg-surface-2 hover:bg-surface-3'
+                }`}
+              >
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0A0909] font-display text-[11px] font-bold text-[#F5B841]">
+                  {initials || 'M'}
+                </span>
+                {isAdmin && (
+                  <ShieldCheck className="hidden h-3.5 w-3.5 text-[#D62818] sm:block" />
+                )}
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-slate-500 transition-transform ${
+                    menuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
 
-            <button
-              type="button"
-              onClick={logout}
-              title="Sign out"
-              aria-label="Sign out"
-              className="rounded-full p-2 text-slate-500 transition duration-200 hover:bg-surface-2 hover:text-slate-900 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
-            >
-              <LogOut className="h-[17px] w-[17px]" strokeWidth={1.8} />
-            </button>
+              {menuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-surface p-1.5 shadow-lift animate-fade-in"
+                >
+                  <div className="border-b border-slate-200 px-3 py-2.5">
+                    <div className="truncate text-sm font-bold text-slate-900">{user.full_name}</div>
+                    <div className="truncate text-[11px] text-slate-500">{user.email}</div>
+                    {isAdmin && (
+                      <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[#D62818]/15 px-2 py-0.5 text-[10px] font-semibold text-accent">
+                        <ShieldCheck className="h-3 w-3" />
+                        Admin enabled
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Mobile mode switch inside menu */}
+                  <div className="border-b border-slate-200 px-2 py-2 sm:hidden">
+                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Active mode
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 rounded-full border border-slate-200 bg-surface-2 p-0.5 text-xs font-semibold">
+                      {(['RIDER', 'DRIVER'] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => handleSelectMode(m)}
+                          className={`rounded-full py-1 ${
+                            shownMode === m ? 'bg-thumb text-slate-900 shadow-thumb' : 'text-slate-500'
+                          }`}
+                        >
+                          {m === 'RIDER' ? 'Rider' : 'Driver'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="py-1">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onSelectTab('profile');
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
+                    >
+                      <User className="h-4 w-4 text-slate-400" />
+                      Profile, Vehicle &amp; Ratings
+                    </button>
+
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMenuOpen(false);
+                          onSelectTab('admin');
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
+                      >
+                        <ShieldCheck className="h-4 w-4 text-[#D62818]" />
+                        Admin Console &amp; Dispense
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => setPreference(resolved === 'dark' ? 'light' : 'dark')}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
+                    >
+                      {resolved === 'dark' ? (
+                        <Sun className="h-4 w-4 text-gold-400" />
+                      ) : (
+                        <Moon className="h-4 w-4 text-slate-500" />
+                      )}
+                      {resolved === 'dark' ? 'Switch to Daylight' : 'Switch to Obsidian'}
+                    </button>
+                  </div>
+
+                  <div className="border-t border-slate-200 pt-1">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        logout();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-rose-700 transition hover:bg-rose-500/10"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Sign out
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
 
+      {/* Clean 4-item Mobile Bottom Navigation */}
       <nav
         aria-label="Primary"
         className="glass fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        <div className={`mx-auto grid max-w-md ${isAdmin ? 'grid-cols-6' : 'grid-cols-5'}`}>
-          {navItems.map(({ id, short, Icon }) => {
+        <div className="mx-auto grid max-w-md grid-cols-4">
+          {mobileTabs.map(({ id, label, Icon, hasLiveDot }) => {
             const active = activeTab === id;
             return (
               <button
@@ -187,15 +346,20 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
                 type="button"
                 onClick={() => onSelectTab(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10px] font-medium transition-colors duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D62818] ${
+                className={`relative flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10px] font-medium transition-colors duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D62818] ${
                   active ? 'text-[#D62818] dark:text-[#F26C5C]' : 'text-slate-400'
                 }`}
               >
-                <Icon
-                  className={`h-[21px] w-[21px] transition-transform duration-200 ${active ? 'scale-105' : ''}`}
-                  strokeWidth={active ? 2.1 : 1.7}
-                />
-                {short}
+                <span className="relative">
+                  <Icon
+                    className={`h-[21px] w-[21px] transition-transform duration-200 ${active ? 'scale-105' : ''}`}
+                    strokeWidth={active ? 2.1 : 1.7}
+                  />
+                  {hasLiveDot && (
+                    <span className="live-dot absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-emerald-400" />
+                  )}
+                </span>
+                {label}
               </button>
             );
           })}

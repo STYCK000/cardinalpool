@@ -9,8 +9,8 @@ export interface AdvanceBookingCheck {
 }
 
 /**
- * Enforces the mandatory 24-hour advance booking rule.
- * Any booking attempt strictly less than 24 hours before scheduled departure is rejected.
+ * Enforces the mandatory advance booking rule (default 12 hours).
+ * Any booking attempt strictly less than MIN_ADVANCE_BOOKING_HOURS before scheduled departure is rejected.
  */
 export function validateAdvanceBookingWindow(
   departureTime: Date | string,

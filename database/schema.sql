@@ -290,7 +290,7 @@ CREATE INDEX IF NOT EXISTS idx_trip_ratings_ratee ON trip_ratings (ratee_id, cre
 CREATE INDEX IF NOT EXISTS idx_trip_ratings_trip ON trip_ratings (trip_id);
 
 -- ============================================================================
--- 10. DB-LEVEL GUARDRAIL TRIGGER FOR 24-HOUR ADVANCE BOOKING RULE
+-- 10. DB-LEVEL GUARDRAIL TRIGGER FOR 12-HOUR ADVANCE BOOKING RULE
 -- ============================================================================
 CREATE OR REPLACE FUNCTION enforce_24h_advance_booking()
 RETURNS TRIGGER AS $$
@@ -305,8 +305,8 @@ BEGIN
     RAISE EXCEPTION 'Trip not found for booking';
   END IF;
 
-  IF v_departure_time - NEW.booked_at < INTERVAL '24 hours' THEN
-    RAISE EXCEPTION 'BOOKING_WINDOW_CLOSED: Rides must be booked at least 24 hours before scheduled departure.';
+  IF v_departure_time - NEW.booked_at < INTERVAL '12 hours' THEN
+    RAISE EXCEPTION 'BOOKING_WINDOW_CLOSED: Rides must be booked at least 12 hours before scheduled departure.';
   END IF;
 
   RETURN NEW;

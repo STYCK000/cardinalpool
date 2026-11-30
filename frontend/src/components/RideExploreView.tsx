@@ -1,0 +1,736 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { MapContainer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
+import L from 'leaflet';
+import {
+  AlertTriangle,
+  CalendarClock,
+  Car,
+  CheckCircle2,
+  Compass,
+  MapPin,
+  Plus,
+  Route,
+  Search,
+  Star,
+  Ticket,
+  X,
+} from 'lucide-react';
+import { MAPUA_INTRAMUROS_COORDS, Trip } from '../types';
+import {
+  TicketColor,
+  TICKET_TIERS,
+  estimateRoadDistanceKm,
+  getTicketTierByColor,
+  getTicketTierByDistance,
+} from '../config/ticketTiers';
+import { fetchRoadRoute } from '../services/geo';
+import { BaseTiles, campusIcon, routeStyles, startIcon, stopIcon } from './MapKit';
+import { TicketBadge, TicketTierLegend } from './TicketBadge';
+import { EmptyState, Pill, Skeleton, Spinner, StatusPill, btn, cardCls } from './ui';
+
+interface RideExploreViewProps {
+  trips: Trip[];
+  loading: boolean;
+  currentUserId: string;
+  riderTicketBalance: number;
+  isDriverMode: boolean;
+  onPostTrip: () => void;
+  onBook: (tripId: string, pickupPointId: string, seatsBooked: number) => Promise<void>;
+  onOpenTripWorkspace: (tripId: string) => void;
+}
+
+type SortBy = 'soonest' | 'cheapest' | 'seats';
+
+function FitPreviewBounds({ coords }: { coords: [number, number][] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (coords.length >= 2) {
+      map.fitBounds(L.latLngBounds(coords), { padding: [36, 36], maxZoom: 14 });
+    }
+  }, [coords, map]);
+  return null;
+}
+
+export const RideExploreView: React.FC<RideExploreViewProps> = ({
+  trips,
+  loading,
+  currentUserId,
+  riderTicketBalance,
+  isDriverMode,
+  onPostTrip,
+  onBook,
+  onOpenTripWorkspace,
+}) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [tierFilter, setTierFilter] = useState<'ALL' | TicketColor>('ALL');
+  const [openOnly, setOpenOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<SortBy>('soonest');
+  const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [selectedPickupId, setSelectedPickupId] = useState<string>('');
+  const [seatsBooked, setSeatsBooked] = useState<number>(1);
+  const [bookingBusy, setBookingBusy] = useState(false);
+  const [routeCoords, setRouteCoords] = useState<[number, number][]>([MAPUA_INTRAMUROS_COORDS]);
+
+  const activeTrips = useMemo(
+    () => trips.filter((t) => t.status === 'SCHEDULED' || t.status === 'IN_PROGRESS'),
+    [trips]
+  );
+
+  const filteredTrips = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = activeTrips.filter((t) => {
+      if (tierFilter !== 'ALL' && t.ticket_color !== tierFilter) return false;
+      if (openOnly && !t.booking_eligible) return false;
+      if (!q) return true;
+      const haystack = [
+        t.origin_name,
+        t.driver_name,
+        t.driver_department,
+        ...t.pickup_points.map((p) => `${p.label} ${p.address}`),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'cheapest') return a.ticket_cost - b.ticket_cost;
+      if (sortBy === 'seats') return b.available_seats - a.available_seats;
+      return new Date(a.departure_time).getTime() - new Date(b.departure_time).getTime();
+    });
+  }, [activeTrips, searchQuery, tierFilter, openOnly, sortBy]);
+
+  const selectedTrip = useMemo(() => {
+    if (filteredTrips.length === 0) return null;
+    return filteredTrips.find((t) => t.id === selectedTripId) ?? filteredTrips[0];
+  }, [filteredTrips, selectedTripId]);
+
+  useEffect(() => {
+    if (selectedTrip) {
+      setSelectedPickupId(selectedTrip.pickup_points[0]?.id || '');
+      setSeatsBooked(1);
+    }
+  }, [selectedTrip?.id]);
+
+  useEffect(() => {
+    if (!mobileSheetOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileSheetOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileSheetOpen]);
+
+  useEffect(() => {
+    let active = true;
+    if (!selectedTrip) return;
+    const saved = selectedTrip.route_geojson?.coordinates || [];
+    if (saved.length > selectedTrip.pickup_points.length + 3) {
+      setRouteCoords(saved.map(([lng, lat]) => [lat, lng]));
+      return;
+    }
+    const waypoints = [
+      { lat: selectedTrip.origin_lat, lng: selectedTrip.origin_lng },
+      ...selectedTrip.pickup_points.map((p) => ({ lat: p.lat, lng: p.lng })),
+      { lat: MAPUA_INTRAMUROS_COORDS[0], lng: MAPUA_INTRAMUROS_COORDS[1] },
+    ];
+    fetchRoadRoute(waypoints).then((res) => {
+      if (active) setRouteCoords(res.coordinates);
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedTrip?.id]);
+
+  const seatsOpenTotal = activeTrips.reduce((sum, t) => sum + t.available_seats, 0);
+
+  const renderDetailPanel = (trip: Trip) => {
+    const isOwnTrip = trip.driver_id === currentUserId;
+    const alreadyBooked = Boolean(trip.my_booking_id);
+    const selectedStop =
+      trip.pickup_points.find((p) => p.id === selectedPickupId) ?? trip.pickup_points[0];
+    const stopKm = selectedStop
+      ? estimateRoadDistanceKm(
+          { lat: selectedStop.lat, lng: selectedStop.lng },
+          { lat: MAPUA_INTRAMUROS_COORDS[0], lng: MAPUA_INTRAMUROS_COORDS[1] }
+        )
+      : Number(trip.distance_km || 0);
+    const previewTier = selectedStop
+      ? getTicketTierByDistance(stopKm)
+      : getTicketTierByColor(trip.ticket_color);
+    const maxSeats = Math.max(1, Math.min(4, trip.available_seats || 1));
+    const safeSeats = Math.min(seatsBooked, maxSeats);
+    const totalCost = previewTier.ticketCost * safeSeats;
+    const hasEnoughTickets = riderTicketBalance >= totalCost;
+
+    const handleBook = async () => {
+      if (!selectedStop || !hasEnoughTickets || alreadyBooked) return;
+      setBookingBusy(true);
+      try {
+        await onBook(trip.id, selectedStop.id, safeSeats);
+        setMobileSheetOpen(false);
+      } finally {
+        setBookingBusy(false);
+      }
+    };
+
+    return (
+      <div className={`${cardCls} flex flex-col overflow-hidden`}>
+        {/* Mini interactive route map */}
+        <div className="relative h-56 w-full border-b border-slate-200/80 sm:h-64">
+          <MapContainer center={MAPUA_INTRAMUROS_COORDS} zoom={12} scrollWheelZoom={false}>
+            <BaseTiles />
+            <FitPreviewBounds coords={routeCoords} />
+            <Polyline positions={routeCoords} pathOptions={routeStyles.casing} />
+            <Polyline positions={routeCoords} pathOptions={routeStyles.line} />
+            <Marker position={[trip.origin_lat, trip.origin_lng]} icon={startIcon}>
+              <Popup>{trip.origin_name}</Popup>
+            </Marker>
+            {trip.pickup_points.map((stop, idx) => (
+              <Marker key={stop.id} position={[stop.lat, stop.lng]} icon={stopIcon(idx + 1)}>
+                <Popup>
+                  <strong>
+                    Stop {idx + 1}: {stop.label}
+                  </strong>
+                  <br />
+                  {stop.address}
+                </Popup>
+              </Marker>
+            ))}
+            <Marker position={MAPUA_INTRAMUROS_COORDS} icon={campusIcon}>
+              <Popup>Mapúa University Intramuros</Popup>
+            </Marker>
+          </MapContainer>
+        </div>
+
+        <div className="space-y-4 p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <StatusPill status={trip.status} />
+                <TicketBadge color={trip.ticket_color} />
+              </div>
+              <h3 className="mt-2 font-display text-lg font-bold tracking-[-0.02em] text-slate-900">
+                {trip.origin_name} → Mapúa Intramuros
+              </h3>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
+                <span>{trip.driver_name}</span>
+                {trip.driver_avg_rating != null && (
+                  <span className="inline-flex items-center gap-0.5 font-semibold text-amber-700">
+                    <span>·</span>
+                    <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                    {trip.driver_avg_rating.toFixed(1)}
+                  </span>
+                )}
+                <span>
+                  · {trip.vehicle_color} {trip.vehicle_make} {trip.vehicle_model}
+                  {trip.vehicle_plate_number ? ` (${trip.vehicle_plate_number})` : ''}
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenTripWorkspace(trip.id)}
+              className={`${btn('secondary', 'sm')} shrink-0 self-start`}
+            >
+              <MapPin className="h-3.5 w-3.5 text-accent" />
+              Live route and ETA
+            </button>
+          </div>
+
+          {trip.notes && (
+            <p className="rounded-xl border border-slate-200 bg-surface-2 px-3 py-2 text-xs text-slate-600">
+              {trip.notes}
+            </p>
+          )}
+
+          {/* Pickup stop selector */}
+          <fieldset className="min-w-0">
+            <legend className="mb-2 flex w-full items-center justify-between text-xs font-semibold text-slate-600">
+              <span>{isOwnTrip ? 'Your pick-up stops' : 'Choose where you get picked up'}</span>
+              <TicketTierLegend compact />
+            </legend>
+            <div className="space-y-1.5">
+              {trip.pickup_points.map((stop, idx) => {
+                const selected = !isOwnTrip && selectedStop?.id === stop.id;
+                const km = estimateRoadDistanceKm(
+                  { lat: stop.lat, lng: stop.lng },
+                  { lat: MAPUA_INTRAMUROS_COORDS[0], lng: MAPUA_INTRAMUROS_COORDS[1] }
+                );
+                const tier = getTicketTierByDistance(km);
+                return (
+                  <label
+                    key={stop.id}
+                    className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs transition ${
+                      isOwnTrip ? 'cursor-default' : 'cursor-pointer'
+                    } ${
+                      selected
+                        ? 'border-[#D62818] bg-cardinal-50'
+                        : 'border-slate-200 bg-surface-2/60 hover:bg-surface-2'
+                    }`}
+                  >
+                    {!isOwnTrip && (
+                      <input
+                        type="radio"
+                        name={`explore-pickup-${trip.id}`}
+                        value={stop.id}
+                        checked={selected}
+                        onChange={() => setSelectedPickupId(stop.id)}
+                        className="sr-only"
+                      />
+                    )}
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold ${
+                        selected ? 'bg-[#D62818] text-[#EDE8E0]' : 'bg-gold-400 text-[#0A0909]'
+                      }`}
+                    >
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-900">
+                        <span className="truncate">{stop.label}</span>
+                        <TicketBadge color={tier.color} />
+                      </div>
+                      <div className="truncate text-[11px] text-slate-500">
+                        {stop.address} · ~{km} km to campus
+                      </div>
+                    </div>
+                    <span className="shrink-0 tabular-nums text-slate-500">
+                      +{stop.estimated_offset_minutes}m
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          {/* Booking summary & CTA */}
+          {!isOwnTrip && !alreadyBooked && (
+            <div className={`rounded-2xl border p-3.5 text-xs ${previewTier.borderClass} ${previewTier.surfaceClass}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <TicketBadge color={previewTier.color} showDistance />
+                  <span className="font-semibold tabular-nums text-slate-900">
+                    {totalCost} tickets
+                  </span>
+                </div>
+                {maxSeats > 1 && (
+                  <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                    Seats:
+                    <select
+                      value={safeSeats}
+                      onChange={(e) => setSeatsBooked(Number(e.target.value))}
+                      className="rounded-lg border border-slate-300 bg-surface px-2 py-0.5 text-xs font-semibold text-slate-900"
+                    >
+                      {Array.from({ length: maxSeats }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+              <div className="mt-2 flex items-center justify-between border-t border-slate-200/70 pt-2">
+                <span className="text-slate-600">
+                  Wallet: <strong className="tabular-nums text-slate-900">{riderTicketBalance}</strong>
+                </span>
+                {hasEnoughTickets ? (
+                  <span className="font-semibold text-emerald-700">
+                    {riderTicketBalance - totalCost} left after hold
+                  </span>
+                ) : (
+                  <span className="font-semibold text-rose-700">
+                    Need {totalCost - riderTicketBalance} more tickets
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {!isOwnTrip && alreadyBooked && (
+            <div className="flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
+              <span className="inline-flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                Seat already reserved on this trip
+              </span>
+              <button
+                type="button"
+                onClick={() => onOpenTripWorkspace(trip.id)}
+                className={btn('success', 'sm')}
+              >
+                Open in Activity
+              </button>
+            </div>
+          )}
+
+          {!isOwnTrip && !alreadyBooked && trip.booking_eligible === false && trip.booking_window_reason && (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-50 p-3 text-xs text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <span>{trip.booking_window_reason}</span>
+            </div>
+          )}
+
+          {!isOwnTrip && !alreadyBooked && (
+            <button
+              type="button"
+              disabled={bookingBusy || !trip.booking_eligible || !selectedStop || !hasEnoughTickets}
+              onClick={handleBook}
+              className={`${btn('primary')} w-full`}
+            >
+              {bookingBusy && <Spinner />}
+              {bookingBusy
+                ? 'Booking...'
+                : !trip.booking_eligible
+                  ? 'Booking closed (< 12h or full)'
+                  : !hasEnoughTickets
+                    ? 'Insufficient tickets'
+                    : `Book ${safeSeats > 1 ? `${safeSeats} seats` : 'seat'} · ${totalCost} tickets`}
+            </button>
+          )}
+
+          {isOwnTrip && (
+            <button
+              type="button"
+              onClick={() => onOpenTripWorkspace(trip.id)}
+              className={`${btn('primary')} w-full`}
+            >
+              Manage trip &amp; riders
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Compact Dispatch Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-[28px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[32px]">
+            Rides to Mapúa Intramuros
+          </h1>
+          <p className="mt-1 text-[13.5px] text-slate-500">
+            Book at least <strong className="text-slate-800">12 hours</strong> before departure ·{' '}
+            <span className="tabular-nums font-semibold text-slate-800">{activeTrips.length}</span> active routes ·{' '}
+            <span className="tabular-nums font-semibold text-accent">{seatsOpenTotal}</span> open seats
+          </p>
+        </div>
+
+        {isDriverMode && (
+          <button type="button" onClick={onPostTrip} className={btn('primary')}>
+            <Plus className="h-4 w-4" />
+            Post a trip
+          </button>
+        )}
+      </div>
+
+      {/* Search, Tier, Open-Only & Sort Strip */}
+      {!loading && activeTrips.length > 0 && (
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative max-w-md flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search origin, pick-up stop, or driver..."
+              aria-label="Filter rides by origin, stop, or driver"
+              className="w-full rounded-full border border-slate-200 bg-surface py-2 pl-10 pr-9 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-[#D62818] focus:outline-none focus:ring-2 focus:ring-[#D62818]/25"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:text-slate-900"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setTierFilter('ALL')}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                tierFilter === 'ALL'
+                  ? 'bg-slate-900 text-paper'
+                  : 'border border-slate-200 bg-surface text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              All
+            </button>
+            {TICKET_TIERS.map((tier) => {
+              const active = tierFilter === tier.color;
+              return (
+                <button
+                  key={tier.color}
+                  type="button"
+                  onClick={() => setTierFilter(active ? 'ALL' : tier.color)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? tier.badgeClass
+                      : 'border border-slate-200 bg-surface text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  <span className={`h-2 w-2 rounded-full ${tier.dotClass}`} aria-hidden />
+                  {tier.name.replace(' Ticket', '')}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              aria-pressed={openOnly}
+              onClick={() => setOpenOnly((v) => !v)}
+              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                openOnly
+                  ? 'bg-emerald-600 text-white'
+                  : 'border border-slate-200 bg-surface text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Open only
+            </button>
+
+            <select
+              aria-label="Sort rides"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortBy)}
+              className="rounded-full border border-slate-200 bg-surface px-3 py-1.5 text-xs font-semibold text-slate-700 focus:border-[#D62818] focus:outline-none"
+            >
+              <option value="soonest">Soonest first</option>
+              <option value="cheapest">Fewest tickets</option>
+              <option value="seats">Most seats open</option>
+            </select>
+          </div>
+        </div>
+      )}
+
+      {/* Main Master-Detail Content */}
+      {loading ? (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="space-y-3 lg:col-span-6">
+            <Skeleton className="h-36 rounded-[20px]" />
+            <Skeleton className="h-36 rounded-[20px]" />
+          </div>
+          <div className="hidden lg:col-span-6 lg:block">
+            <Skeleton className="h-[480px] rounded-[20px]" />
+          </div>
+        </div>
+      ) : activeTrips.length === 0 ? (
+        <EmptyState
+          icon={<Compass className="h-6 w-6" />}
+          title="No rides scheduled yet"
+          action={
+            isDriverMode ? (
+              <button type="button" onClick={onPostTrip} className={btn('primary')}>
+                <Plus className="h-4 w-4" />
+                Post a trip
+              </button>
+            ) : undefined
+          }
+        >
+          {isDriverMode
+            ? 'Be the first to post a ride to Intramuros.'
+            : 'Switch to Driver mode in your Account menu to post the first ride.'}
+        </EmptyState>
+      ) : filteredTrips.length === 0 ? (
+        <EmptyState
+          icon={<Search className="h-5 w-5" />}
+          title="No matching corridors"
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setTierFilter('ALL');
+                setOpenOnly(false);
+              }}
+              className={btn('secondary', 'sm')}
+            >
+              Reset filters
+            </button>
+          }
+        >
+          Try clearing your search or turning off "Open only" to see all scheduled rides.
+        </EmptyState>
+      ) : (
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          {/* Left: Compact Scan-Friendly Ride List */}
+          <div className="space-y-3 lg:col-span-6">
+            {filteredTrips.map((trip) => {
+              const isSelected = selectedTrip?.id === trip.id;
+              const isOwn = trip.driver_id === currentUserId;
+              const alreadyBooked = Boolean(trip.my_booking_id);
+              const dep = new Date(trip.departure_time);
+              const seatsTaken = trip.total_seats - trip.available_seats;
+              const tier = getTicketTierByColor(trip.ticket_color);
+
+              return (
+                <article
+                  key={trip.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setSelectedTripId(trip.id);
+                    if (window.innerWidth < 1024) {
+                      setMobileSheetOpen(true);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedTripId(trip.id);
+                      if (window.innerWidth < 1024) {
+                        setMobileSheetOpen(true);
+                      }
+                    }
+                  }}
+                  className={`${cardCls} cursor-pointer p-4 transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
+                    isSelected
+                      ? 'border-[#D62818] ring-2 ring-[#D62818]/25'
+                      : 'hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StatusPill status={trip.status} />
+                        <TicketBadge color={tier.color} />
+                        {alreadyBooked && <Pill tone="green">Booked</Pill>}
+                        {isOwn && <Pill tone="cardinal">Your trip</Pill>}
+                      </div>
+
+                      <h3 className="truncate font-display text-[17px] font-bold tracking-[-0.02em] text-slate-900">
+                        {trip.origin_name}
+                      </h3>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                        <span className="inline-flex items-center gap-1 font-medium text-slate-700">
+                          <CalendarClock className="h-3.5 w-3.5 text-accent" />
+                          {dep.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })},{' '}
+                          {dep.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Route className="h-3.5 w-3.5 text-gold-400" />
+                          {trip.pickup_points.length} stop{trip.pickup_points.length > 1 ? 's' : ''}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 rounded-xl border border-amber-500/30 bg-amber-50 px-3 py-1.5 text-center">
+                      <div className="flex items-center justify-center gap-1 font-display text-base font-bold tabular-nums text-amber-900">
+                        <Ticket className="h-3.5 w-3.5 text-gold-400" />
+                        {trip.ticket_cost}
+                      </div>
+                      <div className="text-[10px] font-medium text-amber-800/80">max / seat</div>
+                    </div>
+                  </div>
+
+                  {/* Compact Stop Chips */}
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {trip.pickup_points.map((stop, idx) => (
+                      <span
+                        key={stop.id}
+                        className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
+                      >
+                        <span className="font-mono text-[10px] font-bold text-accent">{idx + 1}</span>
+                        {stop.label}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 text-xs">
+                    <div className="flex items-center gap-2 text-slate-500">
+                      <Car className="h-3.5 w-3.5 text-slate-400" />
+                      <span className="font-semibold text-slate-900">{trip.driver_name}</span>
+                      {trip.driver_avg_rating != null && (
+                        <span className="inline-flex items-center gap-0.5 text-amber-700 font-semibold">
+                          <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                          {trip.driver_avg_rating.toFixed(1)}
+                        </span>
+                      )}
+                      <span className="hidden sm:inline">·</span>
+                      <span className="hidden items-center gap-1 sm:inline-flex">
+                        {Array.from({ length: trip.total_seats }).map((_, i) => (
+                          <span
+                            key={i}
+                            className={`h-2 w-2 rounded-full ${
+                              i < seatsTaken ? 'bg-[#D62818]' : 'border border-slate-400'
+                            }`}
+                          />
+                        ))}
+                        <span className="ml-1 tabular-nums">{trip.available_seats} left</span>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenTripWorkspace(trip.id);
+                        }}
+                        className={btn('secondary', 'sm')}
+                      >
+                        <MapPin className="h-3.5 w-3.5 text-accent" />
+                        Live route and ETA
+                      </button>
+                      <span className="text-[11px] font-semibold text-accent lg:hidden">
+                        Select stop →
+                      </span>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Right: Sticky Desktop Route Preview & Booking Panel */}
+          {selectedTrip && (
+            <div className="hidden lg:sticky lg:top-20 lg:col-span-6 lg:block">
+              {renderDetailPanel(selectedTrip)}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Mobile Slide-Up Route & Booking Sheet (portaled to body to escape transform stacking contexts) */}
+      {mobileSheetOpen &&
+        selectedTrip &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Route and seat booking"
+            className="fixed inset-0 z-[70] flex items-end bg-black/65 pt-12 backdrop-blur-sm lg:hidden"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMobileSheetOpen(false);
+            }}
+          >
+            <div className="max-h-full w-full overflow-y-auto rounded-t-[26px] border-t border-slate-200 bg-paper px-4 pb-8 shadow-lift animate-sheet-in">
+              <div className="sticky top-0 z-10 -mx-4 mb-3 flex items-center justify-between border-b border-slate-200 bg-paper px-4 py-3">
+                <span className="text-xs font-semibold text-slate-600">Route &amp; Seat Booking</span>
+                <button
+                  type="button"
+                  onClick={() => setMobileSheetOpen(false)}
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
+                  aria-label="Close"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              {renderDetailPanel(selectedTrip)}
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+};

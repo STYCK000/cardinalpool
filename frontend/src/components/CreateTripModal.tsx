@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, Polyline, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import { Clock, Crosshair, Loader2, MapPin, Navigation, Route, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Clock, Crosshair, Loader2, MapPin, Navigation, Route, Search, Trash2, X } from 'lucide-react';
 import { MAPUA_INTRAMUROS_COORDS } from '../types';
 import { apiRequest } from '../services/api';
 import { fetchRoadRoute, GeoPlace, reverseGeocode, searchPlaces } from '../services/geo';
@@ -43,10 +43,13 @@ function FitRouteBounds({ coords }: { coords: [number, number][] }) {
   return null;
 }
 
+function toLocalDatetimeValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCreated }) => {
-  const defaultDeparture = new Date(Date.now() + 30 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 16);
+  const defaultDeparture = toLocalDatetimeValue(new Date(Date.now() + 15 * 60 * 60 * 1000));
 
   const [origin, setOrigin] = useState<GeoPlace>({
     name: 'SM City North EDSA',
@@ -209,6 +212,17 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
 
   const removePickup = (index: number) => {
     setPickups((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const movePickup = (index: number, dir: -1 | 1) => {
+    setPickups((prev) => {
+      const target = index + dir;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -416,6 +430,26 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                         <span className="whitespace-nowrap text-xs font-medium tabular-nums text-slate-500">
                           +{stop.estimatedOffsetMinutes} min
                         </span>
+                        <div className="flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => movePickup(idx, -1)}
+                            disabled={idx === 0}
+                            aria-label={`Move stop ${idx + 1} up`}
+                            className="rounded-lg p-1 text-slate-400 transition hover:bg-surface-3 hover:text-slate-900 disabled:opacity-25"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => movePickup(idx, 1)}
+                            disabled={idx === pickups.length - 1}
+                            aria-label={`Move stop ${idx + 1} down`}
+                            className="rounded-lg p-1 text-slate-400 transition hover:bg-surface-3 hover:text-slate-900 disabled:opacity-25"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
                         <button
                           type="button"
                           onClick={() => removePickup(idx)}
@@ -455,7 +489,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                     onChange={(e) => setDepartureLocal(e.target.value)}
                     className={inputCls}
                   />
-                  <p className="mt-1 text-[11px] text-slate-500">Must be more than 24 hours from now.</p>
+                  <p className="mt-1 text-[11px] text-slate-500">Must be more than 12 hours from now.</p>
                 </div>
                 <div>
                   <label htmlFor="trip-seats" className={labelCls}>

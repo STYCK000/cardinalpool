@@ -92,7 +92,7 @@ export const ProfileSettings: React.FC = () => {
           {initials || 'M'}
         </div>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-xl font-bold tracking-[-0.025em] text-slate-900">{user.full_name}</h2>
+          <h1 className="truncate text-xl font-bold tracking-[-0.025em] text-slate-900">{user.full_name}</h1>
           <p className="truncate text-sm text-slate-500">{user.email}</p>
           <p className="mt-0.5 text-xs text-slate-500">
             {user.university_role === 'FACULTY' ? 'Faculty' : 'Student'} · ID{' '}

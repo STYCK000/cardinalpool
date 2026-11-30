@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
+import { MIN_ADVANCE_BOOKING_HOURS } from '../config/constants';
 
 export class AppError extends Error {
   public readonly statusCode: number;
@@ -38,7 +39,7 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
   if (pgErr?.message?.includes('BOOKING_WINDOW_CLOSED')) {
     res.status(400).json({
       error: 'BOOKING_WINDOW_CLOSED',
-      message: 'Rides must be booked at least 24 hours before the scheduled departure time.',
+      message: `Rides must be booked at least ${MIN_ADVANCE_BOOKING_HOURS} hours before the scheduled departure time.`,
     });
     return;
   }

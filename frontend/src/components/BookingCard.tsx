@@ -20,12 +20,14 @@ export const BookingCard: React.FC<BookingCardProps> = ({
   onRateDriver,
 }) => {
   const [cancelling, setCancelling] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
   const handleCancel = async () => {
     setCancelling(true);
     try {
       await onCancel(b.id);
+      setConfirmCancel(false);
     } finally {
       setCancelling(false);
     }
@@ -149,17 +151,37 @@ export const BookingCard: React.FC<BookingCardProps> = ({
             Rated {b.rider_rating_stars}/5
           </span>
         )}
-        {b.status === 'CONFIRMED' && (
-          <button
-            type="button"
-            onClick={handleCancel}
-            disabled={cancelling}
-            className={btn('danger', 'sm')}
-          >
-            {cancelling && <Spinner className="h-3.5 w-3.5" />}
-            Cancel and release
-          </button>
-        )}
+        {b.status === 'CONFIRMED' &&
+          (confirmCancel ? (
+            <div className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleCancel}
+                disabled={cancelling}
+                className={btn('danger', 'sm')}
+              >
+                {cancelling && <Spinner className="h-3.5 w-3.5" />}
+                Confirm cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmCancel(false)}
+                disabled={cancelling}
+                className={btn('secondary', 'sm')}
+              >
+                Keep seat
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmCancel(true)}
+              disabled={cancelling}
+              className={btn('danger', 'sm')}
+            >
+              Cancel and release
+            </button>
+          ))}
       </div>
     </div>
   );

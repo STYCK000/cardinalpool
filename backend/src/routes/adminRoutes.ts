@@ -1,10 +1,20 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { query, withTransaction } from '../config/db';
 import { requireAdmin, requireAuth } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { applyTicketDelta } from '../services/ticketService';
 
 const router = Router();
+
+const grantTicketsSchema = z.object({
+  userId: z.string().uuid().optional(),
+  email: z.string().email().optional(),
+  amount: z.number().int().refine((n) => n !== 0 && n >= -500 && n <= 1000, {
+    message: 'Amount must be a non-zero integer between -500 and 1000.',
+  }),
+  reason: z.string().trim().max(240).optional(),
+});
 
 router.get('/payout-requests', requireAuth, requireAdmin, async (req, res, next) => {
   try {
@@ -147,6 +157,85 @@ router.post('/payout-requests/:id/dispense', requireAuth, requireAdmin, async (r
     res.json({
       message: `Dispensed ₱${Number(outcome.payoutRequest.total_cash_php).toLocaleString()} to ${outcome.driverName} and deducted redeemed tickets from their wallet.`,
       payoutRequest: outcome.payoutRequest,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/users', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const params: unknown[] = [];
+    let where = '';
+    if (q) {
+      params.push(`%${q}%`);
+      where = `WHERE LOWER(email) LIKE $1 OR LOWER(full_name) LIKE $1 OR LOWER(university_id_number) LIKE $1`;
+    }
+
+    const result = await query(
+      `SELECT id, email, full_name, university_role, university_id_number, department,
+              active_mode, can_drive, is_admin, ticket_balance
+       FROM users
+       ${where}
+       ORDER BY full_name ASC
+       LIMIT 50`,
+      params
+    );
+
+    res.json({ users: result.rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/grant-tickets', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const body = grantTicketsSchema.parse(req.body);
+    if (!body.userId && !body.email) {
+      throw new AppError(400, 'TARGET_USER_REQUIRED', 'Select a user or provide an email address.');
+    }
+
+    const outcome = await withTransaction(async (client) => {
+      const targetRes = body.userId
+        ? await client.query('SELECT id, full_name, email, ticket_balance FROM users WHERE id = $1', [
+            body.userId,
+          ])
+        : await client.query(
+            'SELECT id, full_name, email, ticket_balance FROM users WHERE LOWER(email) = $1',
+            [body.email!.trim().toLowerCase()]
+          );
+
+      if (targetRes.rowCount === 0) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Mapúa user account not found.');
+      }
+
+      const target = targetRes.rows[0];
+      const desc =
+        body.reason ||
+        (body.amount > 0
+          ? `Admin ticket grant (+${body.amount} tickets) by ${req.user!.fullName}`
+          : `Admin ticket adjustment (${body.amount} tickets) by ${req.user!.fullName}`);
+
+      const wallet = await applyTicketDelta(client, {
+        userId: target.id,
+        counterpartyId: req.user!.id,
+        txType: 'ADMIN_ADJUSTMENT',
+        delta: body.amount,
+        description: desc,
+      });
+
+      return {
+        userId: target.id,
+        fullName: target.full_name,
+        email: target.email,
+        balanceAfter: wallet.balanceAfter,
+      };
+    });
+
+    res.json({
+      message: `${body.amount > 0 ? 'Granted' : 'Adjusted'} ${Math.abs(body.amount)} tickets for ${outcome.fullName}. New balance: ${outcome.balanceAfter}.`,
+      ...outcome,
     });
   } catch (err) {
     next(err);

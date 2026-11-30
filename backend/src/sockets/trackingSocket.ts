@@ -67,6 +67,10 @@ export function initTrackingSocket(httpServer: HttpServer): Server {
   });
 
   io.on('connection', (socket: AuthedSocket) => {
+    if (socket.userId) {
+      socket.join(`user:${socket.userId}`);
+    }
+
     socket.on('trip:join', async (tripId: string) => {
       if (!tripId) return;
       socket.join(`trip:${tripId}`);

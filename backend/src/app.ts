@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { env } from './config/env';
-import { MAPUA_INTRAMUROS_DESTINATION, MAPUA_DEPARTMENTS } from './config/constants';
+import { MAPUA_INTRAMUROS_DESTINATION, MAPUA_DEPARTMENTS, MIN_ADVANCE_BOOKING_HOURS } from './config/constants';
 import { TICKET_TIERS } from './config/ticketTiers';
 import { errorHandler } from './middleware/errorHandler';
 import authRoutes from './routes/authRoutes';
@@ -40,7 +40,7 @@ export function createApp() {
       destination: MAPUA_INTRAMUROS_DESTINATION,
       departments: MAPUA_DEPARTMENTS,
       allowedDomains: ['mymail.mapua.edu.ph', 'mapua.edu.ph'],
-      minAdvanceBookingHours: 24,
+      minAdvanceBookingHours: MIN_ADVANCE_BOOKING_HOURS,
       ticketTiers: TICKET_TIERS,
     });
   });

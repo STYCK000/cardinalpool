@@ -98,7 +98,7 @@ INSERT INTO trips (
   'Ayala Triangle Gardens, Makati',
   14.5570,
   121.0232,
-  NOW() + INTERVAL '12 hours',
+  NOW() + INTERVAL '6 hours',
   3,
   3,
   7.8,
@@ -106,7 +106,7 @@ INSERT INTO trips (
   20,
   100,
   'SCHEDULED',
-  'Taking Gil Puyat -> Taft Ave -> Padre Burgos -> Intramuros. Booking window closed (<24h).'
+  'Taking Gil Puyat -> Taft Ave -> Padre Burgos -> Intramuros. Booking window closed (<12h).'
 )
 ON CONFLICT (id) DO NOTHING;
 
