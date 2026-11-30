@@ -18,6 +18,22 @@ interface DraftPickup {
   lat: number;
   lng: number;
   estimatedOffsetMinutes: number;
+  reason?: string;
+}
+
+interface SuggestedPickupResponse {
+  suggestions: Array<{
+    label: string;
+    address: string;
+    lat: number;
+    lng: number;
+    estimatedOffsetMinutes: number;
+    source: 'POPULAR_HISTORY' | 'DRIVER_HISTORY' | 'TRANSIT_HUB';
+    reason: string;
+    distanceFromRouteKm: number;
+  }>;
+  targetStops: number;
+  routeDistanceKm: number;
 }
 
 interface CreateTripModalProps {
@@ -89,7 +105,46 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
   const computedTier = getTicketTierByDistance(routeDistanceKm);
 
   const [error, setError] = useState<string | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const [suggestNote, setSuggestNote] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const handleAutoSuggest = async () => {
+    setError(null);
+    setSuggestNote(null);
+    setSuggesting(true);
+    try {
+      const res = await apiRequest<SuggestedPickupResponse>('/trips/suggest-pickups', {
+        method: 'POST',
+        body: JSON.stringify({
+          originLat: origin.lat,
+          originLng: origin.lng,
+          totalSeats: Number(totalSeats) || 1,
+        }),
+      });
+      if (res.suggestions.length === 0) {
+        setSuggestNote('No corridor stops found automatically. Tap the map or search to pin stops.');
+        return;
+      }
+      setPickups(
+        res.suggestions.map((s) => ({
+          label: s.label,
+          address: s.address,
+          lat: s.lat,
+          lng: s.lng,
+          estimatedOffsetMinutes: s.estimatedOffsetMinutes,
+          reason: s.reason,
+        }))
+      );
+      setSuggestNote(
+        `Matched ${res.suggestions.length} ordered stop${res.suggestions.length > 1 ? 's' : ''} for ${totalSeats} seat${totalSeats > 1 ? 's' : ''} (${res.routeDistanceKm} km route).`
+      );
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSuggesting(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -204,7 +259,13 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
           totalSeats: Number(totalSeats),
           ticketCost: computedTier.ticketCost,
           notes,
-          pickupPoints: pickups,
+          pickupPoints: pickups.map(({ label, address, lat, lng, estimatedOffsetMinutes }) => ({
+            label,
+            address,
+            lat,
+            lng,
+            estimatedOffsetMinutes,
+          })),
         }),
       });
       onCreated();
@@ -312,13 +373,33 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
 
               {/* Pick-up stops */}
               <div className="relative">
-                <div className="mb-1.5 flex items-center justify-between">
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                   <label htmlFor="trip-stop" className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                     <span className="inline-block h-2.5 w-2.5 rounded-full bg-gold-400" />
                     Pick-up stops ({pickups.length})
                   </label>
-                  <span className="text-[11px] text-slate-500">Search or tap the map</span>
+                  <button
+                    type="button"
+                    disabled={suggesting}
+                    onClick={handleAutoSuggest}
+                    title="Suggest along-the-way stops based on your route, seat count, and past bookings"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#D62818]/35 bg-cardinal-50 px-2.5 py-1 text-[11px] font-semibold text-accent transition hover:border-[#D62818] disabled:opacity-50"
+                  >
+                    {suggesting ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : (
+                      <Route className="h-3 w-3" />
+                    )}
+                    {suggesting
+                      ? 'Matching route...'
+                      : `Auto-suggest (${Math.min(Math.max(1, totalSeats), 5)} stops)`}
+                  </button>
                 </div>
+                {suggestNote && (
+                  <p className="mb-2 text-[11px] font-medium text-emerald-700 animate-fade-in">
+                    {suggestNote}
+                  </p>
+                )}
                 <LocationSearchField
                   id="trip-stop"
                   value={pickupQuery}
@@ -380,7 +461,14 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
-                      <div className="truncate pl-8 text-[11px] text-slate-500">{stop.address}</div>
+                      <div className="flex items-center justify-between gap-2 pl-8 text-[11px] text-slate-500">
+                        <span className="truncate">{stop.address}</span>
+                        {stop.reason && (
+                          <span className="shrink-0 rounded-full border border-slate-200 bg-surface px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                            {stop.reason}
+                          </span>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>

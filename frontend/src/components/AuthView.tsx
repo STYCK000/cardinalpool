@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   CalendarClock,
   Car,
-  ChevronDown,
   Eye,
   EyeOff,
   GraduationCap,
@@ -19,7 +18,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
 import { UserProfile } from '../types';
-import { BrandMark, CrimsonTrails, Spinner, btn, inputCls, labelCls } from './ui';
+import { BrandMark, CrimsonTrails, SelectMenu, Spinner, btn, inputCls, labelCls } from './ui';
 
 /** Smoothly reveals extra form fields. A disabled fieldset skips validation while hidden. */
 const Collapse: React.FC<{ open: boolean; children: React.ReactNode }> = ({ open, children }) => (
@@ -652,21 +651,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
                 <label htmlFor="auth-dept" className={labelCls}>
                   School or department
                 </label>
-                <div className="relative">
-                  <select
-                    id="auth-dept"
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                    className={`${inputCls} appearance-none truncate pr-10`}
-                  >
-                    {DEPARTMENTS.map((dept) => (
-                      <option key={dept} value={dept}>
-                        {dept}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3.5 top-3 h-4 w-4 text-slate-400" />
-                </div>
+                <SelectMenu
+                  id="auth-dept"
+                  variant="field"
+                  ariaLabel="School or department"
+                  value={department}
+                  onChange={setDepartment}
+                  options={DEPARTMENTS.map((dept) => ({ value: dept, label: dept }))}
+                />
               </div>
 
               <div>

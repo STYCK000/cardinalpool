@@ -7,6 +7,7 @@ import { requireAuth, requireDriverCapability } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { validateAdvanceBookingWindow } from '../services/bookingRules';
 import { computeDrivingRoute, calculateDynamicEta } from '../services/etaService';
+import { suggestPickupPointsForRoute } from '../services/autoPickupService';
 import { applyTicketDelta } from '../services/ticketService';
 import { getIo } from '../sockets/trackingSocket';
 
@@ -44,6 +45,12 @@ const updateTripSchema = z.object({
   departureTime: z.string().datetime({ offset: true }).optional(),
 });
 
+const suggestPickupsSchema = z.object({
+  originLat: z.number().min(-90).max(90),
+  originLng: z.number().min(-180).max(180),
+  totalSeats: z.number().int().min(1).max(8).default(3),
+});
+
 async function notifyTripParticipants(tripId: string, driverId: string, event: string, payload: Record<string, unknown>) {
   const io = getIo();
   if (!io) return;
@@ -57,6 +64,20 @@ async function notifyTripParticipants(tripId: string, driverId: string, event: s
     io.to(`user:${r.rider_id}`).emit(event, payload);
   }
 }
+
+router.post('/suggest-pickups', requireAuth, async (req, res, next) => {
+  try {
+    const body = suggestPickupsSchema.parse(req.body);
+    const outcome = await suggestPickupPointsForRoute({
+      origin: { lat: body.originLat, lng: body.originLng },
+      totalSeats: body.totalSeats,
+      driverId: req.user!.id,
+    });
+    res.json(outcome);
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.post('/', requireAuth, requireDriverCapability, async (req, res, next) => {
   try {

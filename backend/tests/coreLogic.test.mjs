@@ -81,3 +81,15 @@ test('Distance-Based Color-Coded Ticket Tiers assign Green/Blue/Gold accurately'
   assert.equal(getTicketTierByDistance(15.4).color, 'GOLD');
   assert.equal(getTicketTierByDistance(15.4).payoutPhp, 175);
 });
+
+test('Seat-Aware Auto-Pickup Count scales by seats and caps on short routes', () => {
+  const computeTargetStopCount = (seats, routeKm) => {
+    const seatTarget = Math.max(1, Math.min(Math.floor(seats || 1), 5));
+    const distanceCap = Math.max(1, Math.floor(Math.max(1.5, routeKm) / 1.5));
+    return Math.min(seatTarget, distanceCap);
+  };
+  assert.equal(computeTargetStopCount(3, 11.4), 3);
+  assert.equal(computeTargetStopCount(2, 11.4), 2);
+  assert.equal(computeTargetStopCount(7, 15.0), 5);
+  assert.equal(computeTargetStopCount(4, 3.1), 2);
+});

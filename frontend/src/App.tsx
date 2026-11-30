@@ -3,6 +3,7 @@ import { useAuth } from './context/AuthContext';
 import { Navbar, ActiveTab } from './components/Navbar';
 import { AuthView } from './components/AuthView';
 import { AboutView } from './components/AboutView';
+import { HomeView } from './components/HomeView';
 import { ModeSwitchOverlay } from './components/ModeSwitchOverlay';
 import { RideExploreView } from './components/RideExploreView';
 import { ActivitySubTab, ActivityView } from './components/ActivityView';
@@ -19,7 +20,7 @@ import { getTrackingSocket } from './services/socket';
 
 type Banner = { type: 'success' | 'error'; text: string } | null;
 
-const VALID_TABS: readonly ActiveTab[] = ['explore', 'activity', 'wallet', 'admin', 'profile', 'about'];
+const VALID_TABS: readonly ActiveTab[] = ['home', 'explore', 'activity', 'wallet', 'admin', 'profile', 'about'];
 const PASSIVE_REFRESH_COOLDOWN_MS = 5000;
 
 function parseHashRoute(): { tab: ActiveTab; subTab: ActivitySubTab; tripId: string | null } {
@@ -32,7 +33,7 @@ function parseHashRoute(): { tab: ActiveTab; subTab: ActivitySubTab; tripId: str
         ? 'activity'
         : VALID_TABS.includes(seg1 as ActiveTab)
           ? (seg1 as ActiveTab)
-          : 'explore';
+          : 'home';
   const subTab: ActivitySubTab =
     seg1 === 'map'
       ? 'live'
@@ -54,6 +55,7 @@ export default function App() {
   const [tripsLoading, setTripsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [switchingMode, setSwitchingMode] = useState<UserMode | null>(null);
+  const [exploreSearchSeed, setExploreSearchSeed] = useState('');
   const [myBookings, setMyBookings] = useState<TripBookingItem[]>([]);
   const lastRefreshAtRef = useRef<number>(0);
   const [ratingTarget, setRatingTarget] = useState<{
@@ -371,12 +373,27 @@ export default function App() {
   const liveRideCount = (liveBooking ? 1 : 0) + (liveDriven && liveDriven.id !== liveBooking?.trip_id ? 1 : 0);
 
   const handleSelectTopTab = (tab: ActiveTab) => {
+    if (tab === 'explore') {
+      setExploreSearchSeed('');
+    }
     if (tab === 'activity') {
       // Auto-land on Live tracker when user has an active IN_PROGRESS ride
       setActivitySubTab(livePopupTrip ? 'live' : 'upcoming');
       if (livePopupTrip) setSelectedTripId(livePopupTrip.id);
     }
     setActiveTab(tab);
+  };
+
+  const handleOpenPostTrip = () => {
+    if (user.can_drive || user.active_mode === 'DRIVER') {
+      setShowCreateModal(true);
+    } else {
+      setActiveTab('profile');
+      setBanner({
+        type: 'success',
+        text: 'Add your vehicle details in Profile to start posting carpool trips.',
+      });
+    }
   };
 
   return (
@@ -422,6 +439,23 @@ export default function App() {
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 sm:px-6 md:pb-16 lg:px-8">
         <div key={activeTab} className="animate-fade-in">
+          {activeTab === 'home' && (
+            <HomeView
+              user={user}
+              trips={trips}
+              myDrivenTrips={myDrivenTripsList}
+              myBookings={myBookings}
+              loading={tripsLoading}
+              onSearchCorridor={(q) => {
+                setExploreSearchSeed(q);
+                setActiveTab('explore');
+              }}
+              onNavigate={handleSelectTopTab}
+              onOpenTripWorkspace={openTripWorkspace}
+              onPostTrip={handleOpenPostTrip}
+            />
+          )}
+
           {activeTab === 'explore' && (
             <RideExploreView
               trips={trips}
@@ -429,6 +463,7 @@ export default function App() {
               currentUserId={user.id}
               riderTicketBalance={user.ticket_balance}
               isDriverMode={isDriverMode}
+              initialSearchQuery={exploreSearchSeed}
               onPostTrip={() => setShowCreateModal(true)}
               onBook={handleBookSeat}
               onOpenTripWorkspace={openTripWorkspace}

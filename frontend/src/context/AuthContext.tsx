@@ -3,6 +3,28 @@ import { UserMode, UserProfile } from '../types';
 import { apiRequest, getAuthToken, setAuthToken } from '../services/api';
 import { disconnectTrackingSocket } from '../services/socket';
 
+// Set to false before uploading to GitHub / AWS!
+const DEV_BYPASS_LOGIN = false;
+
+const MOCK_USER: UserProfile = {
+  id: 'dev-local-user',
+  email: 'brcdelacruz@mymail.mapua.edu.ph',
+  full_name: 'Brian De la Cruz',
+  university_role: 'STUDENT',
+  department: 'School of Mechanical and Manufacturing Engineering (MME)',
+  university_id_number: '2024162263',
+  active_mode: 'DRIVER',
+  can_drive: true,
+  is_admin: true,
+  email_verified: true,
+  ticket_balance: 205,
+  vehicle_make: 'Toyota',
+  vehicle_model: 'Rav4',
+  vehicle_color: 'Red',
+  vehicle_plate_number: 'BRI 8888',
+  vehicle_seat_capacity: 4,
+};
+
 interface AuthContextValue {
   user: UserProfile | null;
   loading: boolean;
@@ -16,10 +38,15 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<UserProfile | null>(DEV_BYPASS_LOGIN ? MOCK_USER : null);
+  const [loading, setLoading] = useState(!DEV_BYPASS_LOGIN);
 
   const refreshUser = useCallback(async () => {
+    if (DEV_BYPASS_LOGIN) {
+      setUser((prev) => prev ?? MOCK_USER);
+      setLoading(false);
+      return;
+    }
     const token = getAuthToken();
     if (!token) {
       setUser(null);
@@ -42,6 +69,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshUser]);
 
   const login = async (email: string, password: string) => {
+    if (DEV_BYPASS_LOGIN) {
+      setUser(MOCK_USER);
+      return;
+    }
     const data = await apiRequest<{ token: string; user: UserProfile }>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
@@ -62,6 +93,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const switchMode = async (mode: UserMode) => {
+    if (DEV_BYPASS_LOGIN) {
+      setUser((prev) => (prev ? { ...prev, active_mode: mode } : MOCK_USER));
+      return;
+    }
     const data = await apiRequest<{ user: UserProfile }>('/users/mode', {
       method: 'PATCH',
       body: JSON.stringify({ mode }),

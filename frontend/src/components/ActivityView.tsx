@@ -4,7 +4,7 @@ import { Trip, TripBookingItem, UserProfile } from '../types';
 import { BookingCard } from './BookingCard';
 import { LiveTripMap } from './LiveTripMap';
 import { TripCard } from './TripCard';
-import { EmptyState, Pill, Skeleton, btn, cardCls } from './ui';
+import { EmptyState, Pill, SelectMenu, Skeleton, btn, cardCls } from './ui';
 
 export type ActivitySubTab = 'live' | 'upcoming' | 'history';
 
@@ -234,25 +234,26 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
         </div>
 
         {subTab === 'live' && selectableTrips.length > 1 && activeMapTrip && (
-          <select
-            aria-label="Switch active or previewed trip"
+          <SelectMenu
+            variant="pill"
+            ariaLabel="Switch active or previewed trip"
             value={activeMapTrip.id}
-            onChange={(e) => onSelectTrip(e.target.value)}
-            className="rounded-full border border-slate-200 bg-surface px-3.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-[#9E1B22] focus:outline-none"
-          >
-            {selectableTrips.map((t) => {
+            onChange={onSelectTrip}
+            className="max-w-[20rem]"
+            menuClassName="w-80"
+            options={selectableTrips.map((t) => {
               const tag = myInvolvedTripIds.has(t.id)
                 ? t.driver_id === user.id
-                  ? '[Driving]'
-                  : '[Booked]'
-                : '[Preview]';
-              return (
-                <option key={t.id} value={t.id}>
-                  {tag} {t.origin_name} · {t.status === 'IN_PROGRESS' ? 'LIVE' : 'Scheduled'}
-                </option>
-              );
+                  ? 'Driving'
+                  : 'Booked'
+                : 'Preview';
+              return {
+                value: t.id,
+                label: t.origin_name,
+                description: `${tag} · ${t.driver_name} · ${t.status === 'IN_PROGRESS' ? 'Live now' : 'Scheduled'}`,
+              };
             })}
-          </select>
+          />
         )}
       </div>
 

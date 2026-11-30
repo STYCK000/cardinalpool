@@ -19,7 +19,7 @@ import {
   getTicketTierByDistance,
 } from '../config/ticketTiers';
 import { TicketBadge, TicketTierLegend } from './TicketBadge';
-import { Pill, Spinner, StatusPill, btn, cardCls } from './ui';
+import { Pill, SelectMenu, Spinner, StatusPill, btn, cardCls } from './ui';
 
 interface TripCardProps {
   trip: Trip;
@@ -484,21 +484,19 @@ export const TripCard: React.FC<TripCardProps> = ({
               </div>
               <div className="flex items-center gap-2">
                 {maxSelectableSeats > 1 && (
-                  <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
-                    Seats:
-                    <select
-                      aria-label="Seats to book"
-                      value={safeSeatsBooked}
-                      onChange={(e) => setSeatsBooked(Number(e.target.value))}
-                      className="rounded-lg border border-slate-300 bg-surface px-2 py-0.5 text-xs font-semibold text-slate-900"
-                    >
-                      {Array.from({ length: maxSelectableSeats }, (_, i) => i + 1).map((n) => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                    <span>Seats:</span>
+                    <SelectMenu
+                      variant="compact"
+                      ariaLabel="Seats to book"
+                      value={String(safeSeatsBooked)}
+                      onChange={(v) => setSeatsBooked(Number(v))}
+                      options={Array.from({ length: maxSelectableSeats }, (_, i) => ({
+                        value: String(i + 1),
+                        label: `${i + 1} seat${i > 0 ? 's' : ''}`,
+                      }))}
+                    />
+                  </div>
                 )}
                 <TicketTierLegend compact />
               </div>

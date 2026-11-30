@@ -28,7 +28,7 @@ import {
 import { fetchRoadRoute } from '../services/geo';
 import { BaseTiles, campusIcon, routeStyles, startIcon, stopIcon } from './MapKit';
 import { TicketBadge, TicketTierLegend } from './TicketBadge';
-import { EmptyState, Pill, Skeleton, Spinner, StatusPill, btn, cardCls } from './ui';
+import { EmptyState, Pill, SelectMenu, Skeleton, Spinner, StatusPill, btn, cardCls } from './ui';
 
 interface RideExploreViewProps {
   trips: Trip[];
@@ -36,6 +36,7 @@ interface RideExploreViewProps {
   currentUserId: string;
   riderTicketBalance: number;
   isDriverMode: boolean;
+  initialSearchQuery?: string;
   onPostTrip: () => void;
   onBook: (tripId: string, pickupPointId: string, seatsBooked: number) => Promise<void>;
   onOpenTripWorkspace: (tripId: string) => void;
@@ -59,11 +60,16 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
   currentUserId,
   riderTicketBalance,
   isDriverMode,
+  initialSearchQuery = '',
   onPostTrip,
   onBook,
   onOpenTripWorkspace,
 }) => {
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
+
+  useEffect(() => {
+    setSearchQuery(initialSearchQuery);
+  }, [initialSearchQuery]);
   const [tierFilter, setTierFilter] = useState<'ALL' | TicketColor>('ALL');
   const [openOnly, setOpenOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortBy>('soonest');
@@ -321,20 +327,19 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
                   </span>
                 </div>
                 {maxSeats > 1 && (
-                  <label className="inline-flex items-center gap-2 font-medium text-slate-700">
-                    Seats:
-                    <select
-                      value={safeSeats}
-                      onChange={(e) => setSeatsBooked(Number(e.target.value))}
-                      className="min-h-[38px] rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm font-semibold text-slate-900"
-                    >
-                      {Array.from({ length: maxSeats }, (_, i) => i + 1).map((n) => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="inline-flex items-center gap-2 font-medium text-slate-700">
+                    <span>Seats:</span>
+                    <SelectMenu
+                      variant="compact"
+                      ariaLabel="Seats to book"
+                      value={String(safeSeats)}
+                      onChange={(v) => setSeatsBooked(Number(v))}
+                      options={Array.from({ length: maxSeats }, (_, i) => ({
+                        value: String(i + 1),
+                        label: `${i + 1} seat${i > 0 ? 's' : ''}`,
+                      }))}
+                    />
+                  </div>
                 )}
               </div>
               <div className="mt-2 flex items-center justify-between border-t border-slate-200/70 pt-2">
@@ -501,16 +506,17 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
               Open only
             </button>
 
-            <select
-              aria-label="Sort rides"
+            <SelectMenu
+              variant="pill"
+              ariaLabel="Sort rides"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortBy)}
-              className="rounded-full border border-slate-200 bg-surface px-3 py-1.5 text-xs font-semibold text-slate-700 focus:border-[#9E1B22] focus:outline-none"
-            >
-              <option value="soonest">Soonest first</option>
-              <option value="cheapest">Fewest tickets</option>
-              <option value="seats">Most seats open</option>
-            </select>
+              onChange={(v) => setSortBy(v as SortBy)}
+              options={[
+                { value: 'soonest', label: 'Soonest first' },
+                { value: 'cheapest', label: 'Fewest tickets' },
+                { value: 'seats', label: 'Most seats open' },
+              ]}
+            />
           </div>
         </div>
       )}

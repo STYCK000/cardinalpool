@@ -9,7 +9,7 @@ import {
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { TicketTierLegend } from './TicketBadge';
-import { EmptyState, Pill, Skeleton, Spinner, StatusPill, btn, cardCls, inputCls } from './ui';
+import { EmptyState, Pill, SelectMenu, Skeleton, Spinner, StatusPill, btn, cardCls, inputCls } from './ui';
 
 interface AdminPayoutResponse {
   payoutRequests: PayoutRequestItem[];
@@ -386,13 +386,14 @@ export const AdminDispensingView: React.FC = () => {
             <label htmlFor="admin-user-select" className="mb-1 block text-xs font-medium text-slate-600">
               Mapúa account
             </label>
-            <select
+            <SelectMenu
               id="admin-user-select"
+              variant="field"
+              ariaLabel="Select Mapúa account"
               value={selectedUserId}
-              onChange={(e) => setSelectedUserId(e.target.value)}
-              className={`${inputCls} py-2 text-xs sm:text-xs`}
-            >
-              {usersList
+              onChange={setSelectedUserId}
+              placeholder="Select a Mapúa account"
+              options={usersList
                 .filter((u) => {
                   const q = userQuery.trim().toLowerCase();
                   if (!q) return true;
@@ -402,12 +403,12 @@ export const AdminDispensingView: React.FC = () => {
                     u.university_id_number.toLowerCase().includes(q)
                   );
                 })
-                .map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.full_name} ({u.email}) ” {u.ticket_balance} tickets
-                  </option>
-                ))}
-            </select>
+                .map((u) => ({
+                  value: u.id,
+                  label: `${u.full_name} — ${u.ticket_balance} tickets`,
+                  description: `${u.email} · ID ${u.university_id_number}`,
+                }))}
+            />
           </div>
 
           <div className="sm:col-span-3">

@@ -1,5 +1,5 @@
-import React from 'react';
-import { AlertTriangle, CheckCircle2, Loader2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, Loader2, X } from 'lucide-react';
 
 /* ---------- Shared class recipes ---------- */
 
@@ -318,3 +318,180 @@ export const Toast: React.FC<{
     </div>
   </div>
 );
+
+/* ---------- Custom Editorial Select Menu ---------- */
+
+export interface SelectMenuOption {
+  value: string;
+  label: string;
+  description?: string;
+}
+
+interface SelectMenuProps {
+  id?: string;
+  ariaLabel?: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: SelectMenuOption[];
+  variant?: 'pill' | 'field' | 'compact';
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+  menuClassName?: string;
+}
+
+export const SelectMenu: React.FC<SelectMenuProps> = ({
+  id,
+  ariaLabel,
+  value,
+  onChange,
+  options,
+  variant = 'pill',
+  placeholder = 'Select an option',
+  disabled = false,
+  className = '',
+  menuClassName = '',
+}) => {
+  const [open, setOpen] = useState(false);
+  const [alignRight, setAlignRight] = useState(false);
+  const [focusIdx, setFocusIdx] = useState(-1);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  const selectedIndex = options.findIndex((o) => o.value === value);
+  const selected = selectedIndex >= 0 ? options[selectedIndex] : null;
+
+  const toggleOpen = () => {
+    if (disabled) return;
+    if (!open && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      setAlignRight(rect.right >= 240 && window.innerWidth - rect.left < 260);
+      setFocusIdx(selectedIndex >= 0 ? selectedIndex : 0);
+    }
+    setOpen((v) => !v);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setFocusIdx((prev) => (options.length === 0 ? -1 : (prev + 1) % options.length));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setFocusIdx((prev) =>
+          options.length === 0 ? -1 : (prev - 1 + options.length) % options.length
+        );
+      } else if (e.key === 'Enter' && focusIdx >= 0 && options[focusIdx]) {
+        e.preventDefault();
+        onChange(options[focusIdx].value);
+        setOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, focusIdx, options, onChange]);
+
+  const triggerVariantCls =
+    variant === 'field'
+      ? 'w-full justify-between rounded-xl border bg-surface-2 px-4 py-3 text-left text-base sm:py-2.5 sm:text-[14px]'
+      : variant === 'compact'
+        ? 'justify-between gap-1.5 rounded-lg border bg-surface px-2.5 py-1 text-xs font-semibold'
+        : 'justify-between gap-2 rounded-full border bg-surface px-3.5 py-1.5 text-xs font-semibold';
+
+  const menuWidthCls =
+    variant === 'field'
+      ? 'inset-x-0 w-full'
+      : variant === 'compact'
+        ? 'min-w-[5.5rem]'
+        : 'min-w-[12rem] max-w-[calc(100vw-2rem)]';
+
+  return (
+    <div ref={containerRef} className={`relative ${variant === 'field' ? 'w-full' : 'inline-block'} ${className}`}>
+      <button
+        id={id}
+        type="button"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        onClick={toggleOpen}
+        className={`inline-flex items-center text-slate-900 transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] disabled:cursor-not-allowed disabled:opacity-50 ${triggerVariantCls} ${
+          open
+            ? 'border-[#D62818] ring-2 ring-[#D62818]/20'
+            : variant === 'field'
+              ? 'border-slate-300 hover:border-slate-400'
+              : 'border-slate-200 hover:border-slate-300 hover:bg-surface-2/60'
+        }`}
+      >
+        <span className={`truncate ${selected ? 'text-slate-900' : 'text-slate-400'}`}>
+          {selected ? selected.label : placeholder}
+        </span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 ${
+            open ? 'rotate-180 text-slate-900' : ''
+          }`}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={ariaLabel || placeholder}
+          className={`absolute z-50 mt-1.5 max-h-64 overflow-y-auto rounded-2xl border border-slate-200 bg-surface p-1.5 shadow-lift animate-fade-in ${menuWidthCls} ${
+            variant !== 'field' ? (alignRight ? 'right-0' : 'left-0') : ''
+          } ${menuClassName}`}
+        >
+          {options.length === 0 ? (
+            <div className="px-3 py-2 text-xs text-slate-500">No options available</div>
+          ) : (
+            options.map((opt, idx) => {
+              const isSelected = opt.value === value;
+              const isFocused = idx === focusIdx;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onMouseEnter={() => setFocusIdx(idx)}
+                  onClick={() => {
+                    onChange(opt.value);
+                    setOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-left text-xs transition ${
+                    isSelected
+                      ? 'bg-cardinal-50 font-semibold text-slate-900'
+                      : isFocused
+                        ? 'bg-surface-2 text-slate-900'
+                        : 'text-slate-700 hover:bg-surface-2 hover:text-slate-900'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">{opt.label}</div>
+                    {opt.description && (
+                      <div className="mt-0.5 truncate text-[11px] font-normal text-slate-500">
+                        {opt.description}
+                      </div>
+                    )}
+                  </div>
+                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-[#D62818]" strokeWidth={2.5} />}
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Compass,
   HelpCircle,
+  Home,
   Info,
   LogOut,
   Moon,
@@ -19,7 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { BrandMark } from './ui';
 
-export type ActiveTab = 'explore' | 'activity' | 'wallet' | 'admin' | 'profile' | 'about';
+export type ActiveTab = 'home' | 'explore' | 'activity' | 'wallet' | 'admin' | 'profile' | 'about';
 
 interface NavbarProps {
   activeTab: ActiveTab;
@@ -95,6 +96,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     Icon: React.ComponentType<{ className?: string; strokeWidth?: string | number }>;
     badge?: 'live' | 'count';
   }> = [
+    { id: 'home', label: 'Home', Icon: Home },
     { id: 'explore', label: 'Explore', Icon: Compass },
     {
       id: 'activity',
@@ -111,10 +113,10 @@ export const Navbar: React.FC<NavbarProps> = ({
     Icon: React.ComponentType<{ className?: string; strokeWidth?: string | number }>;
     hasLiveDot?: boolean;
   }> = [
+    { id: 'home', label: 'Home', Icon: Home },
     { id: 'explore', label: 'Explore', Icon: Compass },
     { id: 'activity', label: 'Activity', Icon: Car, hasLiveDot: liveRideCount > 0 },
     { id: 'wallet', label: 'Wallet', Icon: Wallet },
-    { id: 'profile', label: 'Profile', Icon: User },
   ];
 
   return (
@@ -123,7 +125,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:px-5 lg:px-8">
           <button
             type="button"
-            onClick={() => onSelectTab('explore')}
+            onClick={() => onSelectTab('home')}
             className="flex shrink-0 items-center gap-2 rounded-xl transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
             aria-label="CardiRide home"
           >
