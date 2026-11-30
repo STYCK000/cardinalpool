@@ -48,8 +48,12 @@ export async function sendVerificationEmail(params: {
   to: string;
   fullName: string;
   token: string;
+  otp?: string;
 }): Promise<{ verificationUrl: string; delivered: boolean }> {
   const verificationUrl = `${env.frontendUrl}/verify-email?token=${encodeURIComponent(params.token)}`;
+  const otpBlock = params.otp
+    ? `<div style="margin: 20px 0; padding: 16px; background: #131111; color: #F5B841; border-radius: 10px; text-align: center; font-family: monospace; font-size: 28px; font-weight: 700; letter-spacing: 0.25em;">${params.otp}</div>`
+    : '';
 
   const html = `
     <div style="font-family: Inter, Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 12px; overflow: hidden;">
@@ -58,14 +62,15 @@ export async function sendVerificationEmail(params: {
       </div>
       <div style="padding: 24px; color: #1F2937;">
         <p>Hi <strong>${params.fullName}</strong>,</p>
-        <p>Welcome to CardiRide! Verify your Mapúa University institutional email to activate your account and claim your <strong>100 Cardinal Tickets</strong> welcome balance.</p>
+        <p>Welcome to CardiRide! Enter the 6-digit verification code below or click the link to verify your Mapúa University institutional email and activate your <strong>100 Cardinal Tickets</strong> welcome balance.</p>
+        ${otpBlock}
         <p style="margin: 24px 0;">
           <a href="${verificationUrl}" style="background: #B91C1C; color: #FFFFFF; padding: 12px 20px; border-radius: 8px; text-decoration: none; font-weight: 600;">
             Verify Institutional Email
           </a>
         </p>
         <p style="font-size: 13px; color: #6B7280;">Or copy this link into your browser:<br/>${verificationUrl}</p>
-        <p style="font-size: 12px; color: #9CA3AF; margin-top: 24px;">This link expires in 24 hours. All rides terminate at Mapúa University Intramuros (658 Muralla St).</p>
+        <p style="font-size: 12px; color: #9CA3AF; margin-top: 24px;">This code expires in 24 hours. All rides terminate at Mapúa University Intramuros (658 Muralla St).</p>
       </div>
     </div>
   `;

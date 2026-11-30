@@ -7,6 +7,7 @@ import {
   KeyRound,
   MapPin,
   Route,
+  ShieldCheck,
   Star,
   Ticket,
   UserCheck,
@@ -142,8 +143,8 @@ export const TripCard: React.FC<TripCardProps> = ({
               {trip.origin_name}
             </h3>
             <p className="mt-0.5 text-[13px] text-slate-500">
-              to Mapúa Intramuros
-              {trip.distance_km ? ` · ${Number(trip.distance_km).toFixed(1)} km route` : ''}
+              to MapÃºa Intramuros
+              {trip.distance_km ? ` Â· ${Number(trip.distance_km).toFixed(1)} km route` : ''}
             </p>
           </div>
 
@@ -172,7 +173,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                   key={i}
                   className={`h-2.5 w-2.5 rounded-full ${
                     i < seatsTaken
-                      ? 'bg-[#D62818]'
+                      ? 'bg-[#9E1B22]'
                       : 'border border-slate-400 bg-transparent'
                   }`}
                 />
@@ -187,6 +188,12 @@ export const TripCard: React.FC<TripCardProps> = ({
           <div className="col-span-2 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500">
             <Car className="h-4 w-4 shrink-0 text-slate-400" />
             <span className="font-semibold text-slate-900">{trip.driver_name}</span>
+            {trip.driver_verified && (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                <ShieldCheck className="h-3 w-3" />
+                Verified driver
+              </span>
+            )}
             {trip.driver_avg_rating != null && (
               <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-500/30">
                 <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
@@ -194,7 +201,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                 {trip.driver_rating_count ? ` (${trip.driver_rating_count})` : ''}
               </span>
             )}
-            <span className="text-slate-300">·</span>
+            <span className="text-slate-300">Â·</span>
             <span>
               {trip.vehicle_color} {trip.vehicle_make} {trip.vehicle_model}
             </span>
@@ -217,7 +224,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Pill tone="amber">{totalHeldTickets} tickets held</Pill>
                   {totalEstimatedCashPhp > 0 && (
-                    <Pill tone="green">₱{totalEstimatedCashPhp.toLocaleString()} payout value</Pill>
+                    <Pill tone="green">â‚±{totalEstimatedCashPhp.toLocaleString()} payout value</Pill>
                   )}
                 </div>
               )}
@@ -255,13 +262,13 @@ export const TripCard: React.FC<TripCardProps> = ({
                       {b.rider_department && (
                         <div className="text-xs text-slate-500">
                           {b.rider_department}
-                          {b.rider_university_id ? ` · ID ${b.rider_university_id}` : ''}
+                          {b.rider_university_id ? ` Â· ID ${b.rider_university_id}` : ''}
                         </div>
                       )}
                       <div className="flex items-start gap-1.5 pt-0.5 text-xs font-semibold text-slate-900">
                         <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-400" />
                         <span>
-                          {b.pickup_sequence ? `Stop ${b.pickup_sequence} · ` : ''}
+                          {b.pickup_sequence ? `Stop ${b.pickup_sequence} Â· ` : ''}
                           {b.pickup_label}
                           {b.distance_km ? ` (${Number(b.distance_km).toFixed(1)} km)` : ''}
                           {b.pickup_address && (
@@ -343,7 +350,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                                 [b.id]: e.target.value.replace(/\D/g, '').slice(0, 4),
                               }))
                             }
-                            className="w-28 rounded-lg border border-slate-300 bg-surface px-2.5 py-1.5 text-center font-mono text-sm font-semibold tracking-widest text-slate-900 focus:border-[#D62818] focus:outline-none focus:ring-2 focus:ring-[#D62818]/25"
+                            className="w-28 rounded-lg border border-slate-300 bg-surface px-2.5 py-1.5 text-center font-mono text-sm font-semibold tracking-widest text-slate-900 focus:border-[#9E1B22] focus:outline-none focus:ring-2 focus:ring-[#9E1B22]/25"
                           />
                         )}
                       </div>
@@ -406,11 +413,11 @@ export const TripCard: React.FC<TripCardProps> = ({
               return (
                 <label
                   key={stop.id}
-                  className={`relative my-1 flex items-center gap-3 rounded-xl border px-2.5 py-2 transition duration-150 focus-within:ring-2 focus-within:ring-[#D62818]/40 ${
+                  className={`relative my-1 flex items-center gap-3 rounded-xl border px-2.5 py-2 transition duration-150 focus-within:ring-2 focus-within:ring-[#9E1B22]/40 ${
                     isOwnTrip ? 'cursor-default' : 'cursor-pointer'
                   } ${
                     selected
-                      ? 'border-[#D62818] bg-cardinal-50'
+                      ? 'border-[#9E1B22] bg-cardinal-50'
                       : isOwnTrip
                         ? 'border-transparent'
                         : 'border-transparent hover:bg-surface-2'
@@ -429,7 +436,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                   <span
                     className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold transition-colors duration-150 ${
                       selected
-                        ? 'bg-[#D62818] text-[#EDE8E0]'
+                        ? 'bg-[#9E1B22] text-[#EDE8E0]'
                         : 'bg-gold-400 text-[#0A0909]'
                     }`}
                   >
@@ -446,7 +453,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                       )}
                     </div>
                     <div className="truncate text-[11px] text-slate-500">
-                      {stop.address} · ~{stopKm} km to campus
+                      {stop.address} Â· ~{stopKm} km to campus
                     </div>
                   </div>
                   <span className="shrink-0 text-xs font-medium tabular-nums text-slate-500">
@@ -458,10 +465,10 @@ export const TripCard: React.FC<TripCardProps> = ({
 
             <div className="relative flex items-center gap-3 border border-transparent px-2.5 py-1.5">
               <span className="flex h-6 w-6 shrink-0 items-center justify-center">
-                <span className="h-3 w-3 rounded-full bg-[#D62818] ring-4 ring-[#D62818]/20" />
+                <span className="h-3 w-3 rounded-full bg-[#9E1B22] ring-4 ring-[#9E1B22]/20" />
               </span>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-900">Mapúa Intramuros</div>
+                <div className="text-sm font-semibold text-slate-900">MapÃºa Intramuros</div>
                 <div className="text-[11px] text-slate-500">Final stop</div>
               </div>
             </div>

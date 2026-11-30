@@ -1,10 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Banknote, CheckCircle2, Coins, RefreshCw, Search, ShieldCheck } from 'lucide-react';
-import { AdminUserSummary, PayoutRequestItem, PayoutRequestStatus } from '../types';
+import { Banknote, CheckCircle2, Coins, FileCheck2, RefreshCw, Search, ShieldCheck, XCircle } from 'lucide-react';
+import {
+  AdminUserSummary,
+  PayoutRequestItem,
+  PayoutRequestStatus,
+  VerificationRequestItem,
+} from '../types';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { TicketTierLegend } from './TicketBadge';
-import { EmptyState, Skeleton, Spinner, StatusPill, btn, cardCls, inputCls } from './ui';
+import { EmptyState, Pill, Skeleton, Spinner, StatusPill, btn, cardCls, inputCls } from './ui';
 
 interface AdminPayoutResponse {
   payoutRequests: PayoutRequestItem[];
@@ -35,6 +40,12 @@ export const AdminDispensingView: React.FC = () => {
   const [confirmDispenseId, setConfirmDispenseId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // Admin console section tab & verifications state
+  const [adminSection, setAdminSection] = useState<'payouts' | 'verifications'>('payouts');
+  const [verificationReqs, setVerificationReqs] = useState<VerificationRequestItem[]>([]);
+  const [pendingVerifications, setPendingVerifications] = useState(0);
+  const [previewImg, setPreviewImg] = useState<string | null>(null);
+
   // Admin ticket grant state
   const [userQuery, setUserQuery] = useState('');
   const [usersList, setUsersList] = useState<AdminUserSummary[]>([]);
@@ -47,12 +58,18 @@ export const AdminDispensingView: React.FC = () => {
     if (data) setRefreshing(true);
     else setLoading(true);
     try {
-      const [res, usersRes] = await Promise.all([
+      const [res, usersRes, verifRes] = await Promise.all([
         apiRequest<AdminPayoutResponse>('/admin/payout-requests'),
         apiRequest<{ users: AdminUserSummary[] }>('/admin/users'),
+        apiRequest<{
+          requests: VerificationRequestItem[];
+          summary: { pendingCount: number; verifiedCount: number; rejectedCount: number };
+        }>('/admin/verifications'),
       ]);
       setData(res);
       setUsersList(usersRes.users);
+      setVerificationReqs(verifRes.requests);
+      setPendingVerifications(verifRes.summary.pendingCount);
       setSelectedUserId((prev) =>
         prev && usersRes.users.some((u) => u.id === prev) ? prev : usersRes.users[0]?.id || ''
       );
@@ -61,6 +78,23 @@ export const AdminDispensingView: React.FC = () => {
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+  };
+
+  const handleVerificationAction = async (id: string, action: 'approve' | 'reject') => {
+    setNotice(null);
+    setBusyId(`verif:${id}:${action}`);
+    try {
+      const res = await apiRequest<{ message: string }>(`/admin/verifications/${id}/${action}`, {
+        method: 'POST',
+        body: JSON.stringify(action === 'reject' ? { reason: 'Document could not be verified.' } : {}),
+      });
+      setNotice({ type: 'success', text: res.message });
+      await loadRequests();
+    } catch (err) {
+      setNotice({ type: 'error', text: (err as Error).message });
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -143,15 +177,44 @@ export const AdminDispensingView: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="max-w-2xl">
           <h1 className="text-[28px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[32px]">
-            Admin Cash Dispensing
+            Admin Console
           </h1>
           <p className="mt-1.5 text-[14px] leading-relaxed text-slate-500">
-            Verify drivers&apos; submitted color-coded ticket counts, see the exact cash amount to dispense, and mark payouts as completed to deduct redeemed tickets from their wallets.
+            Verify driver ticket turn-ins, adjust user ticket balances, and review Mapúa ID &amp; driver license submissions.
           </p>
         </div>
         <button type="button" onClick={loadRequests} disabled={refreshing} className={btn('secondary', 'sm')}>
           <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           Refresh
+        </button>
+      </div>
+
+      {/* Top-level Admin Section Switcher */}
+      <div className="inline-flex rounded-full border border-slate-200 bg-surface-2 p-1 text-xs font-semibold">
+        <button
+          type="button"
+          onClick={() => setAdminSection('payouts')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 transition ${
+            adminSection === 'payouts'
+              ? 'bg-thumb text-slate-900 shadow-thumb'
+              : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          <Banknote className="h-3.5 w-3.5" />
+          Cash Dispensing &amp; Tickets
+        </button>
+        <button
+          type="button"
+          onClick={() => setAdminSection('verifications')}
+          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 transition ${
+            adminSection === 'verifications'
+              ? 'bg-thumb text-slate-900 shadow-thumb'
+              : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          <FileCheck2 className="h-3.5 w-3.5" />
+          ID &amp; Driver Verifications
+          {pendingVerifications > 0 && <Pill tone="amber">{pendingVerifications}</Pill>}
         </button>
       </div>
 
@@ -168,25 +231,121 @@ export const AdminDispensingView: React.FC = () => {
         </div>
       )}
 
+      {adminSection === 'verifications' ? (
+        <section className={`${cardCls} overflow-hidden`}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-6">
+            <h2 className="flex items-center gap-2 text-base font-bold tracking-[-0.02em] text-slate-900">
+              <ShieldCheck className="h-5 w-5 text-accent" />
+              Identity &amp; Driver Verification Queue ({verificationReqs.length})
+            </h2>
+          </div>
+
+          {verificationReqs.length === 0 ? (
+            <div className="p-6">
+              <EmptyState icon={<FileCheck2 className="h-6 w-6" />} title="No verification requests yet">
+                When students or drivers submit their Mapúa ID or Driver&apos;s License from Profile, they will appear here.
+              </EmptyState>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {verificationReqs.map((vr) => (
+                <div key={vr.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-slate-900">{vr.user_name}</span>
+                      <Pill tone={vr.verification_type === 'DRIVER_LICENSE' ? 'sky' : 'cardinal'}>
+                        {vr.verification_type === 'DRIVER_LICENSE' ? "Driver's License" : 'Mapúa ID'}
+                      </Pill>
+                      <StatusPill status={vr.status} />
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {vr.user_email} · Doc #: <span className="font-mono font-semibold text-slate-800">{vr.document_number}</span>
+                      {vr.vehicle_plate_number ? (
+                        <span className="ml-1.5 font-mono">· Plate {vr.vehicle_plate_number}</span>
+                      ) : null}
+                    </div>
+                    {vr.document_image && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewImg(vr.document_image || null)}
+                        className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                      >
+                        View attached photo
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {vr.status === 'PENDING' ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busyId === `verif:${vr.id}:approve`}
+                          onClick={() => handleVerificationAction(vr.id, 'approve')}
+                          className={btn('success', 'sm')}
+                        >
+                          {busyId === `verif:${vr.id}:approve` ? (
+                            <Spinner className="h-3.5 w-3.5" />
+                          ) : (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          )}
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === `verif:${vr.id}:reject`}
+                          onClick={() => handleVerificationAction(vr.id, 'reject')}
+                          className={btn('danger', 'sm')}
+                        >
+                          <XCircle className="h-3.5 w-3.5" />
+                          Reject
+                        </button>
+                      </>
+                    ) : (
+                      <span className="text-xs text-slate-500">
+                        {vr.status === 'VERIFIED' ? 'Approved' : 'Rejected'}
+                        {vr.reviewed_by_name ? ` by ${vr.reviewed_by_name}` : ''}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {previewImg && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+              onMouseDown={() => setPreviewImg(null)}
+            >
+              <div className="max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-surface p-3 shadow-lift">
+                <img src={previewImg} alt="Submitted document" className="max-h-[75vh] w-full rounded-xl object-contain" />
+              </div>
+            </div>
+          )}
+        </section>
+      ) : (
+        <>
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className={`${cardCls} p-5`}>
           <div className="text-xs font-medium text-slate-500">Pending Verification ({summary.pendingCount})</div>
           <div className="mt-2 font-display text-3xl font-bold tabular-nums text-amber-700">
-            ₱{summary.pendingCashPhp.toLocaleString()}
+            â‚±{summary.pendingCashPhp.toLocaleString()}
           </div>
           <p className="mt-1 text-xs text-slate-500">Awaiting ticket count check</p>
         </div>
         <div className={`${cardCls} p-5`}>
           <div className="text-xs font-medium text-slate-500">Verified / Ready to Pay ({summary.verifiedCount})</div>
           <div className="mt-2 font-display text-3xl font-bold tabular-nums text-sky-700 dark:text-sky-300">
-            ₱{summary.verifiedCashPhp.toLocaleString()}
+            â‚±{summary.verifiedCashPhp.toLocaleString()}
           </div>
           <p className="mt-1 text-xs text-slate-500">Verified counts ready for cash release</p>
         </div>
         <div className={`${cardCls} p-5`}>
           <div className="text-xs font-medium text-slate-500">Dispensed Total ({summary.dispensedCount})</div>
           <div className="mt-2 font-display text-3xl font-bold tabular-nums text-emerald-700">
-            ₱{summary.dispensedCashPhp.toLocaleString()}
+            â‚±{summary.dispensedCashPhp.toLocaleString()}
           </div>
           <p className="mt-1 text-xs text-slate-500">Completed payouts deducted from wallets</p>
         </div>
@@ -216,8 +375,8 @@ export const AdminDispensingView: React.FC = () => {
               type="search"
               value={userQuery}
               onChange={(e) => setUserQuery(e.target.value)}
-              placeholder="Filter Mapúa accounts..."
-              className="w-full rounded-full border border-slate-200 bg-surface-2 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#D62818] focus:outline-none"
+              placeholder="Filter MapÃºa accounts..."
+              className="w-full rounded-full border border-slate-200 bg-surface-2 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#9E1B22] focus:outline-none"
             />
           </div>
         </div>
@@ -225,7 +384,7 @@ export const AdminDispensingView: React.FC = () => {
         <form onSubmit={handleGrantTickets} className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
           <div className="sm:col-span-5">
             <label htmlFor="admin-user-select" className="mb-1 block text-xs font-medium text-slate-600">
-              Mapúa account
+              MapÃºa account
             </label>
             <select
               id="admin-user-select"
@@ -245,7 +404,7 @@ export const AdminDispensingView: React.FC = () => {
                 })
                 .map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.full_name} ({u.email}) — {u.ticket_balance} tickets
+                    {u.full_name} ({u.email}) â€” {u.ticket_balance} tickets
                   </option>
                 ))}
             </select>
@@ -271,7 +430,7 @@ export const AdminDispensingView: React.FC = () => {
                   key={preset}
                   type="button"
                   onClick={() => setGrantAmount(preset)}
-                  className="shrink-0 rounded-full border border-slate-200 bg-surface-2 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:border-[#D62818]/40"
+                  className="shrink-0 rounded-full border border-slate-200 bg-surface-2 px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:border-[#9E1B22]/40"
                 >
                   +{preset}
                 </button>
@@ -360,7 +519,7 @@ export const AdminDispensingView: React.FC = () => {
                       <div className="text-[11px] text-slate-500">
                         {pr.driver_university_id}
                         {pr.vehicle_plate_number ? (
-                          <span className="ml-1.5 font-mono">· {pr.vehicle_plate_number}</span>
+                          <span className="ml-1.5 font-mono">Â· {pr.vehicle_plate_number}</span>
                         ) : null}
                       </div>
                     </td>
@@ -389,10 +548,10 @@ export const AdminDispensingView: React.FC = () => {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-right tabular-nums">
                       <div className="text-sm font-bold text-emerald-700">
-                        ₱{Number(pr.total_cash_php).toLocaleString()}
+                        â‚±{Number(pr.total_cash_php).toLocaleString()}
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        {pr.total_ticket_cards} ticket(s) · {pr.total_tickets} credits
+                        {pr.total_ticket_cards} ticket(s) Â· {pr.total_tickets} credits
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5">
@@ -428,7 +587,7 @@ export const AdminDispensingView: React.FC = () => {
                                 ) : (
                                   <CheckCircle2 className="h-3.5 w-3.5" />
                                 )}
-                                Confirm ₱{Number(pr.total_cash_php).toLocaleString()}
+                                Confirm â‚±{Number(pr.total_cash_php).toLocaleString()}
                               </button>
                               <button
                                 type="button"
@@ -464,6 +623,8 @@ export const AdminDispensingView: React.FC = () => {
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 };

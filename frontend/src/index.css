@@ -4,7 +4,7 @@
 
 /*
  * CardiRide Night-Drive Editorial Design System
- * Dark-first Obsidian (#0A0909) with Warm Bone (#EDE8E0) & Cardinal Red (#D62818),
+ * Dark-first Obsidian (#0A0909) with Warm Bone (#EDE8E0) & Cardinal Red (#9E1B22),
  * plus an optional high-contrast Warm Limestone Daylight palette (#F4F1EA).
  */
 @layer base {
@@ -15,7 +15,7 @@
     --surface-2: 235 230 221;
     --surface-3: 224 218 207;
     --thumb: 253 252 249;
-    --accent: 214 40 24;
+    --accent: 158 27 34;
     --accent-ink: 184 29 16;
     --bone: 18 16 16;
     --ash: 92 84 77;
@@ -53,7 +53,7 @@
     --emerald-900: 6 78 59;
     --red-50: 254 240 239;
     --red-200: 249 194 190;
-    --red-600: 214 40 24;
+    --red-600: 158 27 34;
     --red-700: 184 29 16;
 
     --shadow-card: 0 0 0 1px rgba(18, 16, 16, 0.08), 0 4px 18px rgba(18, 16, 16, 0.04);
@@ -75,7 +75,7 @@
     --surface-2: 26 23 23;
     --surface-3: 36 32 32;
     --thumb: 46 40 39;
-    --accent: 214 40 24;
+    --accent: 158 27 34;
     --accent-ink: 242 108 92;
     --bone: 237 232 224;
     --ash: 168 160 151;
@@ -123,7 +123,7 @@
     --glass-bg: rgba(10, 9, 9, 0.82);
     --map-bg: #131111;
     --hairline: rgba(237, 232, 224, 0.085);
-    --trail-glow-a: #d62818;
+    --trail-glow-a: #9E1B22;
     --trail-glow-b: #9e170c;
   }
 }
@@ -139,7 +139,7 @@
     text-rendering: optimizeLegibility;
     font-feature-settings: 'kern', 'liga', 'calt';
     overscroll-behavior-y: none;
-    caret-color: #d62818;
+    caret-color: #9E1B22;
   }
   h1,
   h2,
@@ -152,15 +152,15 @@
     text-wrap: pretty;
   }
   ::selection {
-    background: rgba(214, 40, 24, 0.24);
+    background: rgba(158, 27, 34, 0.24);
     color: inherit;
   }
   .dark ::selection {
-    background: rgba(214, 40, 24, 0.36);
+    background: rgba(158, 27, 34, 0.36);
     color: #ede8e0;
   }
   :focus-visible {
-    outline: 2px solid rgba(214, 40, 24, 0.92);
+    outline: 2px solid rgba(158, 27, 34, 0.92);
     outline-offset: 2px;
     border-radius: 8px;
   }
@@ -193,7 +193,7 @@
   backdrop-filter: saturate(160%) blur(20px);
 }
 
-/* Subtle 35mm analog film grain — strictly for hero & auth atmospheric surfaces */
+/* Subtle 35mm analog film grain â€” strictly for hero & auth atmospheric surfaces */
 .editorial-grain {
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
   background-size: 180px 180px;

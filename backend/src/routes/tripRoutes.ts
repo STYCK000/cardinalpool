@@ -176,6 +176,7 @@ router.get('/', requireAuth, async (req, res, next) => {
               u.full_name AS driver_name,
               u.university_role AS driver_role,
               u.department AS driver_department,
+              u.driver_verified,
               u.vehicle_make, u.vehicle_model, u.vehicle_color, u.vehicle_plate_number,
               (SELECT ROUND(AVG(r.stars)::numeric, 1)::float FROM trip_ratings r WHERE r.ratee_id = t.driver_id) AS driver_avg_rating,
               (SELECT COUNT(*)::int FROM trip_ratings r WHERE r.ratee_id = t.driver_id) AS driver_rating_count,

@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   CalendarClock,
   Car,
   ChevronDown,
   Eye,
   EyeOff,
   GraduationCap,
+  KeyRound,
   MailCheck,
   Moon,
   ShieldCheck,
@@ -16,6 +18,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
+import { UserProfile } from '../types';
 import { BrandMark, CrimsonTrails, Spinner, btn, inputCls, labelCls } from './ui';
 
 /** Smoothly reveals extra form fields. A disabled fieldset skips validation while hidden. */
@@ -48,12 +51,22 @@ const DEPARTMENTS = [
   'Senior High School (SHS)',
 ];
 
-export const AuthView: React.FC = () => {
-  const { login } = useAuth();
+interface AuthViewProps {
+  onOpenAbout?: () => void;
+}
+
+export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
+  const { login, setSession } = useAuth();
   const { resolved, setPreference } = useTheme();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'verify' | 'reset'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [devOtp, setDevOtp] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [skipping, setSkipping] = useState(false);
   const [fullName, setFullName] = useState('');
   const [department, setDepartment] = useState(DEPARTMENTS[6]);
   const [universityIdNumber, setUniversityIdNumber] = useState('');
@@ -86,17 +99,66 @@ export const AuthView: React.FC = () => {
     }
   }, []);
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = window.setTimeout(() => setResendCooldown((v) => Math.max(0, v - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [resendCooldown]);
+
+  const handleResendCode = async () => {
+    if (!email.trim() || resendCooldown > 0) return;
+    setError(null);
+    setInfo(null);
+    try {
+      const res = await apiRequest<{ message: string; devOtp?: string; devVerificationUrl?: string }>(
+        '/auth/resend-verification',
+        { method: 'POST', body: JSON.stringify({ email }) }
+      );
+      setInfo(res.message);
+      setDevOtp(res.devOtp ?? null);
+      if (res.devVerificationUrl) setDevVerifyUrl(res.devVerificationUrl);
+      setResendCooldown(45);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const handleSkipVerification = async () => {
+    setError(null);
+    setSkipping(true);
+    try {
+      const res = await apiRequest<{ token: string; user: UserProfile; message: string }>(
+        '/auth/skip-verification',
+        { method: 'POST', body: JSON.stringify({ email, password }) }
+      );
+      setSession(res.token, res.user);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSkipping(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setInfo(null);
-    setDevVerifyUrl(null);
     setSubmitting(true);
 
     try {
       if (mode === 'login') {
-        await login(email, password);
-      } else {
+        try {
+          await login(email, password);
+        } catch (err) {
+          const msg = (err as Error).message;
+          if (msg.toLowerCase().includes('verify your mapúa')) {
+            setInfo('Your Mapúa email is not verified yet. Enter your 6-digit code or skip for now.');
+            setMode('verify');
+            return;
+          }
+          throw err;
+        }
+      } else if (mode === 'register') {
         const payload: Record<string, unknown> = {
           email,
           password,
@@ -115,14 +177,40 @@ export const AuthView: React.FC = () => {
           };
         }
 
-        const res = await apiRequest<{ message: string; devVerificationUrl?: string }>(
-          '/auth/register',
-          { method: 'POST', body: JSON.stringify(payload) }
-        );
+        const res = await apiRequest<{
+          message: string;
+          requiresVerification?: boolean;
+          devVerificationUrl?: string;
+          devOtp?: string;
+        }>('/auth/register', { method: 'POST', body: JSON.stringify(payload) });
         setInfo(res.message);
-        if (res.devVerificationUrl) {
-          setDevVerifyUrl(res.devVerificationUrl);
+        setDevVerifyUrl(res.devVerificationUrl ?? null);
+        setDevOtp(res.devOtp ?? null);
+        if (res.requiresVerification) {
+          setOtpCode('');
+          setMode('verify');
+        } else {
+          setMode('login');
         }
+      } else if (mode === 'verify') {
+        const res = await apiRequest<{ message: string; token: string; user: UserProfile }>(
+          '/auth/verify-otp',
+          { method: 'POST', body: JSON.stringify({ email, otp: otpCode.trim() }) }
+        );
+        setSession(res.token, res.user);
+      } else if (mode === 'reset') {
+        if (newPassword !== confirmPassword) {
+          setError('Passwords do not match.');
+          return;
+        }
+        const res = await apiRequest<{ message: string }>('/auth/reset-password', {
+          method: 'POST',
+          body: JSON.stringify({ email, newPassword }),
+        });
+        setInfo(res.message);
+        setPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
         setMode('login');
       }
     } catch (err) {
@@ -133,11 +221,13 @@ export const AuthView: React.FC = () => {
   };
 
   const isRegister = mode === 'register';
+  const isVerify = mode === 'verify';
+  const isReset = mode === 'reset';
 
   const perks = [
     {
       Icon: ShieldCheck,
-      title: 'Verified Mapúans only',
+      title: 'Verified MapÃºans only',
       body: 'Sign up with @mymail.mapua.edu.ph for students or @mapua.edu.ph for faculty.',
     },
     {
@@ -165,14 +255,14 @@ export const AuthView: React.FC = () => {
               CardiRide
             </div>
             <div className="mt-1 text-xs text-[#FDFCF9]/80 dark:text-[#A8A097]">
-              Mapúa University Intramuros
+              MapÃºa University Intramuros
             </div>
           </div>
         </div>
 
         <div className="relative my-auto max-w-lg py-8">
           <h1 className="font-display text-[52px] font-bold leading-[0.98] tracking-[-0.04em] text-[#FDFCF9] dark:text-[#EDE8E0] xl:text-[62px]">
-            Mapúans moving Mapúans.
+            MapÃºans moving MapÃºans.
           </h1>
           <p className="mt-5 max-w-md text-[15px] leading-relaxed text-[#FDFCF9]/85 dark:text-[#A8A097]">
             Campus carpooling engineered around verified institutional email, scheduled Manila corridors, and live Intramuros arrival tracking.
@@ -207,7 +297,7 @@ export const AuthView: React.FC = () => {
                   </span>
                 </span>
                 <div className="text-xs font-semibold tracking-[-0.01em] text-[#FDE6A2] dark:text-[#F5B841]">
-                  Arriving at Mapúa University Intramuros
+                  Arriving at MapÃºa University Intramuros
                 </div>
               </li>
             </ul>
@@ -216,6 +306,15 @@ export const AuthView: React.FC = () => {
 
         <div className="relative flex items-center justify-between gap-4 text-xs text-[#FDFCF9]/75 dark:text-[#847B74]">
           <span>Carpool to Intramuros with people you can trust.</span>
+          {onOpenAbout && (
+            <button
+              type="button"
+              onClick={onOpenAbout}
+              className="font-semibold text-[#FDFCF9] underline-offset-4 transition hover:underline dark:text-[#EDE8E0]"
+            >
+              About CardiRide
+            </button>
+          )}
         </div>
       </aside>
 
@@ -232,7 +331,7 @@ export const AuthView: React.FC = () => {
                   CardiRide
                 </div>
                 <div className="mt-1 text-[11px] text-[#FDFCF9]/80 dark:text-[#A8A097]">
-                  Mapúans Moving Mapúans
+                  MapÃºans Moving MapÃºans
                 </div>
               </div>
             </div>
@@ -271,44 +370,69 @@ export const AuthView: React.FC = () => {
         </div>
 
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-8 sm:py-10">
-          <div
-            role="tablist"
-            aria-label="Sign in or register"
-            className="relative mb-7 grid grid-cols-2 rounded-full border border-slate-200 bg-surface-2 p-1 text-[13px] font-semibold"
-          >
-            <span
-              aria-hidden
-              className={`absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-thumb shadow-thumb transition-transform duration-300 ease-apple ${
-                isRegister ? 'translate-x-full' : 'translate-x-0'
-              }`}
-            />
-            {(['login', 'register'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                role="tab"
-                aria-selected={mode === m}
-                onClick={() => {
-                  setMode(m);
-                  setError(null);
-                }}
-                className={`relative z-10 rounded-full py-2 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
-                  mode === m ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'
+          {!isVerify && !isReset ? (
+            <div
+              role="tablist"
+              aria-label="Sign in or register"
+              className="relative mb-7 grid grid-cols-2 rounded-full border border-slate-200 bg-surface-2 p-1 text-[13px] font-semibold"
+            >
+              <span
+                aria-hidden
+                className={`absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-thumb shadow-thumb transition-transform duration-300 ease-apple ${
+                  isRegister ? 'translate-x-full' : 'translate-x-0'
                 }`}
-              >
-                {m === 'login' ? 'Sign in' : 'Register'}
-              </button>
-            ))}
-          </div>
+              />
+              {(['login', 'register'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === m}
+                  onClick={() => {
+                    setMode(m);
+                    setError(null);
+                  }}
+                  className={`relative z-10 rounded-full py-2 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22] ${
+                    mode === m ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  {m === 'login' ? 'Sign in' : 'Register'}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError(null);
+                setInfo(null);
+              }}
+              className="mb-5 inline-flex w-fit items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-slate-900"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to sign in
+            </button>
+          )}
 
           <div className="mb-6">
             <h2 className="text-[28px] font-bold tracking-[-0.03em] text-slate-900">
-              {isRegister ? 'Create your Mapúa account' : 'Welcome back'}
+              {isVerify
+                ? 'Verify your Mapúa email'
+                : isReset
+                  ? 'Create a new password'
+                  : isRegister
+                    ? 'Create your Mapúa account'
+                    : 'Welcome back'}
             </h2>
             <p className="mt-1.5 text-[14px] leading-relaxed text-slate-500">
-              {isRegister
-                ? 'New accounts start with 100 free distance tickets.'
-                : 'Sign in with your Mapúa email to find or post a ride.'}
+              {isVerify
+                ? `Enter the 6-digit code sent to ${email || 'your Mapúa email'}, or skip for now during prototype testing.`
+                : isReset
+                  ? 'Enter your Mapúa email and choose a new password directly.'
+                  : isRegister
+                    ? 'New accounts start with 100 free distance tickets.'
+                    : 'Sign in with your Mapúa email to find or post a ride.'}
             </p>
           </div>
 
@@ -328,14 +452,26 @@ export const AuthView: React.FC = () => {
               className="mb-4 flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-50 p-3.5 text-sm text-emerald-900 animate-fade-in"
             >
               <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
-              <div>
+              <div className="space-y-1.5">
                 <p>{info}</p>
+                {devOtp && isVerify && (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+                    <span className="font-medium">Dev OTP:</span>
+                    <button
+                      type="button"
+                      onClick={() => setOtpCode(devOtp)}
+                      className="rounded-md border border-emerald-500/40 bg-white/80 px-2 py-0.5 font-mono font-bold tracking-widest text-emerald-900 hover:bg-white dark:bg-black/30 dark:text-emerald-200"
+                    >
+                      {devOtp} (fill)
+                    </button>
+                  </div>
+                )}
                 {devVerifyUrl && (
                   <a
                     href={devVerifyUrl}
-                    className="mt-2 inline-block text-xs font-semibold underline underline-offset-2"
+                    className="inline-block text-xs font-semibold underline underline-offset-2"
                   >
-                    Dev shortcut. Verify this email now
+                    Dev shortcut: Verify via link
                   </a>
                 )}
               </div>
@@ -359,32 +495,125 @@ export const AuthView: React.FC = () => {
               />
             </div>
 
-            <div>
-              <label htmlFor="auth-password" className={labelCls}>
-                Password
-              </label>
-              <div className="relative">
+            {isVerify && (
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label htmlFor="auth-otp" className="text-xs font-medium tracking-[-0.01em] text-slate-600">
+                    6-digit verification code
+                  </label>
+                  <button
+                    type="button"
+                    disabled={resendCooldown > 0}
+                    onClick={handleResendCode}
+                    className="text-xs font-semibold text-accent transition hover:underline disabled:opacity-45"
+                  >
+                    {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
+                  </button>
+                </div>
                 <input
-                  id="auth-password"
-                  type={showPassword ? 'text' : 'password'}
+                  id="auth-otp"
+                  type="text"
+                  inputMode="numeric"
                   required
-                  minLength={8}
-                  autoComplete={isRegister ? 'new-password' : 'current-password'}
-                  placeholder="At least 8 characters"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className={`${inputCls} pr-11`}
+                  maxLength={6}
+                  placeholder="000000"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  className={`${inputCls} text-center font-mono text-lg font-bold tracking-[0.35em]`}
                 />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
               </div>
-            </div>
+            )}
+
+            {isReset && (
+              <>
+                <div>
+                  <label htmlFor="auth-new-password" className={labelCls}>
+                    New password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="auth-new-password"
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      placeholder="At least 8 characters"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className={`${inputCls} pr-11`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition hover:text-slate-900"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor="auth-confirm-password" className={labelCls}>
+                    Confirm new password
+                  </label>
+                  <input
+                    id="auth-confirm-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    placeholder="Re-enter your new password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className={inputCls}
+                  />
+                </div>
+              </>
+            )}
+
+            {!isVerify && !isReset && (
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label htmlFor="auth-password" className="text-xs font-medium tracking-[-0.01em] text-slate-600">
+                    Password
+                  </label>
+                  {mode === 'login' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('reset');
+                        setError(null);
+                        setInfo(null);
+                      }}
+                      className="text-xs font-semibold text-accent transition hover:underline"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <input
+                    id="auth-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    autoComplete={isRegister ? 'new-password' : 'current-password'}
+                    placeholder="At least 8 characters"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className={`${inputCls} pr-11`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <Collapse open={isRegister}>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -454,9 +683,9 @@ export const AuthView: React.FC = () => {
                       type="button"
                       aria-pressed={initialMode === value}
                       onClick={() => setInitialMode(value)}
-                      className={`flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
+                      className={`flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22] ${
                         initialMode === value
-                          ? 'border-[#D62818] bg-cardinal-50 ring-1 ring-[#D62818]/50'
+                          ? 'border-[#9E1B22] bg-cardinal-50 ring-1 ring-[#9E1B22]/50'
                           : 'border-slate-200 bg-surface hover:border-slate-300'
                       }`}
                     >
@@ -536,14 +765,31 @@ export const AuthView: React.FC = () => {
 
             <button type="submit" disabled={submitting} className={`${btn('primary')} w-full py-3`}>
               {submitting && <Spinner />}
+              {!submitting && isReset && <KeyRound className="h-4 w-4" />}
               {submitting
                 ? 'One moment'
-                : isRegister
-                  ? 'Create account'
-                  : 'Sign in'}
+                : isVerify
+                  ? 'Verify & Sign In'
+                  : isReset
+                    ? 'Update password'
+                    : isRegister
+                      ? 'Create account'
+                      : 'Sign in'}
             </button>
 
-            {!isRegister && (
+            {isVerify && (
+              <button
+                type="button"
+                disabled={skipping || !email || !password}
+                onClick={handleSkipVerification}
+                className={`${btn('secondary')} w-full py-2.5 text-xs`}
+              >
+                {skipping && <Spinner className="h-3.5 w-3.5" />}
+                Skip for now (Prototype testing)
+              </button>
+            )}
+
+            {mode === 'login' && (
               <div className="rounded-xl border border-slate-200 bg-surface-2 p-3">
                 <div className="mb-2 text-[11px] font-semibold text-slate-500">
                   Quick demo accounts (password: <span className="font-mono">Cardinal2026!</span>)
@@ -562,7 +808,7 @@ export const AuthView: React.FC = () => {
                         setPassword('Cardinal2026!');
                         setError(null);
                       }}
-                      className="rounded-full border border-slate-200 bg-surface px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-[#D62818]/50 hover:text-slate-900"
+                      className="rounded-full border border-slate-200 bg-surface px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-[#9E1B22]/50 hover:text-slate-900"
                     >
                       {demo.label}
                     </button>
@@ -575,6 +821,17 @@ export const AuthView: React.FC = () => {
               <ShieldCheck className="h-3.5 w-3.5 text-accent" />
               Only @mymail.mapua.edu.ph and @mapua.edu.ph emails work.
             </p>
+            {onOpenAbout && (
+              <div className="pt-1 text-center lg:hidden">
+                <button
+                  type="button"
+                  onClick={onOpenAbout}
+                  className="text-xs font-semibold text-accent underline-offset-4 hover:underline"
+                >
+                  Learn how CardiRide works
+                </button>
+              </div>
+            )}
           </form>
         </main>
       </div>

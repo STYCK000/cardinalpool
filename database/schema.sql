@@ -64,6 +64,12 @@ CREATE TABLE IF NOT EXISTS users (
   email_verified                BOOLEAN NOT NULL DEFAULT FALSE,
   verification_token            VARCHAR(128),
   verification_token_expires_at TIMESTAMPTZ,
+  verification_otp_hash         VARCHAR(128),
+  verification_last_sent_at     TIMESTAMPTZ,
+
+  -- Campus ID & Driver verification badges
+  campus_id_verified            BOOLEAN NOT NULL DEFAULT FALSE,
+  driver_verified               BOOLEAN NOT NULL DEFAULT FALSE,
 
   -- Ticket-based economy (non-negative balance enforced at DB level)
   ticket_balance                INTEGER NOT NULL DEFAULT 100 CHECK (ticket_balance >= 0),
@@ -288,6 +294,30 @@ CREATE TABLE IF NOT EXISTS trip_ratings (
 
 CREATE INDEX IF NOT EXISTS idx_trip_ratings_ratee ON trip_ratings (ratee_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_trip_ratings_trip ON trip_ratings (trip_id);
+
+-- ============================================================================
+-- 9B. CAMPUS ID & DRIVER DOCUMENT VERIFICATION REQUESTS
+-- ============================================================================
+DO $$ BEGIN
+  CREATE TYPE verification_status AS ENUM ('PENDING', 'VERIFIED', 'REJECTED');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+CREATE TABLE IF NOT EXISTS verification_requests (
+  id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id            UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  verification_type  VARCHAR(20) NOT NULL CHECK (verification_type IN ('CAMPUS_ID', 'DRIVER_LICENSE')),
+  document_number    VARCHAR(80) NOT NULL,
+  document_image     TEXT,
+  status             verification_status NOT NULL DEFAULT 'PENDING',
+  reviewed_by        UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at        TIMESTAMPTZ,
+  rejection_reason   TEXT,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_verification_requests_user ON verification_requests (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_verification_requests_status ON verification_requests (status, created_at ASC);
 
 -- ============================================================================
 -- 10. DB-LEVEL GUARDRAIL TRIGGER FOR 12-HOUR ADVANCE BOOKING RULE

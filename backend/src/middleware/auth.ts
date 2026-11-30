@@ -46,7 +46,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
 
     const row = result.rows[0];
-    if (!row.email_verified) {
+    const allowSkip = process.env.ALLOW_VERIFICATION_SKIP !== 'false';
+    if (!row.email_verified && !allowSkip) {
       res.status(403).json({
         error: 'EMAIL_NOT_VERIFIED',
         message: 'Please verify your Mapúa University institutional email before accessing CardiRide.',

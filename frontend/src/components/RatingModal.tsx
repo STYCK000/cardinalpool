@@ -44,11 +44,11 @@ export const RatingModal: React.FC<RatingModalProps> = ({
     setError(null);
 
     const combinedComment = [
-      selectedTags.length > 0 ? selectedTags.join(' · ') : '',
+      selectedTags.length > 0 ? selectedTags.join(' Â· ') : '',
       comment.trim(),
     ]
       .filter(Boolean)
-      .join(' — ');
+      .join(' â€” ');
 
     try {
       const res = await apiRequest<{ message: string }>('/ratings', {
@@ -99,7 +99,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
             aria-label="Close rating modal"
           >
             <X className="h-5 w-5" />
@@ -125,7 +125,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                   onMouseEnter={() => setHoverStars(value)}
                   onMouseLeave={() => setHoverStars(0)}
                   onClick={() => setStars(value)}
-                  className="rounded-full p-1 transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
+                  className="rounded-full p-1 transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
                   aria-label={`${value} star${value > 1 ? 's' : ''}`}
                 >
                   <Star
@@ -163,7 +163,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                     onClick={() => toggleTag(tag)}
                     className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
                       selected
-                        ? 'border-[#D62818] bg-cardinal-50 text-accent'
+                        ? 'border-[#9E1B22] bg-cardinal-50 text-accent'
                         : 'border-slate-200 bg-surface-2 text-slate-600 hover:text-slate-900'
                     }`}
                   >

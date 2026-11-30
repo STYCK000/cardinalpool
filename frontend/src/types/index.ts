@@ -17,6 +17,8 @@ export interface UserProfile {
   can_drive: boolean;
   is_admin?: boolean;
   email_verified: boolean;
+  campus_id_verified?: boolean;
+  driver_verified?: boolean;
   ticket_balance: number;
   vehicle_make?: string | null;
   vehicle_model?: string | null;
@@ -109,6 +111,7 @@ export interface Trip {
   driver_name: string;
   driver_role: UniversityRole;
   driver_department: string;
+  driver_verified?: boolean;
   driver_avg_rating?: number | null;
   driver_rating_count?: number;
   vehicle_make?: string;
@@ -156,6 +159,29 @@ export interface AdminUserSummary {
   can_drive: boolean;
   is_admin: boolean;
   ticket_balance: number;
+}
+
+export type VerificationType = 'CAMPUS_ID' | 'DRIVER_LICENSE';
+export type VerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
+
+export interface VerificationRequestItem {
+  id: string;
+  user_id?: string;
+  user_name?: string;
+  user_email?: string;
+  university_role?: UniversityRole;
+  university_id_number?: string;
+  vehicle_make?: string | null;
+  vehicle_model?: string | null;
+  vehicle_plate_number?: string | null;
+  verification_type: VerificationType;
+  document_number: string;
+  document_image?: string | null;
+  status: VerificationStatus;
+  rejection_reason?: string | null;
+  reviewed_by_name?: string | null;
+  reviewed_at?: string | null;
+  created_at: string;
 }
 
 export interface TicketTransaction {

@@ -19,15 +19,16 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { BrandMark } from './ui';
 
-export type ActiveTab = 'explore' | 'activity' | 'wallet' | 'admin' | 'profile';
+export type ActiveTab = 'explore' | 'activity' | 'wallet' | 'admin' | 'profile' | 'about';
 
 interface NavbarProps {
   activeTab: ActiveTab;
   liveRideCount?: number;
   upcomingCount?: number;
+  isRefreshing?: boolean;
   onSelectTab: (tab: ActiveTab) => void;
   onCenterAction: () => void;
-  onModeError: (msg: string) => void;
+  onSwitchMode: (mode: UserMode) => Promise<void>;
 }
 
 type UserMode = 'RIDER' | 'DRIVER';
@@ -36,11 +37,12 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeTab,
   liveRideCount = 0,
   upcomingCount = 0,
+  isRefreshing = false,
   onSelectTab,
   onCenterAction,
-  onModeError,
+  onSwitchMode,
 }) => {
-  const { user, logout, switchMode } = useAuth();
+  const { user, logout } = useAuth();
   const { resolved, setPreference } = useTheme();
   const [pendingMode, setPendingMode] = useState<UserMode | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -70,13 +72,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const handleSelectMode = async (next: UserMode) => {
     if (next === shownMode || pendingMode) return;
+    setMenuOpen(false);
     setPendingMode(next);
     try {
-      await switchMode(next);
-    } catch (err) {
-      onModeError((err as Error).message);
-      setMenuOpen(false);
-      onSelectTab('profile');
+      await onSwitchMode(next);
     } finally {
       setPendingMode(null);
     }
@@ -125,7 +124,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('explore')}
-            className="flex shrink-0 items-center gap-2 rounded-xl transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
+            className="flex shrink-0 items-center gap-2 rounded-xl transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
             aria-label="CardiRide home"
           >
             <BrandMark size="sm" />
@@ -144,14 +143,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   type="button"
                   onClick={() => onSelectTab(id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-medium tracking-[-0.01em] transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-medium tracking-[-0.01em] transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22] ${
                     active
                       ? 'bg-surface-2 text-slate-900 ring-1 ring-inset ring-slate-200'
                       : 'text-slate-500 hover:bg-surface-2/60 hover:text-slate-900'
                   }`}
                 >
                   <Icon
-                    className={`h-[15px] w-[15px] shrink-0 ${active ? 'text-[#D62818]' : ''}`}
+                    className={`h-[15px] w-[15px] shrink-0 ${active ? 'text-[#9E1B22]' : ''}`}
                     strokeWidth={active ? 2.1 : 1.8}
                   />
                   {label}
@@ -177,7 +176,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={() => onSelectTab('wallet')}
               title="Cardinal ticket balance"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-surface-2 px-2.5 py-1.5 text-[12.5px] font-semibold tabular-nums text-slate-900 transition duration-200 hover:bg-surface-3 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] sm:px-3 sm:text-[13px]"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-surface-2 px-2.5 py-1.5 text-[12.5px] font-semibold tabular-nums text-slate-900 transition duration-200 hover:bg-surface-3 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22] sm:px-3 sm:text-[13px]"
             >
               <Ticket className="h-3.5 w-3.5 text-gold-400" strokeWidth={2.1} />
               {user.ticket_balance}
@@ -201,7 +200,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   type="button"
                   aria-pressed={shownMode === m}
                   onClick={() => handleSelectMode(m)}
-                  className={`relative z-10 whitespace-nowrap rounded-full px-3 py-1 text-center transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
+                  className={`relative z-10 whitespace-nowrap rounded-full px-3 py-1 text-center transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22] ${
                     shownMode === m ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'
                   }`}
                 >
@@ -217,9 +216,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-full border p-1 pr-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
-                  activeTab === 'profile' || activeTab === 'admin'
-                    ? 'border-[#D62818] bg-cardinal-50'
+                className={`inline-flex items-center gap-1.5 rounded-full border p-1 pr-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22] ${
+                  activeTab === 'profile' || activeTab === 'admin' || activeTab === 'about'
+                    ? 'border-[#9E1B22] bg-cardinal-50'
                     : 'border-slate-200 bg-surface-2 hover:bg-surface-3'
                 }`}
               >
@@ -227,7 +226,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {initials || 'M'}
                 </span>
                 {isAdmin && (
-                  <ShieldCheck className="hidden h-3.5 w-3.5 text-[#D62818] sm:block" />
+                  <ShieldCheck className="hidden h-3.5 w-3.5 text-[#9E1B22] sm:block" />
                 )}
                 <ChevronDown
                   className={`h-3.5 w-3.5 text-slate-500 transition-transform ${
@@ -245,7 +244,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <div className="truncate text-sm font-bold text-slate-900">{user.full_name}</div>
                     <div className="truncate text-[11px] text-slate-500">{user.email}</div>
                     {isAdmin && (
-                      <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[#D62818]/15 px-2 py-0.5 text-[10px] font-semibold text-accent">
+                      <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[#9E1B22]/15 px-2 py-0.5 text-[10px] font-semibold text-accent">
                         <ShieldCheck className="h-3 w-3" />
                         Admin enabled
                       </span>
@@ -297,7 +296,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         }}
                         className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
                       >
-                        <ShieldCheck className="h-4 w-4 text-[#D62818]" />
+                        <ShieldCheck className="h-4 w-4 text-[#9E1B22]" />
                         Admin Console &amp; Dispense
                       </button>
                     )}
@@ -330,7 +329,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <button
                       type="button"
                       role="menuitem"
-                      onClick={() => {}}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onSelectTab('about');
+                      }}
                       className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
                     >
                       <Info className="h-4 w-4 text-slate-400" />
@@ -357,6 +359,15 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </div>
         </div>
+        {/* Subtle non-blocking background refresh progress line */}
+        <div
+          aria-hidden={!isRefreshing}
+          className={`pointer-events-none h-[2px] w-full overflow-hidden transition-opacity duration-200 ${
+            isRefreshing ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <div className="h-full w-full animate-pulse bg-[#9E1B22]" />
+        </div>
       </header>
 
       {/* Balanced 5-item Mobile Bottom Navigation */}
@@ -373,8 +384,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={() => onSelectTab(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10px] font-medium transition-colors duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D62818] ${
-                  active ? 'text-[#D62818] dark:text-[#F26C5C]' : 'text-slate-400'
+                className={`relative flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10px] font-medium transition-colors duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#9E1B22] ${
+                  active ? 'text-[#9E1B22] dark:text-[#F26C5C]' : 'text-slate-400'
                 }`}
               >
                 <span className="relative">
@@ -402,7 +413,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={onCenterAction}
                 aria-label={canPost ? 'Post a trip' : showLiveAction ? 'Track live ride' : 'Set up driver profile'}
-                className="group relative flex flex-col items-center gap-0.5 pb-1.5 pt-1 text-[10px] font-semibold text-[#D62818] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D62818] dark:text-[#F26C5C]"
+                className="group relative flex flex-col items-center gap-0.5 pb-1.5 pt-1 text-[10px] font-semibold text-[#9E1B22] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#9E1B22] dark:text-[#F26C5C]"
               >
                 <span className="relative -mt-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#9E1B22] text-[#EDE8E0] shadow-card ring-4 ring-paper transition duration-200 group-hover:bg-[#B2222A]">
                   <CenterIcon className="h-5 w-5" strokeWidth={2.2} />
@@ -423,8 +434,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={() => onSelectTab(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10px] font-medium transition-colors duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D62818] ${
-                  active ? 'text-[#D62818] dark:text-[#F26C5C]' : 'text-slate-400'
+                className={`relative flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10px] font-medium transition-colors duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#9E1B22] ${
+                  active ? 'text-[#9E1B22] dark:text-[#F26C5C]' : 'text-slate-400'
                 }`}
               >
                 <span className="relative">

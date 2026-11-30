@@ -29,7 +29,7 @@ export function btn(
 }
 
 export const inputCls =
-  'w-full rounded-xl border border-slate-300 bg-surface-2 px-4 py-3 text-base text-slate-900 placeholder:text-slate-400 transition duration-200 hover:border-slate-400 focus:border-[#D62818] focus:outline-none focus:ring-2 focus:ring-[#D62818]/25 disabled:opacity-50 sm:py-2.5 sm:text-[14px]';
+  'w-full rounded-xl border border-slate-300 bg-surface-2 px-4 py-3 text-base text-slate-900 placeholder:text-slate-400 transition duration-200 hover:border-slate-400 focus:border-[#9E1B22] focus:outline-none focus:ring-2 focus:ring-[#9E1B22]/25 disabled:opacity-50 sm:py-2.5 sm:text-[14px]';
 
 export const labelCls = 'mb-1.5 block text-xs font-medium tracking-[-0.01em] text-slate-600';
 
@@ -55,7 +55,7 @@ export const CrimsonTrails: React.FC<{ variant?: 'auth' | 'hero'; className?: st
         }}
       />
 
-      {/* Diffused atmospheric glows — same spatial placement in both Dark and Light */}
+      {/* Diffused atmospheric glows â€” same spatial placement in both Dark and Light */}
       <div
         className={
           variant === 'auth'
@@ -88,14 +88,14 @@ export const CrimsonTrails: React.FC<{ variant?: 'auth' | 'hero'; className?: st
             <feGaussianBlur stdDeviation="5" />
           </filter>
           <linearGradient id={`trail-grad-a-dark-${uid}`} x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#D62818" stopOpacity="0" />
-            <stop offset="42%" stopColor="#D62818" stopOpacity="0.8" />
+            <stop offset="0%" stopColor="#9E1B22" stopOpacity="0" />
+            <stop offset="42%" stopColor="#9E1B22" stopOpacity="0.8" />
             <stop offset="78%" stopColor="#FF5A45" stopOpacity="0.85" />
-            <stop offset="100%" stopColor="#D62818" stopOpacity="0" />
+            <stop offset="100%" stopColor="#9E1B22" stopOpacity="0" />
           </linearGradient>
           <linearGradient id={`trail-grad-b-dark-${uid}`} x1="0%" y1="80%" x2="100%" y2="10%">
             <stop offset="0%" stopColor="#9E170C" stopOpacity="0" />
-            <stop offset="48%" stopColor="#D62818" stopOpacity="0.55" />
+            <stop offset="48%" stopColor="#9E1B22" stopOpacity="0.55" />
             <stop offset="82%" stopColor="#F5B841" stopOpacity="0.45" />
             <stop offset="100%" stopColor="#F5B841" stopOpacity="0" />
           </linearGradient>
@@ -224,7 +224,7 @@ type Tone = 'neutral' | 'cardinal' | 'green' | 'amber' | 'rose' | 'sky';
 
 const TONES: Record<Tone, string> = {
   neutral: 'bg-surface-2 text-slate-600 ring-1 ring-inset ring-slate-200',
-  cardinal: 'bg-[#D62818]/15 text-[#B81D10] dark:text-[#F4897B] ring-1 ring-inset ring-[#D62818]/30',
+  cardinal: 'bg-[#9E1B22]/15 text-[#B81D10] dark:text-[#F4897B] ring-1 ring-inset ring-[#9E1B22]/30',
   green: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/30',
   amber: 'bg-amber-500/15 text-amber-900 dark:text-amber-300 ring-1 ring-inset ring-amber-500/30',
   rose: 'bg-rose-500/15 text-rose-800 dark:text-rose-300 ring-1 ring-inset ring-rose-500/30',

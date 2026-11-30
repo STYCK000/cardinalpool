@@ -4,6 +4,7 @@ import { query, withTransaction } from '../config/db';
 import { requireAdmin, requireAuth } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { applyTicketDelta } from '../services/ticketService';
+import { getIo } from '../sockets/trackingSocket';
 
 const router = Router();
 
@@ -237,6 +238,118 @@ router.post('/grant-tickets', requireAuth, requireAdmin, async (req, res, next) 
       message: `${body.amount > 0 ? 'Granted' : 'Adjusted'} ${Math.abs(body.amount)} tickets for ${outcome.fullName}. New balance: ${outcome.balanceAfter}.`,
       ...outcome,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/verifications', requireAuth, requireAdmin, async (_req, res, next) => {
+  try {
+    const result = await query(
+      `SELECT vr.id, vr.user_id, vr.verification_type, vr.document_number, vr.document_image,
+              vr.status, vr.rejection_reason, vr.reviewed_at, vr.created_at,
+              u.full_name AS user_name, u.email AS user_email, u.university_role,
+              u.university_id_number, u.vehicle_make, u.vehicle_model, u.vehicle_plate_number,
+              r.full_name AS reviewed_by_name
+       FROM verification_requests vr
+       JOIN users u ON u.id = vr.user_id
+       LEFT JOIN users r ON r.id = vr.reviewed_by
+       ORDER BY
+         CASE vr.status WHEN 'PENDING' THEN 1 WHEN 'VERIFIED' THEN 2 ELSE 3 END ASC,
+         vr.created_at DESC
+       LIMIT 200`
+    );
+
+    const summary = result.rows.reduce(
+      (acc, row) => {
+        if (row.status === 'PENDING') acc.pendingCount += 1;
+        else if (row.status === 'VERIFIED') acc.verifiedCount += 1;
+        else acc.rejectedCount += 1;
+        return acc;
+      },
+      { pendingCount: 0, verifiedCount: 0, rejectedCount: 0 }
+    );
+
+    res.json({ requests: result.rows, summary });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/verifications/:id/approve', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const outcome = await withTransaction(async (client) => {
+      const reqRes = await client.query(
+        `SELECT vr.*, u.full_name AS user_name
+         FROM verification_requests vr
+         JOIN users u ON u.id = vr.user_id
+         WHERE vr.id = $1 AND vr.status = 'PENDING'
+         FOR UPDATE OF vr`,
+        [req.params.id]
+      );
+
+      if (reqRes.rowCount === 0) {
+        throw new AppError(404, 'VERIFICATION_NOT_FOUND', 'Pending verification request not found.');
+      }
+
+      const vr = reqRes.rows[0];
+      await client.query(
+        `UPDATE verification_requests
+         SET status = 'VERIFIED', reviewed_by = $2, reviewed_at = NOW(), rejection_reason = NULL
+         WHERE id = $1`,
+        [vr.id, req.user!.id]
+      );
+
+      if (vr.verification_type === 'CAMPUS_ID') {
+        await client.query('UPDATE users SET campus_id_verified = TRUE WHERE id = $1', [vr.user_id]);
+      } else {
+        await client.query('UPDATE users SET driver_verified = TRUE WHERE id = $1', [vr.user_id]);
+      }
+
+      return vr;
+    });
+
+    const io = getIo();
+    if (io) {
+      io.to(`user:${outcome.user_id}`).emit('user:verified', {
+        verificationType: outcome.verification_type,
+        status: 'VERIFIED',
+      });
+    }
+
+    res.json({
+      message: `Approved ${outcome.verification_type === 'CAMPUS_ID' ? 'Mapúa ID' : 'Driver License'} verification for ${outcome.user_name}.`,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/verifications/:id/reject', requireAuth, requireAdmin, async (req, res, next) => {
+  try {
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 240) : null;
+    const result = await query(
+      `UPDATE verification_requests
+       SET status = 'REJECTED', reviewed_by = $2, reviewed_at = NOW(), rejection_reason = $3
+       WHERE id = $1 AND status = 'PENDING'
+       RETURNING user_id, verification_type`,
+      [req.params.id, req.user!.id, reason || 'Document details could not be verified.']
+    );
+
+    if (result.rowCount === 0) {
+      throw new AppError(404, 'VERIFICATION_NOT_FOUND', 'Pending verification request not found.');
+    }
+
+    const row = result.rows[0];
+    const io = getIo();
+    if (io) {
+      io.to(`user:${row.user_id}`).emit('user:verified', {
+        verificationType: row.verification_type,
+        status: 'REJECTED',
+      });
+    }
+
+    res.json({ message: 'Verification request marked as rejected.' });
   } catch (err) {
     next(err);
   }

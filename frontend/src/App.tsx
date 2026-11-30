@@ -1,7 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from './context/AuthContext';
 import { Navbar, ActiveTab } from './components/Navbar';
 import { AuthView } from './components/AuthView';
+import { AboutView } from './components/AboutView';
+import { ModeSwitchOverlay } from './components/ModeSwitchOverlay';
 import { RideExploreView } from './components/RideExploreView';
 import { ActivitySubTab, ActivityView } from './components/ActivityView';
 import { LiveRidePopup } from './components/LiveRidePopup';
@@ -11,13 +13,14 @@ import { WalletDashboard } from './components/WalletDashboard';
 import { AdminDispensingView } from './components/AdminDispensingView';
 import { ProfileSettings } from './components/ProfileSettings';
 import { BrandMark, Toast } from './components/ui';
-import { Trip, TripBookingItem } from './types';
+import { Trip, TripBookingItem, UserMode } from './types';
 import { apiRequest } from './services/api';
 import { getTrackingSocket } from './services/socket';
 
 type Banner = { type: 'success' | 'error'; text: string } | null;
 
-const VALID_TABS: readonly ActiveTab[] = ['explore', 'activity', 'wallet', 'admin', 'profile'];
+const VALID_TABS: readonly ActiveTab[] = ['explore', 'activity', 'wallet', 'admin', 'profile', 'about'];
+const PASSIVE_REFRESH_COOLDOWN_MS = 5000;
 
 function parseHashRoute(): { tab: ActiveTab; subTab: ActivitySubTab; tripId: string | null } {
   const raw = window.location.hash.replace(/^#\/?/, '');
@@ -41,7 +44,7 @@ function parseHashRoute(): { tab: ActiveTab; subTab: ActivitySubTab; tripId: str
 }
 
 export default function App() {
-  const { user, loading, refreshUser } = useAuth();
+  const { user, loading, refreshUser, switchMode } = useAuth();
   const initialRoute = parseHashRoute();
   const [activeTab, setActiveTab] = useState<ActiveTab>(initialRoute.tab);
   const [activitySubTab, setActivitySubTab] = useState<ActivitySubTab>(initialRoute.subTab);
@@ -49,7 +52,10 @@ export default function App() {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [myDrivenTripsList, setMyDrivenTripsList] = useState<Trip[]>([]);
   const [tripsLoading, setTripsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [switchingMode, setSwitchingMode] = useState<UserMode | null>(null);
   const [myBookings, setMyBookings] = useState<TripBookingItem[]>([]);
+  const lastRefreshAtRef = useRef<number>(0);
   const [ratingTarget, setRatingTarget] = useState<{
     bookingId: string;
     targetName: string;
@@ -100,6 +106,7 @@ export default function App() {
       setSelectedTripId((current) =>
         current && activeOnly.some((t) => t.id === current) ? current : activeOnly[0]?.id ?? null
       );
+      lastRefreshAtRef.current = Date.now();
     } catch (err) {
       setBanner({ type: 'error', text: (err as Error).message });
     } finally {
@@ -107,9 +114,43 @@ export default function App() {
     }
   }, [user]);
 
+  const refreshAppData = useCallback(
+    async (force = false) => {
+      if (!user) return;
+      if (!force && Date.now() - lastRefreshAtRef.current < PASSIVE_REFRESH_COOLDOWN_MS) {
+        return;
+      }
+      setIsRefreshing(true);
+      try {
+        await Promise.all([loadTripsAndBookings(), refreshUser()]);
+      } finally {
+        setIsRefreshing(false);
+      }
+    },
+    [user, loadTripsAndBookings, refreshUser]
+  );
+
   useEffect(() => {
     loadTripsAndBookings();
   }, [loadTripsAndBookings]);
+
+  // Stale-while-revalidate refresh on tab switch (with 5s cooldown)
+  useEffect(() => {
+    if (!user || activeTab === 'about') return;
+    void refreshAppData(false);
+  }, [activeTab, user, refreshAppData]);
+
+  // Silent refresh when returning to the browser tab
+  useEffect(() => {
+    if (!user) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshAppData(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [user, refreshAppData]);
 
   // Listen for real-time trip & booking updates across tabs
   useEffect(() => {
@@ -142,11 +183,24 @@ export default function App() {
       void refreshUser();
     };
 
+    const onUserVerified = (payload: { verificationType?: string; status?: string }) => {
+      void refreshUser();
+      setBanner({
+        type: payload.status === 'VERIFIED' ? 'success' : 'error',
+        text:
+          payload.status === 'VERIFIED'
+            ? `Your ${payload.verificationType === 'DRIVER_LICENSE' ? 'Driver License' : 'Mapúa ID'} verification was approved!`
+            : `Your ${payload.verificationType === 'DRIVER_LICENSE' ? 'Driver License' : 'Mapúa ID'} verification was rejected. Check Profile for details.`,
+      });
+    };
+
     socket.on('trip:status', onTripStatus);
     socket.on('booking:updated', onBookingUpdated);
+    socket.on('user:verified', onUserVerified);
     return () => {
       socket.off('trip:status', onTripStatus);
       socket.off('booking:updated', onBookingUpdated);
+      socket.off('user:verified', onUserVerified);
     };
   }, [user, loadTripsAndBookings, refreshUser]);
 
@@ -168,8 +222,32 @@ export default function App() {
   }
 
   if (!user) {
-    return <AuthView />;
+    if (activeTab === 'about') {
+      return (
+        <div className="min-h-screen bg-paper">
+          <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+            <AboutView isAuthenticated={false} onPrimaryAction={() => setActiveTab('explore')} />
+          </main>
+        </div>
+      );
+    }
+    return <AuthView onOpenAbout={() => setActiveTab('about')} />;
   }
+
+  const handleSwitchMode = async (next: UserMode) => {
+    setBanner(null);
+    setSwitchingMode(next);
+    const minDelay = new Promise((resolve) => window.setTimeout(resolve, 420));
+    try {
+      await Promise.all([switchMode(next), minDelay]);
+      void refreshAppData(true);
+    } catch (err) {
+      setBanner({ type: 'error', text: (err as Error).message });
+      setActiveTab('profile');
+    } finally {
+      setSwitchingMode(null);
+    }
+  };
 
   const handleBookSeat = async (tripId: string, pickupPointId: string, seatsBooked = 1) => {
     setBanner(null);
@@ -307,6 +385,7 @@ export default function App() {
         activeTab={activeTab}
         liveRideCount={liveRideCount}
         upcomingCount={upcomingCount}
+        isRefreshing={isRefreshing}
         onSelectTab={handleSelectTopTab}
         onCenterAction={() => {
           if (user.can_drive || user.active_mode === 'DRIVER') {
@@ -321,7 +400,7 @@ export default function App() {
             });
           }
         }}
-        onModeError={(msg) => setBanner({ type: 'error', text: msg })}
+        onSwitchMode={handleSwitchMode}
       />
 
       {livePopupTrip && (
@@ -401,8 +480,13 @@ export default function App() {
           {activeTab === 'wallet' && <WalletDashboard />}
           {activeTab === 'admin' && isAdmin && <AdminDispensingView />}
           {activeTab === 'profile' && <ProfileSettings />}
+          {activeTab === 'about' && (
+            <AboutView isAuthenticated onPrimaryAction={() => setActiveTab('explore')} />
+          )}
         </div>
       </main>
+
+      <ModeSwitchOverlay targetMode={switchingMode} />
 
       {ratingTarget && (
         <RatingModal

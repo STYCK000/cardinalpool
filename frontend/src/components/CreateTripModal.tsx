@@ -75,7 +75,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
   const [pickups, setPickups] = useState<DraftPickup[]>([
     {
       label: 'Welcome Rotonda',
-      address: 'Quezon Ave cor. España Blvd, Manila',
+      address: 'Quezon Ave cor. EspaÃ±a Blvd, Manila',
       lat: 14.6182,
       lng: 121.0002,
       estimatedOffsetMinutes: 18,
@@ -286,10 +286,10 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
         }}
       >
         <div className="w-full max-w-6xl overflow-hidden rounded-t-[26px] border border-slate-200 bg-surface shadow-lift animate-sheet-in sm:rounded-[26px]">
-          <div className="flex items-start justify-between gap-4 border-b border-[#D62818]/30 bg-[#0A0909] px-5 py-4 text-[#EDE8E0] sm:px-6">
+          <div className="flex items-start justify-between gap-4 border-b border-[#9E1B22]/30 bg-[#0A0909] px-5 py-4 text-[#EDE8E0] sm:px-6">
             <div>
               <h2 id="create-trip-title" className="font-display text-lg font-bold tracking-[-0.02em]">
-                Post a ride to Mapúa Intramuros
+                Post a ride to MapÃºa Intramuros
               </h2>
               <p className="mt-0.5 text-xs text-[#A8A097]">
                 Search for a landmark or tap the map to set your start and pick-up stops.
@@ -299,7 +299,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="rounded-full p-1.5 text-[#A8A097] transition hover:bg-white/10 hover:text-[#EDE8E0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
+              className="rounded-full p-1.5 text-[#A8A097] transition hover:bg-white/10 hover:text-[#EDE8E0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
             >
               <X className="h-5 w-5" />
             </button>
@@ -388,7 +388,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                     autoComplete="off"
                     value={pickupQuery}
                     onChange={(e) => setPickupQuery(e.target.value)}
-                    placeholder="Add a stop, e.g. UST España or LRT Vito Cruz"
+                    placeholder="Add a stop, e.g. UST EspaÃ±a or LRT Vito Cruz"
                     className={`${inputCls} pl-10 pr-10`}
                   />
                   {searchingPickup && <Spinner className="absolute right-3.5 top-3 h-4 w-4 text-slate-400" />}
@@ -426,7 +426,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                           aria-label={`Name of stop ${idx + 1}`}
                           value={stop.label}
                           onChange={(e) => updatePickup(idx, 'label', e.target.value)}
-                          className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-surface px-2.5 py-1.5 text-sm font-semibold text-slate-900 focus:border-[#D62818] focus:outline-none focus:ring-2 focus:ring-[#D62818]/20"
+                          className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-surface px-2.5 py-1.5 text-sm font-semibold text-slate-900 focus:border-[#9E1B22] focus:outline-none focus:ring-2 focus:ring-[#9E1B22]/20"
                         />
                         <span className="whitespace-nowrap text-xs font-medium tabular-nums text-slate-500">
                           +{stop.estimatedOffsetMinutes} min
@@ -471,8 +471,8 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
               <div className="flex items-center gap-3 rounded-xl border border-cardinal-200 bg-cardinal-50 px-3.5 py-3">
                 <Navigation className="h-4 w-4 shrink-0 text-accent" />
                 <div>
-                  <div className="text-sm font-semibold text-slate-900">Mapúa University Intramuros</div>
-                  <div className="text-xs text-slate-600">658 Muralla St, Intramuros, Manila · Fixed destination</div>
+                  <div className="text-sm font-semibold text-slate-900">MapÃºa University Intramuros</div>
+                  <div className="text-xs text-slate-600">658 Muralla St, Intramuros, Manila Â· Fixed destination</div>
                 </div>
               </div>
 
@@ -516,7 +516,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                     </span>
                   </div>
                   <div className="mt-1 text-[11px] text-slate-500">
-                    {routeDistanceKm > 0 ? `${routeDistanceKm} km` : 'Calculating'} · ₱{computedTier.payoutPhp}/ticket
+                    {routeDistanceKm > 0 ? `${routeDistanceKm} km` : 'Calculating'} Â· â‚±{computedTier.payoutPhp}/ticket
                   </div>
                 </div>
               </div>
@@ -617,7 +617,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
 
                   <Marker position={MAPUA_INTRAMUROS_COORDS} icon={campusIcon}>
                     <Popup>
-                      <strong>Mapúa University Intramuros</strong>
+                      <strong>MapÃºa University Intramuros</strong>
                       <br />
                       658 Muralla St, Intramuros, Manila
                     </Popup>

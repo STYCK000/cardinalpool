@@ -11,6 +11,12 @@ const switchModeSchema = z.object({
   mode: z.enum(['RIDER', 'DRIVER']),
 });
 
+const submitVerificationSchema = z.object({
+  verificationType: z.enum(['CAMPUS_ID', 'DRIVER_LICENSE']),
+  documentNumber: z.string().trim().min(3, 'Enter a valid ID or license number.').max(80),
+  documentImage: z.string().max(2_500_000, 'Image is too large.').optional(),
+});
+
 const updateProfileSchema = z.object({
   fullName: z.string().min(2).max(150).optional(),
   department: z.string().min(2).max(150).optional(),
@@ -40,7 +46,7 @@ router.patch('/mode', requireAuth, async (req, res, next) => {
     const result = await query(
       `UPDATE users SET active_mode = $1 WHERE id = $2
        RETURNING id, email, full_name, university_role, department, university_id_number,
-                 active_mode, can_drive, is_admin, email_verified, ticket_balance,
+                 active_mode, can_drive, is_admin, email_verified, campus_id_verified, driver_verified, ticket_balance,
                  vehicle_make, vehicle_model, vehicle_color, vehicle_plate_number, vehicle_seat_capacity`,
       [mode, req.user!.id]
     );
@@ -70,7 +76,7 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
            vehicle_seat_capacity = COALESCE($8, vehicle_seat_capacity)
        WHERE id = $9
        RETURNING id, email, full_name, university_role, department, university_id_number,
-                 active_mode, can_drive, is_admin, email_verified, ticket_balance,
+                 active_mode, can_drive, is_admin, email_verified, campus_id_verified, driver_verified, ticket_balance,
                  vehicle_make, vehicle_model, vehicle_color, vehicle_plate_number, vehicle_seat_capacity`,
       [
         body.fullName?.trim() ?? null,
@@ -88,6 +94,61 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
     const row = result.rows[0];
     res.json({
       user: { ...row, is_admin: isAdminUser(row) },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/verifications', requireAuth, async (req, res, next) => {
+  try {
+    const result = await query(
+      `SELECT vr.id, vr.verification_type, vr.document_number, vr.document_image,
+              vr.status, vr.rejection_reason, vr.reviewed_at, vr.created_at,
+              r.full_name AS reviewed_by_name
+       FROM verification_requests vr
+       LEFT JOIN users r ON r.id = vr.reviewed_by
+       WHERE vr.user_id = $1
+       ORDER BY vr.created_at DESC
+       LIMIT 20`,
+      [req.user!.id]
+    );
+    res.json({ requests: result.rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/verifications', requireAuth, async (req, res, next) => {
+  try {
+    const body = submitVerificationSchema.parse(req.body);
+    const existingPending = await query(
+      `SELECT id FROM verification_requests
+       WHERE user_id = $1 AND verification_type = $2 AND status = 'PENDING'
+       LIMIT 1`,
+      [req.user!.id, body.verificationType]
+    );
+    if ((existingPending.rowCount ?? 0) > 0) {
+      throw new AppError(
+        409,
+        'VERIFICATION_ALREADY_PENDING',
+        'You already have a pending verification request of this type.'
+      );
+    }
+
+    const inserted = await query(
+      `INSERT INTO verification_requests (user_id, verification_type, document_number, document_image, status)
+       VALUES ($1, $2, $3, $4, 'PENDING')
+       RETURNING id, verification_type, document_number, document_image, status, created_at`,
+      [req.user!.id, body.verificationType, body.documentNumber, body.documentImage ?? null]
+    );
+
+    res.status(201).json({
+      message:
+        body.verificationType === 'CAMPUS_ID'
+          ? 'Mapúa ID verification submitted! An admin will review it shortly.'
+          : 'Driver license verification submitted! An admin will review it shortly.',
+      request: inserted.rows[0],
     });
   } catch (err) {
     next(err);

@@ -116,7 +116,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
       { label: 'Scheduled', done: true, active: trip.status === 'SCHEDULED' },
       { label: 'Driver en route', done: isLive || isCompleted, active: isLive && !isBoarded },
       { label: 'Picked up', done: isBoarded || isCompleted, active: isLive && isBoarded },
-      { label: 'At Mapúa', done: isCompleted, active: isCompleted },
+      { label: 'At MapÃºa', done: isCompleted, active: isCompleted },
     ];
 
     const activeIdx = Math.max(
@@ -135,7 +135,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                   s.done
                     ? 'bg-emerald-600 text-white'
                     : s.active
-                      ? 'bg-[#D62818] text-white'
+                      ? 'bg-[#9E1B22] text-white'
                       : 'border border-slate-300 bg-surface-2 text-slate-400'
                 }`}
               >
@@ -238,7 +238,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
             aria-label="Switch active or previewed trip"
             value={activeMapTrip.id}
             onChange={(e) => onSelectTrip(e.target.value)}
-            className="rounded-full border border-slate-200 bg-surface px-3.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-[#D62818] focus:outline-none"
+            className="rounded-full border border-slate-200 bg-surface px-3.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-[#9E1B22] focus:outline-none"
           >
             {selectableTrips.map((t) => {
               const tag = myInvolvedTripIds.has(t.id)
@@ -248,7 +248,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                 : '[Preview]';
               return (
                 <option key={t.id} value={t.id}>
-                  {tag} {t.origin_name} · {t.status === 'IN_PROGRESS' ? 'LIVE' : 'Scheduled'}
+                  {tag} {t.origin_name} Â· {t.status === 'IN_PROGRESS' ? 'LIVE' : 'Scheduled'}
                 </option>
               );
             })}
@@ -318,7 +318,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                 </button>
               }
             >
-              Reserve a seat on an upcoming carpool or post your own drive to Mapúa Intramuros.
+              Reserve a seat on an upcoming carpool or post your own drive to MapÃºa Intramuros.
             </EmptyState>
           ) : (
             <>

@@ -201,7 +201,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
     month: 'short',
     day: 'numeric',
     year: 'numeric',
-  })} · ${selectedDate.toLocaleTimeString(undefined, {
+  })} Â· ${selectedDate.toLocaleTimeString(undefined, {
     hour: 'numeric',
     minute: '2-digit',
   })}`;
@@ -217,7 +217,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
         className={`${inputCls} flex items-center justify-between gap-2 text-left`}
       >
         <span className="inline-flex min-w-0 items-center gap-2">
-          <CalendarClock className="h-4 w-4 shrink-0 text-[#D62818]" />
+          <CalendarClock className="h-4 w-4 shrink-0 text-[#9E1B22]" />
           <span className="truncate font-medium text-slate-900 tabular-nums">{formattedDisplay}</span>
         </span>
         <ChevronDown

@@ -1,10 +1,57 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Car, CheckCircle2, Monitor, Moon, Star, Sun, UserCheck } from 'lucide-react';
+import {
+  AlertTriangle,
+  Car,
+  CheckCircle2,
+  Clock,
+  FileCheck2,
+  MailCheck,
+  Monitor,
+  Moon,
+  ShieldCheck,
+  Star,
+  Sun,
+  Upload,
+  UserCheck,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ThemePreference, useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
-import { RatingReview, RatingSummary } from '../types';
-import { Spinner, btn, cardCls, inputCls, labelCls } from './ui';
+import {
+  RatingReview,
+  RatingSummary,
+  UserProfile,
+  VerificationRequestItem,
+  VerificationType,
+} from '../types';
+import { Pill, Spinner, StatusPill, btn, cardCls, inputCls, labelCls } from './ui';
+
+async function compressImageToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read selected image.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.onload = () => {
+        const maxWidth = 840;
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 const THEME_OPTIONS: Array<{
   id: ThemePreference;
@@ -17,7 +64,7 @@ const THEME_OPTIONS: Array<{
 ];
 
 export const ProfileSettings: React.FC = () => {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, setSession } = useAuth();
   const { preference, setPreference } = useTheme();
   const themeIndex = THEME_OPTIONS.findIndex((o) => o.id === preference);
   const [fullName, setFullName] = useState(user?.full_name || '');
@@ -33,6 +80,23 @@ export const ProfileSettings: React.FC = () => {
   const [ratingSummary, setRatingSummary] = useState<RatingSummary | null>(null);
   const [reviews, setReviews] = useState<RatingReview[]>([]);
 
+  // Verification Center state
+  const [verifications, setVerifications] = useState<VerificationRequestItem[]>([]);
+  const [activeDocForm, setActiveDocForm] = useState<VerificationType | null>(null);
+  const [docNumber, setDocNumber] = useState('');
+  const [docImage, setDocImage] = useState<string | null>(null);
+  const [submittingDoc, setSubmittingDoc] = useState(false);
+  const [verifyNotice, setVerifyNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [otpInput, setOtpInput] = useState('');
+  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+
+  const loadVerifications = () => {
+    apiRequest<{ requests: VerificationRequestItem[] }>('/users/verifications')
+      .then((res) => setVerifications(res.requests))
+      .catch(() => {});
+  };
+
   useEffect(() => {
     apiRequest<{ summary: RatingSummary; reviews: RatingReview[] }>('/ratings/me')
       .then((res) => {
@@ -40,9 +104,73 @@ export const ProfileSettings: React.FC = () => {
         setReviews(res.reviews);
       })
       .catch(() => {});
+    loadVerifications();
   }, []);
 
   if (!user) return null;
+
+  const handleSendEmailOtp = async () => {
+    setVerifyNotice(null);
+    try {
+      const res = await apiRequest<{ message: string; devOtp?: string }>('/auth/resend-verification', {
+        method: 'POST',
+        body: JSON.stringify({ email: user.email }),
+      });
+      setVerifyNotice({ type: 'success', text: res.message });
+      setDevOtpHint(res.devOtp ?? null);
+    } catch (err) {
+      setVerifyNotice({ type: 'error', text: (err as Error).message });
+    }
+  };
+
+  const handleVerifyEmailOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setVerifyNotice(null);
+    setVerifyingOtp(true);
+    try {
+      const res = await apiRequest<{ message: string; token: string; user: UserProfile }>(
+        '/auth/verify-otp',
+        { method: 'POST', body: JSON.stringify({ email: user.email, otp: otpInput.trim() }) }
+      );
+      setSession(res.token, res.user);
+      setOtpInput('');
+      setDevOtpHint(null);
+      setVerifyNotice({ type: 'success', text: res.message });
+    } catch (err) {
+      setVerifyNotice({ type: 'error', text: (err as Error).message });
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
+  const handleSubmitVerification = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeDocForm) return;
+    setVerifyNotice(null);
+    setSubmittingDoc(true);
+    try {
+      const res = await apiRequest<{ message: string }>('/users/verifications', {
+        method: 'POST',
+        body: JSON.stringify({
+          verificationType: activeDocForm,
+          documentNumber: docNumber.trim(),
+          documentImage: docImage ?? undefined,
+        }),
+      });
+      setVerifyNotice({ type: 'success', text: res.message });
+      setActiveDocForm(null);
+      setDocNumber('');
+      setDocImage(null);
+      loadVerifications();
+    } catch (err) {
+      setVerifyNotice({ type: 'error', text: (err as Error).message });
+    } finally {
+      setSubmittingDoc(false);
+    }
+  };
+
+  const latestCampusReq = verifications.find((v) => v.verification_type === 'CAMPUS_ID');
+  const latestDriverReq = verifications.find((v) => v.verification_type === 'DRIVER_LICENSE');
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,7 +215,7 @@ export const ProfileSettings: React.FC = () => {
       <div className={`${cardCls} flex flex-wrap items-center gap-4 p-5 sm:p-6`}>
         <div
           aria-hidden
-          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#D62818]/40 bg-[#0A0909] font-display text-xl font-bold text-[#F5B841]"
+          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#9E1B22]/40 bg-[#0A0909] font-display text-xl font-bold text-[#F5B841]"
         >
           {initials || 'M'}
         </div>
@@ -95,15 +223,262 @@ export const ProfileSettings: React.FC = () => {
           <h1 className="truncate text-xl font-bold tracking-[-0.025em] text-slate-900">{user.full_name}</h1>
           <p className="truncate text-sm text-slate-500">{user.email}</p>
           <p className="mt-0.5 text-xs text-slate-500">
-            {user.university_role === 'FACULTY' ? 'Faculty' : 'Student'} · ID{' '}
+            {user.university_role === 'FACULTY' ? 'Faculty' : 'Student'} Â· ID{' '}
             <span className="font-mono">{user.university_id_number}</span>
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-          <UserCheck className="h-3.5 w-3.5" />
-          Verified Mapúan
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {user.email_verified ? (
+            <Pill tone="green">
+              <UserCheck className="h-3.5 w-3.5" />
+              Email verified
+            </Pill>
+          ) : (
+            <Pill tone="amber">
+              <Clock className="h-3.5 w-3.5" />
+              Email unverified
+            </Pill>
+          )}
+          {user.campus_id_verified && (
+            <Pill tone="green">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              ID verified
+            </Pill>
+          )}
+          {user.driver_verified && (
+            <Pill tone="sky">
+              <Car className="h-3.5 w-3.5" />
+              Verified driver
+            </Pill>
+          )}
+        </div>
       </div>
+
+      {/* Verification Center */}
+      <section className={`${cardCls} space-y-4 p-5 sm:p-6`}>
+        <div>
+          <h3 className="flex items-center gap-2 text-base font-bold tracking-[-0.02em] text-slate-900">
+            <ShieldCheck className="h-4 w-4 text-accent" />
+            Verification Center
+          </h3>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Verify your Mapúa email, campus ID, and driver license to earn trusted badges across CardiRide. Optional during prototype testing.
+          </p>
+        </div>
+
+        {verifyNotice && (
+          <div
+            role={verifyNotice.type === 'error' ? 'alert' : 'status'}
+            className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+              verifyNotice.type === 'success'
+                ? 'border-emerald-500/30 bg-emerald-50 text-emerald-900'
+                : 'border-rose-500/30 bg-rose-50 text-rose-800'
+            }`}
+          >
+            <p>{verifyNotice.text}</p>
+            {devOtpHint && (
+              <button
+                type="button"
+                onClick={() => setOtpInput(devOtpHint)}
+                className="mt-1.5 inline-block rounded border border-emerald-500/40 bg-white/80 px-2 py-0.5 font-mono font-bold tracking-widest text-emerald-900 dark:bg-black/30 dark:text-emerald-200"
+              >
+                Dev OTP: {devOtpHint} (fill)
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Email OTP completion if skipped */}
+        {!user.email_verified && (
+          <div className="space-y-3 rounded-2xl border border-amber-500/30 bg-amber-50/70 p-4 dark:bg-amber-500/[0.08]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                <MailCheck className="h-4 w-4 text-amber-700" />
+                Complete Mapúa email verification
+              </div>
+              <button type="button" onClick={handleSendEmailOtp} className={btn('secondary', 'sm')}>
+                Send 6-digit code
+              </button>
+            </div>
+            <form onSubmit={handleVerifyEmailOtp} className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                placeholder="Enter 6-digit code"
+                value={otpInput}
+                onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                className="w-40 rounded-xl border border-slate-300 bg-surface px-3 py-1.5 text-center font-mono text-sm font-bold tracking-[0.25em] text-slate-900 focus:border-[#D62818] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={verifyingOtp || otpInput.length !== 6}
+                className={btn('primary', 'sm')}
+              >
+                {verifyingOtp && <Spinner className="h-3.5 w-3.5" />}
+                Verify email
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* Campus ID & Driver License status cards */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-surface-2 p-4">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                  <FileCheck2 className="h-4 w-4 text-accent" />
+                  Mapúa Campus ID
+                </span>
+                {user.campus_id_verified ? (
+                  <Pill tone="green">Verified</Pill>
+                ) : latestCampusReq ? (
+                  <StatusPill status={latestCampusReq.status} />
+                ) : (
+                  <Pill>Not submitted</Pill>
+                )}
+              </div>
+              <p className="text-xs text-slate-500">
+                ID #{user.university_id_number}
+                {latestCampusReq?.status === 'REJECTED' && latestCampusReq.rejection_reason
+                  ? ` · ${latestCampusReq.rejection_reason}`
+                  : ''}
+              </p>
+            </div>
+            {!user.campus_id_verified && latestCampusReq?.status !== 'PENDING' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveDocForm('CAMPUS_ID');
+                  setDocNumber(user.university_id_number);
+                  setDocImage(null);
+                }}
+                className={btn('secondary', 'sm')}
+              >
+                {latestCampusReq?.status === 'REJECTED' ? 'Resubmit Mapúa ID' : 'Verify Mapúa ID'}
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-surface-2 p-4">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
+                  <Car className="h-4 w-4 text-gold-400" />
+                  Driver&apos;s License
+                </span>
+                {user.driver_verified ? (
+                  <Pill tone="green">Verified</Pill>
+                ) : latestDriverReq ? (
+                  <StatusPill status={latestDriverReq.status} />
+                ) : (
+                  <Pill>Not submitted</Pill>
+                )}
+              </div>
+              <p className="text-xs text-slate-500">
+                {latestDriverReq?.status === 'REJECTED' && latestDriverReq.rejection_reason
+                  ? latestDriverReq.rejection_reason
+                  : 'Adds a Verified Driver shield on your posted carpools.'}
+              </p>
+            </div>
+            {!user.driver_verified && latestDriverReq?.status !== 'PENDING' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveDocForm('DRIVER_LICENSE');
+                  setDocNumber('');
+                  setDocImage(null);
+                }}
+                className={btn('secondary', 'sm')}
+              >
+                {latestDriverReq?.status === 'REJECTED' ? 'Resubmit license' : 'Verify driver license'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Document submission form */}
+        {activeDocForm && (
+          <form
+            onSubmit={handleSubmitVerification}
+            className="space-y-3 rounded-2xl border border-slate-200 bg-surface-2 p-4 animate-fade-in"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-900">
+                Submit {activeDocForm === 'CAMPUS_ID' ? 'Mapúa Campus ID' : "Driver's License"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveDocForm(null)}
+                className="text-xs font-medium text-slate-500 hover:text-slate-900"
+              >
+                Cancel
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="doc-number" className={labelCls}>
+                  {activeDocForm === 'CAMPUS_ID' ? 'Mapúa ID number' : 'LTO license number'}
+                </label>
+                <input
+                  id="doc-number"
+                  type="text"
+                  required
+                  value={docNumber}
+                  onChange={(e) => setDocNumber(e.target.value)}
+                  placeholder={activeDocForm === 'CAMPUS_ID' ? '2023104821' : 'N01-23-456789'}
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label htmlFor="doc-photo" className={labelCls}>
+                  ID / License photo (optional)
+                </label>
+                <label
+                  htmlFor="doc-photo"
+                  className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-surface px-3 py-2.5 text-xs font-medium text-slate-600 transition hover:border-[#D62818] hover:text-slate-900"
+                >
+                  <Upload className="h-3.5 w-3.5 text-accent" />
+                  {docImage ? 'Photo attached (click to replace)' : 'Upload photo'}
+                </label>
+                <input
+                  id="doc-photo"
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      setDocImage(await compressImageToDataUrl(file));
+                    } catch (err) {
+                      setVerifyNotice({ type: 'error', text: (err as Error).message });
+                    }
+                  }}
+                />
+              </div>
+            </div>
+            {docImage && (
+              <img
+                src={docImage}
+                alt="Document preview"
+                className="max-h-40 rounded-xl border border-slate-200 object-contain"
+              />
+            )}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setActiveDocForm(null)} className={btn('ghost', 'sm')}>
+                Cancel
+              </button>
+              <button type="submit" disabled={submittingDoc || !docNumber.trim()} className={btn('primary', 'sm')}>
+                {submittingDoc && <Spinner className="h-3.5 w-3.5" />}
+                Submit for admin review
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
 
       <form onSubmit={handleSave} className={`${cardCls} space-y-6 p-5 sm:p-6`}>
         {savedMsg && (
@@ -250,7 +625,7 @@ export const ProfileSettings: React.FC = () => {
               role="radio"
               aria-checked={preference === id}
               onClick={() => setPreference(id)}
-              className={`relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] ${
+              className={`relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-3 py-1.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22] ${
                 preference === id ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
@@ -270,7 +645,7 @@ export const ProfileSettings: React.FC = () => {
               Your CardiRide Rating
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              Verified ratings from fellow Mapúa riders and drivers after completed trips.
+              Verified ratings from fellow MapÃºa riders and drivers after completed trips.
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-50 px-3.5 py-2">
@@ -334,7 +709,7 @@ export const ProfileSettings: React.FC = () => {
                 </div>
                 {rev.comment && <p className="text-slate-600">{rev.comment}</p>}
                 <div className="text-[11px] text-slate-400">
-                  {rev.origin_name} · {new Date(rev.created_at).toLocaleDateString()}
+                  {rev.origin_name} Â· {new Date(rev.created_at).toLocaleDateString()}
                 </div>
               </div>
             ))}

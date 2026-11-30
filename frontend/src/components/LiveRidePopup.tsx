@@ -64,7 +64,7 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
   const statusHeadline = isDriver
     ? 'Live trip in progress'
     : isBoarded
-      ? 'Heading to Mapúa Intramuros'
+      ? 'Heading to MapÃºa Intramuros'
       : `Driver moving to ${booking?.pickup_label || 'your pickup stop'}`;
 
   const etaText = isBoarded || isDriver
@@ -85,12 +85,12 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
               <button
                 type="button"
                 onClick={() => setMinimized(false)}
-                className="inline-flex min-w-0 items-center gap-2 font-semibold text-slate-900 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818]"
+                className="inline-flex min-w-0 items-center gap-2 font-semibold text-slate-900 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
               >
                 <span className="live-dot h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
                 <span className="truncate">{statusHeadline}</span>
                 <span className="hidden font-mono text-[11px] text-amber-700 dark:text-[#F5B841] sm:inline">
-                  · {etaText}
+                  Â· {etaText}
                 </span>
               </button>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -123,7 +123,7 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
                     <span className="font-mono text-[11px] font-semibold text-amber-700 dark:text-[#F5B841] tabular-nums">
                       {etaText}
                     </span>
-                    <span className="hidden text-slate-300 sm:inline">·</span>
+                    <span className="hidden text-slate-300 sm:inline">Â·</span>
                     <span className="w-full truncate font-display text-sm font-bold text-slate-900 sm:w-auto">
                       {statusHeadline}
                     </span>
@@ -132,7 +132,7 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
                     <span className="inline-flex items-center gap-1">
                       <Car className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-[#F5B841]" />
                       {liveTrip.driver_name}
-                      {liveTrip.vehicle_plate_number ? ` · ${liveTrip.vehicle_plate_number}` : ''}
+                      {liveTrip.vehicle_plate_number ? ` Â· ${liveTrip.vehicle_plate_number}` : ''}
                     </span>
                     {booking?.completion_pin && (
                       <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-800 dark:bg-[#F5B841]/10 dark:text-[#F5B841]">
@@ -190,10 +190,10 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
             <div className="w-full max-w-5xl overflow-hidden rounded-t-[26px] border border-slate-200 bg-paper shadow-lift animate-sheet-in sm:rounded-[26px]">
               <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-surface px-5 py-3.5 text-slate-900">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <MapPin className="h-4 w-4 shrink-0 text-[#D62818]" />
+                  <MapPin className="h-4 w-4 shrink-0 text-[#9E1B22]" />
                   <div className="min-w-0">
                     <h2 id="live-popup-title" className="truncate font-display text-base font-bold text-slate-900">
-                      {liveTrip.origin_name} → Mapúa Intramuros
+                      {liveTrip.origin_name} â†’ MapÃºa Intramuros
                     </h2>
                     <p className="truncate text-xs text-slate-500">{statusHeadline}</p>
                   </div>
