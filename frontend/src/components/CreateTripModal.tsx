@@ -9,6 +9,7 @@ import { BaseTiles, campusIcon, routeStyles, startIcon, stopIcon } from './MapKi
 import { Spinner, btn, inputCls, labelCls } from './ui';
 import { getTicketTierByDistance } from '../config/ticketTiers';
 import { TicketBadge, TicketTierLegend } from './TicketBadge';
+import { DateTimePicker } from './DateTimePicker';
 
 interface DraftPickup {
   label: string;
@@ -481,13 +482,10 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                   <label htmlFor="trip-departure" className={labelCls}>
                     Departure
                   </label>
-                  <input
+                  <DateTimePicker
                     id="trip-departure"
-                    type="datetime-local"
-                    required
                     value={departureLocal}
-                    onChange={(e) => setDepartureLocal(e.target.value)}
-                    className={inputCls}
+                    onChange={setDepartureLocal}
                   />
                   <p className="mt-1 text-[11px] text-slate-500">Must be more than 12 hours from now.</p>
                 </div>

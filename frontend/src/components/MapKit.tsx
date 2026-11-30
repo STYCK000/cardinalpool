@@ -33,12 +33,12 @@ export const createCarIcon = (headingDeg = 0) =>
     className: 'cr-car-marker',
     html: `
       <div style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;">
-        <div style="position:absolute;inset:2px;border-radius:9999px;background:rgba(214,40,24,0.24);animation:ping 1.8s cubic-bezier(0,0,0.2,1) infinite;"></div>
+        <div style="position:absolute;inset:2px;border-radius:9999px;background:rgba(158,27,34,0.28);animation:ping 1.8s cubic-bezier(0,0,0.2,1) infinite;"></div>
         <div style="transform:rotate(${Math.round(headingDeg)}deg);transition:transform 300ms ease-out;filter:drop-shadow(0 4px 8px rgba(0,0,0,0.55));">
           <svg width="32" height="32" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect x="9" y="3" width="18" height="30" rx="6.5" fill="#D62818" stroke="#EDE8E0" stroke-width="2"/>
+            <rect x="9" y="3" width="18" height="30" rx="6.5" fill="#9E1B22" stroke="#EDE8E0" stroke-width="2"/>
             <path d="M12 11.5C12 9.8 13.5 8.5 18 8.5C22.5 8.5 24 9.8 24 11.5L23.2 15.2H12.8L12 11.5Z" fill="#0A0909"/>
-            <rect x="13" y="16.5" width="10" height="7" rx="2" fill="#9E170C"/>
+            <rect x="13" y="16.5" width="10" height="7" rx="2" fill="#781318"/>
             <path d="M13 24.5H23L23.6 27.5C23.6 28.4 22.8 29 21.8 29H14.2C13.2 29 12.4 28.4 12.4 27.5L13 24.5Z" fill="#181515"/>
             <rect x="11.5" y="4.8" width="3.5" height="2" rx="1" fill="#F5B841"/>
             <rect x="21" y="4.8" width="3.5" height="2" rx="1" fill="#F5B841"/>
@@ -150,8 +150,8 @@ export const BaseTiles: React.FC = () => (
   />
 );
 
-/** Luminous warm-bone casing under the Cardinal Red trail keeps routes crisp on both obsidian and daylight maps. */
+/** Luminous warm-bone casing under the Cardinal Maroon trail keeps routes crisp on both obsidian and daylight maps. */
 export const routeStyles = {
   casing: { color: '#EDE8E0', weight: 9, opacity: 0.92 },
-  line: { color: '#D62818', weight: 5, opacity: 1 },
+  line: { color: '#9E1B22', weight: 5, opacity: 1 },
 };

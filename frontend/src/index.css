@@ -308,7 +308,7 @@
   color: #06281c;
 }
 .cr-chip--campus {
-  background: #d62818;
+  background: #9e1b22;
   color: #ede8e0;
   border-color: #f5b841;
 }
@@ -336,15 +336,15 @@
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: #d62818;
+  background: #9e1b22;
   animation: cr-pulse 1.8s ease-out infinite;
 }
 @keyframes cr-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(214, 40, 24, 0.75);
+    box-shadow: 0 0 0 0 rgba(158, 27, 34, 0.75);
   }
   100% {
-    box-shadow: 0 0 0 9px rgba(214, 40, 24, 0);
+    box-shadow: 0 0 0 9px rgba(158, 27, 34, 0);
   }
 }
 @keyframes live-dot {

@@ -3,8 +3,12 @@ import {
   Car,
   ChevronDown,
   Compass,
+  HelpCircle,
+  Info,
   LogOut,
   Moon,
+  Plus,
+  Radio,
   ShieldCheck,
   Sun,
   Ticket,
@@ -22,6 +26,7 @@ interface NavbarProps {
   liveRideCount?: number;
   upcomingCount?: number;
   onSelectTab: (tab: ActiveTab) => void;
+  onCenterAction: () => void;
   onModeError: (msg: string) => void;
 }
 
@@ -32,6 +37,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   liveRideCount = 0,
   upcomingCount = 0,
   onSelectTab,
+  onCenterAction,
   onModeError,
 }) => {
   const { user, logout, switchMode } = useAuth();
@@ -311,6 +317,27 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   </div>
 
+                  <div className="border-t border-slate-200 py-1">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {}}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
+                    >
+                      <HelpCircle className="h-4 w-4 text-slate-400" />
+                      Help Center &amp; Support
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {}}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
+                    >
+                      <Info className="h-4 w-4 text-slate-400" />
+                      About Us
+                    </button>
+                  </div>
+
                   <div className="border-t border-slate-200 pt-1">
                     <button
                       type="button"
@@ -332,13 +359,63 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </header>
 
-      {/* Clean 4-item Mobile Bottom Navigation */}
+      {/* Balanced 5-item Mobile Bottom Navigation */}
       <nav
         aria-label="Primary"
         className="glass fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-4">
-          {mobileTabs.map(({ id, label, Icon, hasLiveDot }) => {
+        <div className="mx-auto grid max-w-md grid-cols-5 items-end">
+          {mobileTabs.slice(0, 2).map(({ id, label, Icon, hasLiveDot }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSelectTab(id)}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10px] font-medium transition-colors duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D62818] ${
+                  active ? 'text-[#D62818] dark:text-[#F26C5C]' : 'text-slate-400'
+                }`}
+              >
+                <span className="relative">
+                  <Icon
+                    className={`h-[21px] w-[21px] transition-transform duration-200 ${active ? 'scale-105' : ''}`}
+                    strokeWidth={active ? 2.1 : 1.7}
+                  />
+                  {hasLiveDot && (
+                    <span className="live-dot absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-emerald-400" />
+                  )}
+                </span>
+                {label}
+              </button>
+            );
+          })}
+
+          {/* Center 5th Action Button */}
+          {(() => {
+            const canPost = Boolean(user.can_drive || user.active_mode === 'DRIVER');
+            const showLiveAction = !canPost && liveRideCount > 0;
+            const CenterIcon = showLiveAction ? Radio : Plus;
+            const centerLabel = canPost ? 'Post' : showLiveAction ? 'Live' : 'Drive';
+            return (
+              <button
+                type="button"
+                onClick={onCenterAction}
+                aria-label={canPost ? 'Post a trip' : showLiveAction ? 'Track live ride' : 'Set up driver profile'}
+                className="group relative flex flex-col items-center gap-0.5 pb-1.5 pt-1 text-[10px] font-semibold text-[#D62818] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D62818] dark:text-[#F26C5C]"
+              >
+                <span className="relative -mt-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#9E1B22] text-[#EDE8E0] shadow-card ring-4 ring-paper transition duration-200 group-hover:bg-[#B2222A]">
+                  <CenterIcon className="h-5 w-5" strokeWidth={2.2} />
+                  {showLiveAction && (
+                    <span className="live-dot absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#9E1B22]" />
+                  )}
+                </span>
+                <span>{centerLabel}</span>
+              </button>
+            );
+          })()}
+
+          {mobileTabs.slice(2).map(({ id, label, Icon, hasLiveDot }) => {
             const active = activeTab === id;
             return (
               <button

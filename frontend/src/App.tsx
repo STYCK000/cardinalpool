@@ -308,6 +308,19 @@ export default function App() {
         liveRideCount={liveRideCount}
         upcomingCount={upcomingCount}
         onSelectTab={handleSelectTopTab}
+        onCenterAction={() => {
+          if (user.can_drive || user.active_mode === 'DRIVER') {
+            setShowCreateModal(true);
+          } else if (livePopupTrip) {
+            openTripWorkspace(livePopupTrip.id);
+          } else {
+            setActiveTab('profile');
+            setBanner({
+              type: 'success',
+              text: 'Add your vehicle details in Profile to start posting carpool trips.',
+            });
+          }
+        }}
         onModeError={(msg) => setBanner({ type: 'error', text: msg })}
       />
 

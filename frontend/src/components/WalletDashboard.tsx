@@ -237,7 +237,7 @@ export const WalletDashboard: React.FC = () => {
               onClick={() => setHistoryTab('ledger')}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                 historyTab === 'ledger'
-                  ? 'bg-[#D62818] text-[#EDE8E0]'
+                  ? 'bg-[#9E1B22] text-[#EDE8E0]'
                   : 'bg-surface-2 text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -248,7 +248,7 @@ export const WalletDashboard: React.FC = () => {
               onClick={() => setHistoryTab('trips')}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                 historyTab === 'trips'
-                  ? 'bg-[#D62818] text-[#EDE8E0]'
+                  ? 'bg-[#9E1B22] text-[#EDE8E0]'
                   : 'bg-surface-2 text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -261,7 +261,7 @@ export const WalletDashboard: React.FC = () => {
                 onClick={() => setHistoryTab('cashout')}
                 className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                   historyTab === 'cashout'
-                    ? 'bg-[#D62818] text-[#EDE8E0]'
+                    ? 'bg-[#9E1B22] text-[#EDE8E0]'
                     : 'bg-surface-2 text-slate-600 hover:text-slate-900'
                 }`}
               >

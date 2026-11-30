@@ -7,7 +7,7 @@ const btnBase =
   'inline-flex items-center justify-center gap-2 rounded-full font-semibold tracking-[-0.015em] transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-500 focus-visible:ring-offset-2 focus-visible:ring-offset-paper disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100';
 
 const BTN_VARIANTS = {
-  primary: `${btnBase} bg-[#D62818] text-[#EDE8E0] hover:bg-[#E03626] active:bg-[#B81D10]`,
+  primary: `${btnBase} bg-[#9E1B22] text-[#EDE8E0] hover:bg-[#B2222A] active:bg-[#7F141A]`,
   secondary: `${btnBase} border border-slate-200 bg-surface-2 text-slate-900 hover:bg-surface-3`,
   success: `${btnBase} bg-emerald-600 text-white hover:bg-emerald-500 focus-visible:ring-emerald-500`,
   danger: `${btnBase} border border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/20`,
