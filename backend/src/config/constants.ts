@@ -11,7 +11,9 @@ export const ALLOWED_EMAIL_DOMAINS = Object.freeze({
   FACULTY: 'mapua.edu.ph',
 });
 
-export const STARTING_TOKEN_BALANCE = Number(process.env.STARTING_TOKEN_BALANCE || 100);
+export const STARTING_TICKET_BALANCE = Number(
+  process.env.STARTING_TICKET_BALANCE || process.env.STARTING_TOKEN_BALANCE || 100
+);
 export const MIN_ADVANCE_BOOKING_HOURS = Number(process.env.MIN_ADVANCE_BOOKING_HOURS || 24);
 export const MIN_ADVANCE_BOOKING_MS = MIN_ADVANCE_BOOKING_HOURS * 60 * 60 * 1000;
 

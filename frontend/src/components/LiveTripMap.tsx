@@ -19,6 +19,7 @@ import { fetchRoadRoute } from '../services/geo';
 import { useAuth } from '../context/AuthContext';
 import { BaseTiles, SmoothCarMarker, campusIcon, riderIcon, routeStyles, startIcon, stopIcon } from './MapKit';
 import { TripChatPanel } from './TripChatPanel';
+import { TicketBadge } from './TicketBadge';
 import { Pill, Skeleton, Spinner, StatusPill, btn, cardCls } from './ui';
 
 interface LiveTripMapProps {
@@ -433,6 +434,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
                         <Pill>{b.rider_role === 'FACULTY' ? 'Faculty' : 'Student'}</Pill>
                       </div>
                       <StatusPill status={b.status} />
+                      <TicketBadge color={b.ticket_color} />
                     </div>
 
                     {b.rider_department && (
@@ -458,7 +460,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId }) => {
                     <span className="tabular-nums text-slate-600">
                       {stopEta?.driverToPickupMinutes != null
                         ? `Driver ETA ${stopEta.driverToPickupMinutes} min (${stopEta.driverToPickupKm} km)`
-                        : `${b.seats_booked} seat, ${b.tokens_escrowed} tokens`}
+                        : `${b.seats_booked} seat, ${b.tickets_escrowed} tickets${b.completion_pin ? ` • PIN ${b.completion_pin}` : ''}`}
                     </span>
 
                     {isDriver && b.status === 'CONFIRMED' && (

@@ -1,6 +1,7 @@
 -- ============================================================================
 -- CardiRide — Mapúa University Intramuros Carpooling Database Schema
 -- PostgreSQL 15+
+-- Distance-Based Color-Coded Ticket Economy & Driver Cash Payout Workflow
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -23,12 +24,21 @@ DO $$ BEGIN
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN
-  CREATE TYPE token_tx_type AS ENUM (
+  CREATE TYPE ticket_color AS ENUM ('GREEN', 'BLUE', 'GOLD');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE payout_request_status AS ENUM ('PENDING', 'VERIFIED', 'DISPENSED');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  CREATE TYPE ticket_tx_type AS ENUM (
     'WELCOME_BONUS',
     'BOOKING_ESCROW',
     'TRIP_PAYOUT',
     'BOOKING_REFUND',
-    'ADMIN_ADJUSTMENT'
+    'ADMIN_ADJUSTMENT',
+    'PAYOUT_DISPENSED'
   );
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
@@ -48,14 +58,15 @@ CREATE TABLE IF NOT EXISTS users (
   university_id_number          VARCHAR(40) NOT NULL UNIQUE,
   active_mode                   user_mode NOT NULL DEFAULT 'RIDER',
   can_drive                     BOOLEAN NOT NULL DEFAULT FALSE,
+  is_admin                      BOOLEAN NOT NULL DEFAULT FALSE,
 
   -- Institutional email verification
   email_verified                BOOLEAN NOT NULL DEFAULT FALSE,
   verification_token            VARCHAR(128),
   verification_token_expires_at TIMESTAMPTZ,
 
-  -- Token-based economy (non-negative balance enforced at DB level)
-  token_balance                 INTEGER NOT NULL DEFAULT 100 CHECK (token_balance >= 0),
+  -- Ticket-based economy (non-negative balance enforced at DB level)
+  ticket_balance                INTEGER NOT NULL DEFAULT 100 CHECK (ticket_balance >= 0),
 
   -- Driver vehicle details (required when can_drive = TRUE)
   vehicle_make                  VARCHAR(80),
@@ -108,7 +119,10 @@ CREATE TABLE IF NOT EXISTS trips (
   departure_time      TIMESTAMPTZ NOT NULL,
   total_seats         INTEGER NOT NULL CHECK (total_seats BETWEEN 1 AND 8),
   available_seats     INTEGER NOT NULL CHECK (available_seats >= 0 AND available_seats <= total_seats),
-  token_cost          INTEGER NOT NULL CHECK (token_cost > 0),
+  distance_km         DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (distance_km >= 0),
+  ticket_color        ticket_color NOT NULL DEFAULT 'GREEN',
+  ticket_cost         INTEGER NOT NULL CHECK (ticket_cost > 0),
+  payout_php          INTEGER NOT NULL DEFAULT 50 CHECK (payout_php > 0),
   status              trip_status NOT NULL DEFAULT 'SCHEDULED',
   route_geojson       JSONB,
   notes               TEXT,
@@ -141,21 +155,53 @@ CREATE TABLE IF NOT EXISTS pickup_points (
 CREATE INDEX IF NOT EXISTS idx_pickup_points_trip_id ON pickup_points (trip_id, sequence_order);
 
 -- ============================================================================
--- 4. BOOKINGS TABLE
+-- 4. PAYOUT REQUESTS TABLE (Driver Ticket Turn-In & Admin Cash Dispensing)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS payout_requests (
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  driver_id           UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  green_count         INTEGER NOT NULL DEFAULT 0 CHECK (green_count >= 0),
+  blue_count          INTEGER NOT NULL DEFAULT 0 CHECK (blue_count >= 0),
+  gold_count          INTEGER NOT NULL DEFAULT 0 CHECK (gold_count >= 0),
+  total_ticket_cards  INTEGER NOT NULL CHECK (total_ticket_cards > 0),
+  total_tickets       INTEGER NOT NULL CHECK (total_tickets > 0),
+  total_cash_php      INTEGER NOT NULL CHECK (total_cash_php > 0),
+  status              payout_request_status NOT NULL DEFAULT 'PENDING',
+  verified_by         UUID REFERENCES users(id) ON DELETE SET NULL,
+  dispensed_by        UUID REFERENCES users(id) ON DELETE SET NULL,
+  verified_at         TIMESTAMPTZ,
+  dispensed_at        TIMESTAMPTZ,
+  notes               TEXT,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_payout_requests_driver ON payout_requests (driver_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_payout_requests_status ON payout_requests (status, created_at ASC);
+
+-- ============================================================================
+-- 5. BOOKINGS TABLE
 -- Links a verified Mapúa rider to a trip and their chosen pick-up point.
--- Tokens are held in escrow upon booking and released to the driver on completion.
+-- Tickets are held in escrow upon booking and released to the driver on completion.
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS bookings (
-  id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  trip_id           UUID NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
-  rider_id          UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  pickup_point_id   UUID NOT NULL REFERENCES pickup_points(id) ON DELETE RESTRICT,
-  seats_booked      INTEGER NOT NULL DEFAULT 1 CHECK (seats_booked >= 1),
-  tokens_escrowed   INTEGER NOT NULL CHECK (tokens_escrowed > 0),
-  status            booking_status NOT NULL DEFAULT 'CONFIRMED',
-  booked_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  trip_id             UUID NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+  rider_id            UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  pickup_point_id     UUID NOT NULL REFERENCES pickup_points(id) ON DELETE RESTRICT,
+  seats_booked        INTEGER NOT NULL DEFAULT 1 CHECK (seats_booked >= 1),
+  distance_km         DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (distance_km >= 0),
+  ticket_color        ticket_color NOT NULL DEFAULT 'GREEN',
+  tickets_escrowed    INTEGER NOT NULL CHECK (tickets_escrowed > 0),
+  payout_php          INTEGER NOT NULL DEFAULT 50 CHECK (payout_php > 0),
+  completion_pin      VARCHAR(4),
+  rider_confirmed     BOOLEAN NOT NULL DEFAULT FALSE,
+  driver_redeemed     BOOLEAN NOT NULL DEFAULT FALSE,
+  payout_request_id   UUID REFERENCES payout_requests(id) ON DELETE SET NULL,
+  status              booking_status NOT NULL DEFAULT 'CONFIRMED',
+  booked_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- Prevent duplicate active bookings by the same rider on the same trip
@@ -165,29 +211,31 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_active_rider_booking
 
 CREATE INDEX IF NOT EXISTS idx_bookings_rider_id ON bookings (rider_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_trip_id ON bookings (trip_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_payout_request ON bookings (payout_request_id) WHERE payout_request_id IS NOT NULL;
 
 -- ============================================================================
--- 5. TOKEN TRANSACTIONS TABLE (Immutable Ledger)
--- Records every token movement: welcome bonus, booking escrow, driver payout, refunds
+-- 6. TICKET TRANSACTIONS TABLE (Immutable Ledger)
+-- Records every ticket movement: welcome bonus, booking escrow, driver payout, refunds, cash dispensing
 -- ============================================================================
-CREATE TABLE IF NOT EXISTS token_transactions (
+CREATE TABLE IF NOT EXISTS ticket_transactions (
   id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id           UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   counterparty_id   UUID REFERENCES users(id) ON DELETE SET NULL,
   trip_id           UUID REFERENCES trips(id) ON DELETE SET NULL,
   booking_id        UUID REFERENCES bookings(id) ON DELETE SET NULL,
-  tx_type           token_tx_type NOT NULL,
+  tx_type           ticket_tx_type NOT NULL,
+  ticket_color      ticket_color,
   amount            INTEGER NOT NULL CHECK (amount <> 0),
   balance_after     INTEGER NOT NULL CHECK (balance_after >= 0),
   description       TEXT NOT NULL,
   created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_token_tx_user_created ON token_transactions (user_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_token_tx_trip_id ON token_transactions (trip_id);
+CREATE INDEX IF NOT EXISTS idx_ticket_tx_user_created ON ticket_transactions (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ticket_tx_trip_id ON ticket_transactions (trip_id);
 
 -- ============================================================================
--- 6. LIVE LOCATIONS TABLE
+-- 7. LIVE LOCATIONS TABLE
 -- Stores latest real-time GPS coordinates for drivers and booked riders
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS live_locations (
@@ -207,8 +255,42 @@ CREATE TABLE IF NOT EXISTS live_locations (
 CREATE INDEX IF NOT EXISTS idx_live_locations_trip_id ON live_locations (trip_id);
 
 -- ============================================================================
--- 7. DB-LEVEL GUARDRAIL TRIGGER FOR 24-HOUR ADVANCE BOOKING RULE
--- Provides defense-in-depth alongside backend API validation
+-- 8. TRIP CHAT MESSAGES TABLE
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS trip_messages (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  trip_id     UUID NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+  sender_id   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sender_role user_mode NOT NULL,
+  message     TEXT NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_trip_messages_trip_created ON trip_messages (trip_id, created_at ASC);
+
+-- ============================================================================
+-- 9. TWO-WAY RIDER & DRIVER RATING SYSTEM
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS trip_ratings (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  trip_id     UUID NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+  booking_id  UUID NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  rater_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  ratee_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  rater_role  user_mode NOT NULL,
+  stars       INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+  comment     TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  UNIQUE (booking_id, rater_id),
+  CONSTRAINT chk_no_self_rating CHECK (rater_id <> ratee_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_trip_ratings_ratee ON trip_ratings (ratee_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_trip_ratings_trip ON trip_ratings (trip_id);
+
+-- ============================================================================
+-- 10. DB-LEVEL GUARDRAIL TRIGGER FOR 24-HOUR ADVANCE BOOKING RULE
 -- ============================================================================
 CREATE OR REPLACE FUNCTION enforce_24h_advance_booking()
 RETURNS TRIGGER AS $$
@@ -255,25 +337,5 @@ CREATE TRIGGER trg_trips_updated_at BEFORE UPDATE ON trips FOR EACH ROW EXECUTE 
 DROP TRIGGER IF EXISTS trg_bookings_updated_at ON bookings;
 CREATE TRIGGER trg_bookings_updated_at BEFORE UPDATE ON bookings FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
--- ============================================================================
--- CardiRide Migration: Two-Way Rider & Driver Rating System
--- Safe to run on an existing RDS PostgreSQL database without wiping data.
--- ============================================================================
-
-CREATE TABLE IF NOT EXISTS trip_ratings (
-  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  trip_id     UUID NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
-  booking_id  UUID NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
-  rater_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  ratee_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  rater_role  user_mode NOT NULL,
-  stars       INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
-  comment     TEXT,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-
-  UNIQUE (booking_id, rater_id),
-  CONSTRAINT chk_no_self_rating CHECK (rater_id <> ratee_id)
-);
-
-CREATE INDEX IF NOT EXISTS idx_trip_ratings_ratee ON trip_ratings (ratee_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_trip_ratings_trip ON trip_ratings (trip_id);
+DROP TRIGGER IF EXISTS trg_payout_requests_updated_at ON payout_requests;
+CREATE TRIGGER trg_payout_requests_updated_at BEFORE UPDATE ON payout_requests FOR EACH ROW EXECUTE FUNCTION set_updated_at();

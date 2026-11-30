@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query, withTransaction } from '../config/db';
+import { MAPUA_INTRAMUROS_DESTINATION } from '../config/constants';
+import { generateCompletionPin, getTicketTierByDistance } from '../config/ticketTiers';
 import { requireAuth } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { validateAdvanceBookingWindow } from '../services/bookingRules';
-import { applyTokenDelta } from '../services/tokenService';
+import { computeDrivingRoute } from '../services/etaService';
+import { applyTicketDelta } from '../services/ticketService';
 
 const router = Router();
 
@@ -14,10 +17,6 @@ const createBookingSchema = z.object({
   seatsBooked: z.number().int().min(1).max(4).default(1),
 });
 
-/**
- * POST /api/bookings
- * Books a seat on a scheduled trip to Mapúa University Intramuros.
- */
 router.post('/', requireAuth, async (req, res, next) => {
   try {
     const body = createBookingSchema.parse(req.body);
@@ -48,10 +47,15 @@ router.post('/', requireAuth, async (req, res, next) => {
 
       const windowCheck = validateAdvanceBookingWindow(trip.departure_time);
       if (!windowCheck.allowed) {
-        throw new AppError(400, 'BOOKING_WINDOW_CLOSED', windowCheck.reason || 'Must book at least 24 hours ahead.', {
-          hoursUntilDeparture: Number(windowCheck.hoursUntilDeparture.toFixed(2)),
-          requiredHours: windowCheck.requiredHours,
-        });
+        throw new AppError(
+          400,
+          'BOOKING_WINDOW_CLOSED',
+          windowCheck.reason || 'Must book at least 24 hours ahead.',
+          {
+            hoursUntilDeparture: Number(windowCheck.hoursUntilDeparture.toFixed(2)),
+            requiredHours: windowCheck.requiredHours,
+          }
+        );
       }
 
       if (trip.available_seats < body.seatsBooked) {
@@ -63,7 +67,7 @@ router.post('/', requireAuth, async (req, res, next) => {
       }
 
       const pickupRes = await client.query(
-        'SELECT id, label FROM pickup_points WHERE id = $1 AND trip_id = $2',
+        'SELECT id, label, address, lat, lng FROM pickup_points WHERE id = $1 AND trip_id = $2',
         [body.pickupPointId, trip.id]
       );
 
@@ -72,25 +76,47 @@ router.post('/', requireAuth, async (req, res, next) => {
       }
 
       const pickupPoint = pickupRes.rows[0];
-      const totalTokenCost = trip.token_cost * body.seatsBooked;
+
+      const routeToCampus = await computeDrivingRoute([
+        { lat: pickupPoint.lat, lng: pickupPoint.lng },
+        { lat: MAPUA_INTRAMUROS_DESTINATION.lat, lng: MAPUA_INTRAMUROS_DESTINATION.lng },
+      ]);
+      const distanceKm = Number((routeToCampus.distanceMeters / 1000).toFixed(2));
+      const tier = getTicketTierByDistance(distanceKm);
+      const totalTicketCost = tier.ticketCost * body.seatsBooked;
+      const totalPayoutPhp = tier.payoutPhp * body.seatsBooked;
+      const completionPin = generateCompletionPin();
 
       const bookingRes = await client.query(
         `INSERT INTO bookings (
-           trip_id, rider_id, pickup_point_id, seats_booked, tokens_escrowed, status, booked_at
-         ) VALUES ($1, $2, $3, $4, $5, 'CONFIRMED', NOW())
+           trip_id, rider_id, pickup_point_id, seats_booked,
+           distance_km, ticket_color, tickets_escrowed, payout_php, completion_pin,
+           status, booked_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'CONFIRMED', NOW())
          RETURNING *`,
-        [trip.id, req.user!.id, pickupPoint.id, body.seatsBooked, totalTokenCost]
+        [
+          trip.id,
+          req.user!.id,
+          pickupPoint.id,
+          body.seatsBooked,
+          distanceKm,
+          tier.color,
+          totalTicketCost,
+          totalPayoutPhp,
+          completionPin,
+        ]
       );
       const booking = bookingRes.rows[0];
 
-      const walletUpdate = await applyTokenDelta(client, {
+      const walletUpdate = await applyTicketDelta(client, {
         userId: req.user!.id,
         counterpartyId: trip.driver_id,
         tripId: trip.id,
         bookingId: booking.id,
         txType: 'BOOKING_ESCROW',
-        delta: -totalTokenCost,
-        description: `Escrowed ${totalTokenCost} tokens for ${body.seatsBooked} seat(s) from ${pickupPoint.label} to Mapúa Intramuros (Driver: ${trip.driver_name})`,
+        ticketColor: tier.color,
+        delta: -totalTicketCost,
+        description: `Held ${totalTicketCost} ${tier.name}s (${tier.label}, ${distanceKm} km) for ${body.seatsBooked} seat(s) from ${pickupPoint.label} to Mapúa Intramuros (Driver: ${trip.driver_name})`,
       });
 
       await client.query(
@@ -100,40 +126,41 @@ router.post('/', requireAuth, async (req, res, next) => {
 
       return {
         booking,
+        tier,
+        distanceKm,
         balanceAfter: walletUpdate.balanceAfter,
         pickupLabel: pickupPoint.label,
       };
     });
 
     res.status(201).json({
-      message: `Seat confirmed at ${outcome.pickupLabel}! ${outcome.booking.tokens_escrowed} tokens placed in escrow.`,
+      message: `Seat confirmed at ${outcome.pickupLabel}! ${outcome.booking.tickets_escrowed} ${outcome.tier.name}s placed in Held Tickets. Completion PIN: ${outcome.booking.completion_pin}`,
       booking: outcome.booking,
-      tokenBalance: outcome.balanceAfter,
+      ticketBalance: outcome.balanceAfter,
     });
   } catch (err) {
     next(err);
   }
 });
 
-/**
- * GET /api/bookings/me
- */
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
     const result = await query(
       `SELECT b.*,
               t.origin_name, t.destination_name, t.departure_time, t.status AS trip_status,
-              t.token_cost,
+              t.ticket_cost,
               u.full_name AS driver_name, u.vehicle_make, u.vehicle_model, u.vehicle_color, u.vehicle_plate_number,
               (SELECT ROUND(AVG(r.stars)::numeric, 1)::float FROM trip_ratings r WHERE r.ratee_id = t.driver_id) AS driver_avg_rating,
               (SELECT COUNT(*)::int FROM trip_ratings r WHERE r.ratee_id = t.driver_id) AS driver_rating_count,
               EXISTS(SELECT 1 FROM trip_ratings r WHERE r.booking_id = b.id AND r.rater_id = b.rider_id) AS rider_has_rated,
               (SELECT r.stars FROM trip_ratings r WHERE r.booking_id = b.id AND r.rater_id = b.rider_id LIMIT 1) AS rider_rating_stars,
-              p.label AS pickup_label, p.address AS pickup_address, p.lat AS pickup_lat, p.lng AS pickup_lng
+              p.label AS pickup_label, p.address AS pickup_address, p.lat AS pickup_lat, p.lng AS pickup_lng,
+              pr.status AS payout_status
        FROM bookings b
        JOIN trips t ON t.id = b.trip_id
        JOIN users u ON u.id = t.driver_id
        JOIN pickup_points p ON p.id = b.pickup_point_id
+       LEFT JOIN payout_requests pr ON pr.id = b.payout_request_id
        WHERE b.rider_id = $1
        ORDER BY t.departure_time DESC`,
       [req.user!.id]
@@ -145,10 +172,6 @@ router.get('/me', requireAuth, async (req, res, next) => {
   }
 });
 
-/**
- * POST /api/bookings/:id/board
- * Driver marks a booked rider as picked up / boarded at their stop.
- */
 router.post('/:id/board', requireAuth, async (req, res, next) => {
   try {
     const result = await query(
@@ -173,9 +196,38 @@ router.post('/:id/board', requireAuth, async (req, res, next) => {
   }
 });
 
-/**
- * POST /api/bookings/:id/cancel
- */
+router.post('/:id/confirm-completion', requireAuth, async (req, res, next) => {
+  try {
+    const result = await query(
+      `UPDATE bookings b
+       SET rider_confirmed = TRUE
+       FROM trips t
+       WHERE b.id = $1
+         AND b.trip_id = t.id
+         AND b.rider_id = $2
+         AND b.status IN ('CONFIRMED', 'BOARDED')
+         AND t.status = 'IN_PROGRESS'
+       RETURNING b.*`,
+      [req.params.id, req.user!.id]
+    );
+
+    if (result.rowCount === 0) {
+      throw new AppError(
+        400,
+        'CANNOT_CONFIRM_ARRIVAL',
+        'Active in-progress booking not found. You can confirm arrival once the driver has started the trip.'
+      );
+    }
+
+    res.json({
+      message: 'Arrival confirmed! The driver can now complete the trip and receive the held tickets.',
+      booking: result.rows[0],
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/:id/cancel', requireAuth, async (req, res, next) => {
   try {
     const outcome = await withTransaction(async (client) => {
@@ -208,21 +260,22 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
         [booking.seats_booked, booking.trip_id]
       );
 
-      const wallet = await applyTokenDelta(client, {
+      const wallet = await applyTicketDelta(client, {
         userId: req.user!.id,
         counterpartyId: booking.driver_id,
         tripId: booking.trip_id,
         bookingId: booking.id,
         txType: 'BOOKING_REFUND',
-        delta: booking.tokens_escrowed,
-        description: `Refunded ${booking.tokens_escrowed} Cardinal Tokens for cancelled carpool booking`,
+        ticketColor: booking.ticket_color,
+        delta: booking.tickets_escrowed,
+        description: `Released ${booking.tickets_escrowed} held Cardinal Tickets for cancelled carpool booking`,
       });
 
-      return { refundedTokens: booking.tokens_escrowed, tokenBalance: wallet.balanceAfter };
+      return { refundedTickets: booking.tickets_escrowed, ticketBalance: wallet.balanceAfter };
     });
 
     res.json({
-      message: `Booking cancelled and ${outcome.refundedTokens} Cardinal Tokens refunded to your wallet.`,
+      message: `Booking cancelled and ${outcome.refundedTickets} held Cardinal Tickets released back to your wallet.`,
       ...outcome,
     });
   } catch (err) {

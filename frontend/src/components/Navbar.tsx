@@ -1,9 +1,20 @@
 import React, { useState } from 'react';
-import { Car, Coins, Compass, LogOut, MapPin, Moon, Sun, User, Wallet } from 'lucide-react';
+import {
+  Car,
+  Compass,
+  LogOut,
+  MapPin,
+  Moon,
+  ShieldCheck,
+  Sun,
+  Ticket,
+  User,
+  Wallet,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
-export type ActiveTab = 'browse' | 'my-trips' | 'map' | 'wallet' | 'profile';
+export type ActiveTab = 'browse' | 'my-trips' | 'map' | 'wallet' | 'admin' | 'profile';
 
 interface NavbarProps {
   activeTab: ActiveTab;
@@ -16,7 +27,6 @@ type UserMode = 'RIDER' | 'DRIVER';
 export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeError }) => {
   const { user, logout, switchMode } = useAuth();
   const { resolved, setPreference } = useTheme();
-  // Move the switch right away and roll back if the server says no
   const [pendingMode, setPendingMode] = useState<UserMode | null>(null);
   if (!user) return null;
 
@@ -36,6 +46,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
   };
 
   const isDriver = user.active_mode === 'DRIVER';
+  const isAdmin = Boolean(user.is_admin || user.university_role === 'FACULTY');
 
   const navItems: Array<{
     id: ActiveTab;
@@ -52,6 +63,7 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
     },
     { id: 'map', label: 'Live map', short: 'Map', Icon: MapPin },
     { id: 'wallet', label: 'Wallet', short: 'Wallet', Icon: Wallet },
+    ...(isAdmin ? [{ id: 'admin' as const, label: 'Dispense', short: 'Admin', Icon: ShieldCheck }] : []),
     { id: 'profile', label: 'Profile', short: 'Profile', Icon: User },
   ];
 
@@ -97,12 +109,12 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
             <button
               type="button"
               onClick={() => onSelectTab('wallet')}
-              title="Cardinal token balance"
+              title="Cardinal ticket balance"
               className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/[0.05] px-3 py-1.5 text-[13px] font-semibold tabular-nums text-slate-900 transition duration-200 hover:bg-slate-900/[0.09] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-600"
             >
-              <Coins className="h-4 w-4 text-gold-600" strokeWidth={2} />
-              {user.token_balance}
-              <span className="hidden text-xs font-medium text-slate-500 sm:inline">tokens</span>
+              <Ticket className="h-4 w-4 text-gold-600" strokeWidth={2} />
+              {user.ticket_balance}
+              <span className="hidden text-xs font-medium text-slate-500 sm:inline">tickets</span>
             </button>
 
             <div
@@ -158,12 +170,11 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onSelectTab, onModeEr
         </div>
       </header>
 
-      {/* Phone navigation sits under the thumb, like a tab bar */}
       <nav
         aria-label="Primary"
         className="glass fixed inset-x-0 bottom-0 z-40 border-t border-slate-900/[0.08] pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-5">
+        <div className={`mx-auto grid max-w-md ${isAdmin ? 'grid-cols-6' : 'grid-cols-5'}`}>
           {navItems.map(({ id, short, Icon }) => {
             const active = activeTab === id;
             return (

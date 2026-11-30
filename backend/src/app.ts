@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { env } from './config/env';
 import { MAPUA_INTRAMUROS_DESTINATION, MAPUA_DEPARTMENTS } from './config/constants';
+import { TICKET_TIERS } from './config/ticketTiers';
 import { errorHandler } from './middleware/errorHandler';
 import authRoutes from './routes/authRoutes';
 import userRoutes from './routes/userRoutes';
@@ -11,6 +12,7 @@ import bookingRoutes from './routes/bookingRoutes';
 import walletRoutes from './routes/walletRoutes';
 import ratingRoutes from './routes/ratingRoutes';
 import chatRoutes from './routes/chatRoutes';
+import adminRoutes from './routes/adminRoutes';
 
 export function createApp() {
   const app = express();
@@ -39,6 +41,7 @@ export function createApp() {
       departments: MAPUA_DEPARTMENTS,
       allowedDomains: ['mymail.mapua.edu.ph', 'mapua.edu.ph'],
       minAdvanceBookingHours: 24,
+      ticketTiers: TICKET_TIERS,
     });
   });
 
@@ -49,6 +52,7 @@ export function createApp() {
   app.use('/api/wallet', walletRoutes);
   app.use('/api/ratings', ratingRoutes);
   app.use('/api/chat', chatRoutes);
+  app.use('/api/admin', adminRoutes);
 
   app.use(errorHandler);
   return app;

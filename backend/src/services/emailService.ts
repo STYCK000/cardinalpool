@@ -58,7 +58,7 @@ export async function sendVerificationEmail(params: {
       </div>
       <div style="padding: 24px; color: #1F2937;">
         <p>Hi <strong>${params.fullName}</strong>,</p>
-        <p>Welcome to CardiRide! Verify your Mapúa University institutional email to activate your account and claim your <strong>100 Cardinal Tokens</strong> welcome balance.</p>
+        <p>Welcome to CardiRide! Verify your Mapúa University institutional email to activate your account and claim your <strong>100 Cardinal Tickets</strong> welcome balance.</p>
         <p style="margin: 24px 0;">
           <a href="${verificationUrl}" style="background: #B91C1C; color: #FFFFFF; padding: 12px 20px; border-radius: 8px; text-decoration: none; font-weight: 600;">
             Verify Institutional Email

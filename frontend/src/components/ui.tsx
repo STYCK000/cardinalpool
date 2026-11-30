@@ -75,8 +75,12 @@ const STATUS_META: Record<string, { label: string; tone: Tone; live?: boolean }>
   IN_PROGRESS: { label: 'Live now', tone: 'green', live: true },
   COMPLETED: { label: 'Completed', tone: 'neutral' },
   CANCELLED: { label: 'Cancelled', tone: 'rose' },
+  REFUNDED: { label: 'Released', tone: 'sky' },
   CONFIRMED: { label: 'Confirmed', tone: 'cardinal' },
   BOARDED: { label: 'Picked up', tone: 'green' },
+  PENDING: { label: 'Pending', tone: 'amber' },
+  VERIFIED: { label: 'Verified', tone: 'sky' },
+  DISPENSED: { label: 'Dispensed', tone: 'green' },
 };
 
 export const StatusPill: React.FC<{ status: string }> = ({ status }) => {

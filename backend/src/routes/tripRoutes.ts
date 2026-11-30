@@ -2,11 +2,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query, withTransaction } from '../config/db';
 import { MAPUA_INTRAMUROS_DESTINATION } from '../config/constants';
+import { getTicketTierByDistance } from '../config/ticketTiers';
 import { requireAuth, requireDriverCapability } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { validateAdvanceBookingWindow } from '../services/bookingRules';
 import { computeDrivingRoute, calculateDynamicEta } from '../services/etaService';
-import { applyTokenDelta } from '../services/tokenService';
+import { applyTicketDelta } from '../services/ticketService';
 
 const router = Router();
 
@@ -24,7 +25,7 @@ const createTripSchema = z.object({
   originLng: z.number().min(-180).max(180),
   departureTime: z.string().datetime({ offset: true }),
   totalSeats: z.number().int().min(1).max(8),
-  tokenCost: z.number().int().min(1).max(500),
+  ticketCost: z.number().int().min(1).max(500).optional(),
   notes: z.string().max(500).optional(),
   pickupPoints: z
     .array(pickupPointSchema)
@@ -32,10 +33,10 @@ const createTripSchema = z.object({
     .max(10),
 });
 
-/**
- * POST /api/trips
- * Driver creates an upcoming trip terminating at Mapúa University Intramuros.
- */
+const completeTripSchema = z.object({
+  pins: z.record(z.string(), z.string().trim()).optional(),
+});
+
 router.post('/', requireAuth, requireDriverCapability, async (req, res, next) => {
   try {
     const body = createTripSchema.parse(req.body);
@@ -56,19 +57,23 @@ router.post('/', requireAuth, requireDriverCapability, async (req, res, next) =>
       { lat: MAPUA_INTRAMUROS_DESTINATION.lat, lng: MAPUA_INTRAMUROS_DESTINATION.lng },
     ];
     const route = await computeDrivingRoute(waypoints);
+    const distanceKm = Number((route.distanceMeters / 1000).toFixed(2));
+    const tier = getTicketTierByDistance(distanceKm);
 
     const created = await withTransaction(async (client) => {
       const tripRes = await client.query(
         `INSERT INTO trips (
            driver_id, origin_name, origin_lat, origin_lng,
            destination_name, destination_lat, destination_lng,
-           departure_time, total_seats, available_seats, token_cost,
+           departure_time, total_seats, available_seats,
+           distance_km, ticket_color, ticket_cost, payout_php,
            status, route_geojson, notes
          ) VALUES (
            $1, $2, $3, $4,
            $5, $6, $7,
-           $8, $9, $9, $10,
-           'SCHEDULED', $11::jsonb, $12
+           $8, $9, $9,
+           $10, $11, $12, $13,
+           'SCHEDULED', $14::jsonb, $15
          )
          RETURNING *`,
         [
@@ -81,7 +86,10 @@ router.post('/', requireAuth, requireDriverCapability, async (req, res, next) =>
           MAPUA_INTRAMUROS_DESTINATION.lng,
           departureDate.toISOString(),
           body.totalSeats,
-          body.tokenCost,
+          distanceKm,
+          tier.color,
+          tier.ticketCost,
+          tier.payoutPhp,
           JSON.stringify(route.geojson),
           body.notes?.trim() ?? null,
         ]
@@ -119,11 +127,6 @@ router.post('/', requireAuth, requireDriverCapability, async (req, res, next) =>
   }
 });
 
-/**
- * GET /api/trips
- * Lists upcoming and active trips to Mapúa University Intramuros.
- * Includes full passenger manifest (who is riding + their pick-up point) for the trip's driver.
- */
 router.get('/', requireAuth, async (req, res, next) => {
   try {
     const statusFilter = req.query.status as string | undefined;
@@ -178,7 +181,13 @@ router.get('/', requireAuth, async (req, res, next) => {
                        'pickup_lat', pp.lat,
                        'pickup_lng', pp.lng,
                        'seats_booked', b.seats_booked,
-                       'tokens_escrowed', b.tokens_escrowed,
+                       'distance_km', b.distance_km,
+                       'ticket_color', b.ticket_color,
+                       'tickets_escrowed', b.tickets_escrowed,
+                       'payout_php', b.payout_php,
+                       'rider_confirmed', b.rider_confirmed,
+                       'driver_redeemed', b.driver_redeemed,
+                       'payout_request_id', b.payout_request_id,
                        'status', b.status,
                        'booked_at', b.booked_at,
                        'rider_avg_rating', (SELECT ROUND(AVG(rr.stars)::numeric, 1)::float FROM trip_ratings rr WHERE rr.ratee_id = b.rider_id),
@@ -219,10 +228,6 @@ router.get('/', requireAuth, async (req, res, next) => {
   }
 });
 
-/**
- * GET /api/trips/:id
- * Returns full trip details, pick-up stops, passenger manifest, live GPS pins, and dynamic ETA.
- */
 router.get('/:id', requireAuth, async (req, res, next) => {
   try {
     const tripId = req.params.id;
@@ -247,7 +252,11 @@ router.get('/:id', requireAuth, async (req, res, next) => {
     const [pickupsRes, bookingsRes, locationsRes] = await Promise.all([
       query('SELECT * FROM pickup_points WHERE trip_id = $1 ORDER BY sequence_order ASC', [tripId]),
       query(
-        `SELECT b.*,
+        `SELECT b.id, b.trip_id, b.rider_id, b.pickup_point_id, b.seats_booked,
+                b.distance_km, b.ticket_color, b.tickets_escrowed, b.payout_php,
+                b.rider_confirmed, b.driver_redeemed, b.payout_request_id,
+                CASE WHEN b.rider_id = $2 THEN b.completion_pin ELSE NULL END AS completion_pin,
+                b.status, b.booked_at,
                 u.full_name AS rider_name,
                 u.university_role AS rider_role,
                 u.department AS rider_department,
@@ -262,7 +271,7 @@ router.get('/:id', requireAuth, async (req, res, next) => {
          JOIN pickup_points p ON p.id = b.pickup_point_id
          WHERE b.trip_id = $1 AND b.status IN ('CONFIRMED', 'BOARDED', 'COMPLETED')
          ORDER BY p.sequence_order ASC, b.booked_at ASC`,
-        [tripId]
+        [tripId, req.user!.id]
       ),
       query(
         `SELECT l.*, u.full_name
@@ -317,9 +326,6 @@ router.get('/:id', requireAuth, async (req, res, next) => {
   }
 });
 
-/**
- * POST /api/trips/:id/start
- */
 router.post('/:id/start', requireAuth, async (req, res, next) => {
   try {
     const result = await query(
@@ -340,11 +346,11 @@ router.post('/:id/start', requireAuth, async (req, res, next) => {
   }
 });
 
-/**
- * POST /api/trips/:id/complete
- */
 router.post('/:id/complete', requireAuth, async (req, res, next) => {
   try {
+    const body = completeTripSchema.parse(req.body || {});
+    const submittedPins = body.pins ?? {};
+
     const summary = await withTransaction(async (client) => {
       const tripRes = await client.query(
         'SELECT * FROM trips WHERE id = $1 AND driver_id = $2 FOR UPDATE',
@@ -364,7 +370,8 @@ router.post('/:id/complete', requireAuth, async (req, res, next) => {
       }
 
       const bookingsRes = await client.query(
-        `SELECT b.id, b.rider_id, b.tokens_escrowed, u.full_name AS rider_name
+        `SELECT b.id, b.rider_id, b.tickets_escrowed, b.ticket_color, b.distance_km,
+                b.completion_pin, b.rider_confirmed, u.full_name AS rider_name
          FROM bookings b
          JOIN users u ON u.id = b.rider_id
          WHERE b.trip_id = $1 AND b.status IN ('CONFIRMED', 'BOARDED')
@@ -372,23 +379,40 @@ router.post('/:id/complete', requireAuth, async (req, res, next) => {
         [trip.id]
       );
 
-      let totalTokensPaid = 0;
+      for (const booking of bookingsRes.rows) {
+        if (!booking.rider_confirmed) {
+          const pin = String(submittedPins[booking.id] || '').trim();
+          if (!booking.completion_pin || pin !== booking.completion_pin) {
+            throw new AppError(
+              400,
+              'COMPLETION_CONFIRMATION_REQUIRED',
+              `Arrival confirmation required for ${booking.rider_name}: ask them to tap "Confirm arrival" or provide their 4-digit completion PIN.`
+            );
+          }
+        }
+      }
+
+      let totalTicketsPaid = 0;
       let driverBalanceAfter = 0;
 
       for (const booking of bookingsRes.rows) {
-        await client.query(`UPDATE bookings SET status = 'COMPLETED' WHERE id = $1`, [booking.id]);
+        await client.query(
+          `UPDATE bookings SET status = 'COMPLETED', rider_confirmed = TRUE WHERE id = $1`,
+          [booking.id]
+        );
 
-        const payout = await applyTokenDelta(client, {
+        const payout = await applyTicketDelta(client, {
           userId: trip.driver_id,
           counterpartyId: booking.rider_id,
           tripId: trip.id,
           bookingId: booking.id,
           txType: 'TRIP_PAYOUT',
-          delta: booking.tokens_escrowed,
-          description: `Trip payout from ${booking.rider_name} for carpool to Mapúa Intramuros`,
+          ticketColor: booking.ticket_color,
+          delta: booking.tickets_escrowed,
+          description: `Trip payout (${booking.ticket_color} Ticket, ${Number(booking.distance_km || 0).toFixed(1)} km) from ${booking.rider_name} to Mapúa Intramuros`,
         });
 
-        totalTokensPaid += booking.tokens_escrowed;
+        totalTicketsPaid += booking.tickets_escrowed;
         driverBalanceAfter = payout.balanceAfter;
       }
 
@@ -400,13 +424,13 @@ router.post('/:id/complete', requireAuth, async (req, res, next) => {
       return {
         trip: updatedTrip.rows[0],
         completedBookingsCount: bookingsRes.rowCount ?? 0,
-        totalTokensPaid,
+        totalTicketsPaid,
         driverBalanceAfter,
       };
     });
 
     res.json({
-      message: `Trip completed at Mapúa Intramuros! ${summary.totalTokensPaid} Cardinal Tokens transferred to your wallet.`,
+      message: `Trip completed at Mapúa Intramuros! ${summary.totalTicketsPaid} Cardinal Tickets transferred to your wallet.`,
       ...summary,
     });
   } catch (err) {
@@ -414,9 +438,6 @@ router.post('/:id/complete', requireAuth, async (req, res, next) => {
   }
 });
 
-/**
- * POST /api/trips/:id/cancel
- */
 router.post('/:id/cancel', requireAuth, async (req, res, next) => {
   try {
     const result = await withTransaction(async (client) => {
@@ -430,7 +451,7 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
       }
 
       const bookingsRes = await client.query(
-        `SELECT id, rider_id, tokens_escrowed
+        `SELECT id, rider_id, tickets_escrowed, ticket_color
          FROM bookings
          WHERE trip_id = $1 AND status IN ('CONFIRMED', 'BOARDED')
          FOR UPDATE`,
@@ -439,14 +460,15 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
 
       for (const b of bookingsRes.rows) {
         await client.query(`UPDATE bookings SET status = 'REFUNDED' WHERE id = $1`, [b.id]);
-        await applyTokenDelta(client, {
+        await applyTicketDelta(client, {
           userId: b.rider_id,
           counterpartyId: req.user!.id,
           tripId: req.params.id,
           bookingId: b.id,
           txType: 'BOOKING_REFUND',
-          delta: b.tokens_escrowed,
-          description: 'Automatic token refund — driver cancelled scheduled trip to Mapúa Intramuros',
+          ticketColor: b.ticket_color,
+          delta: b.tickets_escrowed,
+          description: 'Automatic ticket refund — driver cancelled scheduled trip to Mapúa Intramuros',
         });
       }
 
@@ -459,7 +481,7 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
     });
 
     res.json({
-      message: `Trip cancelled and ${result.refundedBookings} rider booking(s) automatically refunded.`,
+      message: `Trip cancelled and ${result.refundedBookings} rider booking(s) automatically released back to wallet.`,
       ...result,
     });
   } catch (err) {

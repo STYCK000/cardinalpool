@@ -7,6 +7,8 @@ import { apiRequest } from '../services/api';
 import { fetchRoadRoute, GeoPlace, reverseGeocode, searchPlaces } from '../services/geo';
 import { BaseTiles, campusIcon, routeStyles, startIcon, stopIcon } from './MapKit';
 import { Spinner, btn, inputCls, labelCls } from './ui';
+import { getTicketTierByDistance } from '../config/ticketTiers';
+import { TicketBadge, TicketTierLegend } from './TicketBadge';
 
 interface DraftPickup {
   label: string;
@@ -68,7 +70,6 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
 
   const [departureLocal, setDepartureLocal] = useState(defaultDeparture);
   const [totalSeats, setTotalSeats] = useState(3);
-  const [tokenCost, setTokenCost] = useState(15);
   const [notes, setNotes] = useState('');
   const [pickups, setPickups] = useState<DraftPickup[]>([
     {
@@ -89,6 +90,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
   const [routeDistanceKm, setRouteDistanceKm] = useState<number>(0);
   const [routeDurationMin, setRouteDurationMin] = useState<number>(0);
   const [loadingRoute, setLoadingRoute] = useState(false);
+  const computedTier = getTicketTierByDistance(routeDistanceKm);
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -230,7 +232,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
           originLng: origin.lng,
           departureTime: new Date(departureLocal).toISOString(),
           totalSeats: Number(totalSeats),
-          tokenCost: Number(tokenCost),
+          ticketCost: computedTier.ticketCost,
           notes,
           pickupPoints: pickups,
         }),
@@ -447,7 +449,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                 </div>
               </div>
 
-              {/* Schedule, seats and tokens */}
+              {/* Schedule, seats and auto-assigned distance ticket tier */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
                   <label htmlFor="trip-departure" className={labelCls}>
@@ -478,20 +480,20 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                     className={inputCls}
                   />
                 </div>
-                <div>
-                  <label htmlFor="trip-tokens" className={labelCls}>
-                    Tokens per seat
-                  </label>
-                  <input
-                    id="trip-tokens"
-                    type="number"
-                    min={1}
-                    max={500}
-                    required
-                    value={tokenCost}
-                    onChange={(e) => setTokenCost(Number(e.target.value))}
-                    className={inputCls}
-                  />
+                <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-medium text-slate-500">Auto ticket tier</span>
+                    <TicketTierLegend compact />
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <TicketBadge color={computedTier.color} />
+                    <span className="text-xs font-semibold tabular-nums text-slate-900">
+                      {computedTier.ticketCost} tickets
+                    </span>
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-500">
+                    {routeDistanceKm > 0 ? `${routeDistanceKm} km` : 'Calculating'} • Driver payout ₱{computedTier.payoutPhp}/ticket
+                  </div>
                 </div>
               </div>
 

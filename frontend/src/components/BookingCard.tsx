@@ -1,17 +1,26 @@
 import React, { useState } from 'react';
-import { ArrowRight, Coins, MapPin, Star } from 'lucide-react';
+import { ArrowRight, CheckCircle2, KeyRound, MapPin, Star, Ticket } from 'lucide-react';
 import { TripBookingItem } from '../types';
-import { Spinner, StatusPill, btn, cardCls } from './ui';
+import { TicketBadge } from './TicketBadge';
+import { Pill, Spinner, StatusPill, btn, cardCls } from './ui';
 
 interface BookingCardProps {
   booking: TripBookingItem;
   onTrack: (tripId: string) => void;
   onCancel: (bookingId: string) => Promise<void>;
+  onConfirmArrival?: (bookingId: string) => Promise<void>;
   onRateDriver?: (booking: TripBookingItem) => void;
 }
 
-export const BookingCard: React.FC<BookingCardProps> = ({ booking: b, onTrack, onCancel, onRateDriver }) => {
+export const BookingCard: React.FC<BookingCardProps> = ({
+  booking: b,
+  onTrack,
+  onCancel,
+  onConfirmArrival,
+  onRateDriver,
+}) => {
   const [cancelling, setCancelling] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   const handleCancel = async () => {
     setCancelling(true);
@@ -19,6 +28,16 @@ export const BookingCard: React.FC<BookingCardProps> = ({ booking: b, onTrack, o
       await onCancel(b.id);
     } finally {
       setCancelling(false);
+    }
+  };
+
+  const handleConfirm = async () => {
+    if (!onConfirmArrival) return;
+    setConfirming(true);
+    try {
+      await onConfirmArrival(b.id);
+    } finally {
+      setConfirming(false);
     }
   };
 
@@ -30,11 +49,18 @@ export const BookingCard: React.FC<BookingCardProps> = ({ booking: b, onTrack, o
     b.trip_status === 'COMPLETED' ||
     b.trip_status === 'CANCELLED';
 
+  const canConfirmArrival =
+    !isEnded && b.trip_status === 'IN_PROGRESS' && !b.rider_confirmed && Boolean(onConfirmArrival);
+
   return (
     <div className={`${cardCls} flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between`}>
       <div className="min-w-0 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill status={b.status} />
+          <TicketBadge color={b.ticket_color} />
+          {b.distance_km != null && b.distance_km > 0 && (
+            <span className="text-xs font-medium text-slate-500">{Number(b.distance_km).toFixed(1)} km</span>
+          )}
           {departure && (
             <span className="text-xs text-slate-500">
               {departure.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
@@ -67,17 +93,44 @@ export const BookingCard: React.FC<BookingCardProps> = ({ booking: b, onTrack, o
             </span>
           </span>
           <span className="inline-flex items-center gap-1 font-semibold text-amber-900">
-            <Coins className="h-3.5 w-3.5 text-gold-600" />
-            {b.tokens_escrowed} {b.status === 'COMPLETED' ? 'tokens paid' : b.status === 'REFUNDED' ? 'tokens refunded' : 'tokens held'}
+            <Ticket className="h-3.5 w-3.5 text-gold-600" />
+            {b.tickets_escrowed}{' '}
+            {b.status === 'COMPLETED'
+              ? 'tickets transferred'
+              : b.status === 'REFUNDED'
+                ? 'tickets released'
+                : 'tickets held'}
           </span>
         </div>
+
+        {!isEnded && b.completion_pin && (
+          <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
+            <KeyRound className="h-3.5 w-3.5 text-accent" />
+            <span className="text-slate-600">Completion PIN:</span>
+            <span className="font-mono text-sm font-bold tracking-widest text-slate-900">
+              {b.completion_pin}
+            </span>
+            {b.rider_confirmed && <Pill tone="green">Arrival confirmed</Pill>}
+          </div>
+        )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         {!isEnded && (
           <button type="button" onClick={() => onTrack(b.trip_id)} className={btn('secondary', 'sm')}>
             <MapPin className="h-3.5 w-3.5 text-accent" />
             Track live
+          </button>
+        )}
+        {canConfirmArrival && (
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={confirming}
+            className={btn('success', 'sm')}
+          >
+            {confirming ? <Spinner className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+            Confirm arrival
           </button>
         )}
         {b.status === 'COMPLETED' && !b.rider_has_rated && onRateDriver && (
@@ -100,7 +153,7 @@ export const BookingCard: React.FC<BookingCardProps> = ({ booking: b, onTrack, o
             className={btn('danger', 'sm')}
           >
             {cancelling && <Spinner className="h-3.5 w-3.5" />}
-            Cancel and refund
+            Cancel and release
           </button>
         )}
       </div>

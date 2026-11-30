@@ -10,6 +10,7 @@ export interface AuthUser {
   universityRole: 'STUDENT' | 'FACULTY';
   activeMode: 'RIDER' | 'DRIVER';
   canDrive: boolean;
+  isAdmin: boolean;
   emailVerified: boolean;
 }
 
@@ -33,7 +34,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     const payload = jwt.verify(token, env.jwtSecret) as { sub: string };
 
     const result = await query(
-      `SELECT id, email, full_name, university_role, active_mode, can_drive, email_verified
+      `SELECT id, email, full_name, university_role, active_mode, can_drive, is_admin, email_verified
        FROM users WHERE id = $1`,
       [payload.sub]
     );
@@ -59,12 +60,13 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       universityRole: row.university_role,
       activeMode: row.active_mode,
       canDrive: row.can_drive,
+      isAdmin: Boolean(row.is_admin || row.university_role === 'FACULTY'),
       emailVerified: row.email_verified,
     };
 
     next();
   } catch (err) {
-    res.status(401).json({ error: 'INVALID_TOKEN', message: 'Session expired or invalid token.' });
+    res.status(401).json({ error: 'INVALID_TOKEN', message: 'Session expired or invalid session.' });
   }
 }
 
@@ -73,6 +75,17 @@ export function requireDriverCapability(req: Request, res: Response, next: NextF
     res.status(403).json({
       error: 'DRIVER_PROFILE_REQUIRED',
       message: 'Please add your vehicle information in Profile Settings before posting trips as a driver.',
+    });
+    return;
+  }
+  next();
+}
+
+export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (!req.user?.isAdmin) {
+    res.status(403).json({
+      error: 'ADMIN_ACCESS_REQUIRED',
+      message: 'Admin / operator privileges are required to manage driver ticket payouts.',
     });
     return;
   }

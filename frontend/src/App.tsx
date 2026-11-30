@@ -9,6 +9,7 @@ import { CreateTripModal } from './components/CreateTripModal';
 import { RatingModal } from './components/RatingModal';
 import { LiveTripMap } from './components/LiveTripMap';
 import { WalletDashboard } from './components/WalletDashboard';
+import { AdminDispensingView } from './components/AdminDispensingView';
 import { ProfileSettings } from './components/ProfileSettings';
 import { EmptyState, Skeleton, Toast, btn, cardCls } from './components/ui';
 import { Trip, TripBookingItem } from './types';
@@ -78,7 +79,6 @@ export default function App() {
       setTrips(tripsRes.trips);
       setMyDrivenTripsList(myTripsRes.trips);
       setMyBookings(bookingsRes.bookings);
-      // Keep selected map trip pointing only to an active (non-completed) trip
       const activeOnly = tripsRes.trips.filter((t) => t.status === 'SCHEDULED' || t.status === 'IN_PROGRESS');
       setSelectedMapTripId((current) =>
         current && activeOnly.some((t) => t.id === current) ? current : activeOnly[0]?.id ?? null
@@ -94,7 +94,6 @@ export default function App() {
     loadTripsAndBookings();
   }, [loadTripsAndBookings]);
 
-  // Messages clear themselves so they never pile up over the page
   useEffect(() => {
     if (!banner) return;
     const timer = window.setTimeout(() => setBanner(null), banner.type === 'error' ? 8000 : 5000);
@@ -141,11 +140,12 @@ export default function App() {
     }
   };
 
-  const handleCompleteTrip = async (tripId: string) => {
+  const handleCompleteTrip = async (tripId: string, pins?: Record<string, string>) => {
     setBanner(null);
     try {
       const res = await apiRequest<{ message: string }>(`/trips/${tripId}/complete`, {
         method: 'POST',
+        body: JSON.stringify({ pins: pins || {} }),
       });
       setBanner({ type: 'success', text: res.message });
       await Promise.all([loadTripsAndBookings(), refreshUser()]);
@@ -158,6 +158,19 @@ export default function App() {
     setBanner(null);
     try {
       const res = await apiRequest<{ message: string }>(`/bookings/${bookingId}/board`, {
+        method: 'POST',
+      });
+      setBanner({ type: 'success', text: res.message });
+      await loadTripsAndBookings();
+    } catch (err) {
+      setBanner({ type: 'error', text: (err as Error).message });
+    }
+  };
+
+  const handleConfirmArrival = async (bookingId: string) => {
+    setBanner(null);
+    try {
+      const res = await apiRequest<{ message: string }>(`/bookings/${bookingId}/confirm-completion`, {
         method: 'POST',
       });
       setBanner({ type: 'success', text: res.message });
@@ -208,6 +221,7 @@ export default function App() {
       b.trip_status === 'CANCELLED'
   );
   const isDriverMode = user.active_mode === 'DRIVER';
+  const isAdmin = Boolean(user.is_admin || user.university_role === 'FACULTY');
   const seatsOpen = trips.reduce((sum, t) => sum + t.available_seats, 0);
 
   const postTripButton = (
@@ -224,6 +238,7 @@ export default function App() {
           key={trip.id}
           trip={trip}
           isOwnTrip={own || trip.driver_id === user.id}
+          riderTicketBalance={user.ticket_balance}
           onBook={handleBookSeat}
           onOpenMap={openMapFor}
           onStartTrip={handleStartTrip}
@@ -252,7 +267,6 @@ export default function App() {
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-8 sm:px-6 md:pb-16 lg:px-8">
         <div key={activeTab} className="animate-fade-in space-y-8">
-          {/* FIND RIDES */}
           {activeTab === 'browse' && (
             <>
               <section className="relative overflow-hidden rounded-[28px] bg-cardinal-800 text-white shadow-card">
@@ -283,8 +297,7 @@ export default function App() {
                       Rides to Mapúa Intramuros
                     </h1>
                     <p className="mt-4 max-w-md text-[15px] leading-relaxed text-red-100/85 sm:text-[17px]">
-                      Pick a stop along the driver&apos;s route and reserve a seat. Bookings close 24
-                      hours before departure.
+                      Pick a stop along the driver&apos;s route, preview your color-coded distance ticket, and reserve a seat at least 24 hours before departure.
                     </p>
                   </div>
 
@@ -340,13 +353,12 @@ export default function App() {
             </>
           )}
 
-          {/* MY TRIPS OR MY BOOKINGS (WITH UPCOMING / PAST RIDES) */}
           {activeTab === 'my-trips' && (
             <>
               {isDriverMode ? (
                 <>
                   <PageHeading title="My trips" action={postTripButton}>
-                    Manage your upcoming carpools or review completed rides and rate passengers.
+                    Manage your upcoming carpools or review completed rides, ticket payouts, and passenger ratings.
                   </PageHeading>
 
                   <div className="inline-flex rounded-full bg-slate-200/75 p-1 text-sm font-medium">
@@ -393,7 +405,7 @@ export default function App() {
                     )
                   ) : pastDrivenTrips.length === 0 ? (
                     <EmptyState icon={<History className="h-6 w-6" />} title="No past trips yet">
-                      Once you complete a trip at Mapúa Intramuros, it will appear here so you can review payouts and rate riders.
+                      Once you complete a trip at Mapúa Intramuros, it will appear here so you can review ticket payouts and rate riders.
                     </EmptyState>
                   ) : (
                     tripGrid(pastDrivenTrips, true)
@@ -402,7 +414,7 @@ export default function App() {
               ) : (
                 <>
                   <PageHeading title="My bookings">
-                    Track your upcoming reserved seats or view past rides and rate your drivers.
+                    Track your upcoming reserved seats, view your 4-digit completion PIN, confirm arrival, or rate your drivers.
                   </PageHeading>
 
                   <div className="inline-flex rounded-full bg-slate-200/75 p-1 text-sm font-medium">
@@ -457,6 +469,7 @@ export default function App() {
                             booking={b}
                             onTrack={openMapFor}
                             onCancel={handleCancelBooking}
+                            onConfirmArrival={handleConfirmArrival}
                             onRateDriver={(booking) =>
                               setRatingTarget({
                                 bookingId: booking.id,
@@ -498,7 +511,6 @@ export default function App() {
             </>
           )}
 
-          {/* LIVE MAP */}
           {activeTab === 'map' && (
             <>
               <PageHeading
@@ -526,7 +538,7 @@ export default function App() {
                   ) : undefined
                 }
               >
-                Follow the driver in real time, see each pick-up stop, and watch the ETA to Mapúa Intramuros update.
+                Follow the driver in real time, see each pick-up stop, chat with quick replies, and watch the ETA to Mapúa Intramuros update.
               </PageHeading>
 
               {selectedMapTripId ? (
@@ -540,6 +552,7 @@ export default function App() {
           )}
 
           {activeTab === 'wallet' && <WalletDashboard />}
+          {activeTab === 'admin' && isAdmin && <AdminDispensingView />}
           {activeTab === 'profile' && <ProfileSettings />}
         </div>
       </main>

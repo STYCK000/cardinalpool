@@ -24,10 +24,6 @@ const updateProfileSchema = z.object({
     .optional(),
 });
 
-/**
- * PATCH /api/users/mode
- * Allows users to switch between RIDER and DRIVER modes seamlessly.
- */
 router.patch('/mode', requireAuth, async (req, res, next) => {
   try {
     const { mode } = switchModeSchema.parse(req.body);
@@ -43,21 +39,20 @@ router.patch('/mode', requireAuth, async (req, res, next) => {
     const result = await query(
       `UPDATE users SET active_mode = $1 WHERE id = $2
        RETURNING id, email, full_name, university_role, department, university_id_number,
-                 active_mode, can_drive, token_balance,
+                 active_mode, can_drive, is_admin, email_verified, ticket_balance,
                  vehicle_make, vehicle_model, vehicle_color, vehicle_plate_number, vehicle_seat_capacity`,
       [mode, req.user!.id]
     );
 
-    res.json({ user: result.rows[0] });
+    const row = result.rows[0];
+    res.json({
+      user: { ...row, is_admin: Boolean(row.is_admin || row.university_role === 'FACULTY') },
+    });
   } catch (err) {
     next(err);
   }
 });
 
-/**
- * PATCH /api/users/profile
- * Updates Mapúa profile details and registers/updates driver vehicle information.
- */
 router.patch('/profile', requireAuth, async (req, res, next) => {
   try {
     const body = updateProfileSchema.parse(req.body);
@@ -74,7 +69,7 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
            vehicle_seat_capacity = COALESCE($8, vehicle_seat_capacity)
        WHERE id = $9
        RETURNING id, email, full_name, university_role, department, university_id_number,
-                 active_mode, can_drive, token_balance,
+                 active_mode, can_drive, is_admin, email_verified, ticket_balance,
                  vehicle_make, vehicle_model, vehicle_color, vehicle_plate_number, vehicle_seat_capacity`,
       [
         body.fullName?.trim() ?? null,
@@ -89,7 +84,10 @@ router.patch('/profile', requireAuth, async (req, res, next) => {
       ]
     );
 
-    res.json({ user: result.rows[0] });
+    const row = result.rows[0];
+    res.json({
+      user: { ...row, is_admin: Boolean(row.is_admin || row.university_role === 'FACULTY') },
+    });
   } catch (err) {
     next(err);
   }

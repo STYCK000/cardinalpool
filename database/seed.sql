@@ -6,8 +6,8 @@
 
 INSERT INTO users (
   id, email, password_hash, full_name, university_role, department,
-  university_id_number, active_mode, can_drive, email_verified,
-  token_balance, vehicle_make, vehicle_model, vehicle_color,
+  university_id_number, active_mode, can_drive, is_admin, email_verified,
+  ticket_balance, vehicle_make, vehicle_model, vehicle_color,
   vehicle_plate_number, vehicle_seat_capacity
 ) VALUES
 (
@@ -19,6 +19,7 @@ INSERT INTO users (
   'School of Civil, Environmental, and Geological Engineering (SCEGE)',
   'FAC-2019-0412',
   'DRIVER',
+  TRUE,
   TRUE,
   TRUE,
   145,
@@ -38,8 +39,9 @@ INSERT INTO users (
   '2023104821',
   'RIDER',
   FALSE,
+  FALSE,
   TRUE,
-  85,
+  90,
   NULL, NULL, NULL, NULL, NULL
 ),
 (
@@ -52,6 +54,7 @@ INSERT INTO users (
   '2022108934',
   'DRIVER',
   TRUE,
+  FALSE,
   TRUE,
   120,
   'Honda',
@@ -62,18 +65,16 @@ INSERT INTO users (
 )
 ON CONFLICT (email) DO NOTHING;
 
--- Welcome bonus transactions
-INSERT INTO token_transactions (user_id, tx_type, amount, balance_after, description)
+INSERT INTO ticket_transactions (user_id, tx_type, amount, balance_after, description)
 VALUES
-  ('11111111-1111-1111-1111-111111111111', 'WELCOME_BONUS', 100, 100, 'Welcome to CardiRide — Mapúa University starter token grant'),
-  ('22222222-2222-2222-2222-222222222222', 'WELCOME_BONUS', 100, 100, 'Welcome to CardiRide — Mapúa University starter token grant'),
-  ('33333333-3333-3333-3333-333333333333', 'WELCOME_BONUS', 100, 100, 'Welcome to CardiRide — Mapúa University starter token grant')
+  ('11111111-1111-1111-1111-111111111111', 'WELCOME_BONUS', 100, 100, 'Welcome to CardiRide — Mapúa University starter ticket grant'),
+  ('22222222-2222-2222-2222-222222222222', 'WELCOME_BONUS', 100, 100, 'Welcome to CardiRide — Mapúa University starter ticket grant'),
+  ('33333333-3333-3333-3333-333333333333', 'WELCOME_BONUS', 100, 100, 'Welcome to CardiRide — Mapúa University starter ticket grant')
 ON CONFLICT DO NOTHING;
 
--- Sample Trip 1: Departing 36 hours from now (eligible for booking under 24-hour rule)
 INSERT INTO trips (
   id, driver_id, origin_name, origin_lat, origin_lng,
-  departure_time, total_seats, available_seats, token_cost, status, notes
+  departure_time, total_seats, available_seats, distance_km, ticket_color, ticket_cost, payout_php, status, notes
 ) VALUES
 (
   'aaaa1111-1111-1111-1111-111111111111',
@@ -84,11 +85,13 @@ INSERT INTO trips (
   NOW() + INTERVAL '36 hours',
   4,
   3,
-  15,
+  11.4,
+  'BLUE',
+  20,
+  100,
   'SCHEDULED',
   'Taking Quezon Ave -> España Blvd -> Lerma -> Quezon Bridge -> Mapúa Intramuros. Please be at your stop 5 mins early.'
 ),
--- Sample Trip 2: Departing 12 hours from now (demonstrates 24-hour rule rejection on booking)
 (
   'bbbb2222-2222-2222-2222-222222222222',
   '33333333-3333-3333-3333-333333333333',
@@ -98,13 +101,15 @@ INSERT INTO trips (
   NOW() + INTERVAL '12 hours',
   3,
   3,
+  7.8,
+  'BLUE',
   20,
+  100,
   'SCHEDULED',
   'Taking Gil Puyat -> Taft Ave -> Padre Burgos -> Intramuros. Booking window closed (<24h).'
 )
 ON CONFLICT (id) DO NOTHING;
 
--- Along-the-way pick-up points for Trip 1 (SM North -> Mapúa Intramuros)
 INSERT INTO pickup_points (id, trip_id, label, address, lat, lng, sequence_order, estimated_offset_minutes)
 VALUES
   ('c1111111-1111-1111-1111-111111111111', 'aaaa1111-1111-1111-1111-111111111111', 'MRT Quezon Ave Station', 'EDSA cor. Quezon Ave, Quezon City', 14.6426, 121.0386, 1, 10),
@@ -112,7 +117,6 @@ VALUES
   ('c3333333-3333-3333-3333-333333333333', 'aaaa1111-1111-1111-1111-111111111111', 'UST España Gate 2', 'España Blvd, Sampaloc, Manila', 14.6095, 120.9896, 3, 32)
 ON CONFLICT DO NOTHING;
 
--- Along-the-way pick-up points for Trip 2 (Makati -> Mapúa Intramuros)
 INSERT INTO pickup_points (id, trip_id, label, address, lat, lng, sequence_order, estimated_offset_minutes)
 VALUES
   ('d1111111-1111-1111-1111-111111111111', 'bbbb2222-2222-2222-2222-222222222222', 'LRT Gil Puyat Station', 'Taft Ave cor. Sen. Gil Puyat Ave, Pasay', 14.5542, 120.9972, 1, 12),
@@ -120,30 +124,34 @@ VALUES
   ('d3333333-3333-3333-3333-333333333333', 'bbbb2222-2222-2222-2222-222222222222', 'UN Avenue LRT Station', 'Taft Ave cor. United Nations Ave, Ermita', 14.5825, 120.9846, 3, 27)
 ON CONFLICT DO NOTHING;
 
--- Seeded Booking for Juan on Trip 1 (booked >24h ahead)
 INSERT INTO bookings (
-  id, trip_id, rider_id, pickup_point_id, seats_booked, tokens_escrowed, status, booked_at
+  id, trip_id, rider_id, pickup_point_id, seats_booked, distance_km, ticket_color, tickets_escrowed, payout_php, completion_pin, status, booked_at
 ) VALUES (
   'e1111111-1111-1111-1111-111111111111',
   'aaaa1111-1111-1111-1111-111111111111',
   '22222222-2222-2222-2222-222222222222',
   'c2222222-2222-2222-2222-222222222222',
   1,
-  15,
+  4.9,
+  'GREEN',
+  10,
+  50,
+  '4829',
   'CONFIRMED',
   NOW()
 )
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO token_transactions (user_id, counterparty_id, trip_id, booking_id, tx_type, amount, balance_after, description)
+INSERT INTO ticket_transactions (user_id, counterparty_id, trip_id, booking_id, tx_type, ticket_color, amount, balance_after, description)
 VALUES (
   '22222222-2222-2222-2222-222222222222',
   '11111111-1111-1111-1111-111111111111',
   'aaaa1111-1111-1111-1111-111111111111',
   'e1111111-1111-1111-1111-111111111111',
   'BOOKING_ESCROW',
-  -15,
-  85,
-  'Escrowed 15 Cardinal Tokens for ride from Welcome Rotonda to Mapúa Intramuros'
+  'GREEN',
+  -10,
+  90,
+  'Held 10 Green Tickets (Short Distance, 4.9 km) for ride from Welcome Rotonda to Mapúa Intramuros'
 )
 ON CONFLICT DO NOTHING;

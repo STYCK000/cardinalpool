@@ -1,9 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-// Pure business-rule mirrors for zero-dependency verification under Node 18+
 const MIN_ADVANCE_BOOKING_MS = 24 * 60 * 60 * 1000;
 const MAPUA_INTRAMUROS = { lat: 14.5902, lng: 120.9787 };
+
+const TICKET_TIERS = [
+  { color: 'GREEN', label: 'Short Distance', minKm: 0, maxKm: 5, ticketCost: 10, payoutPhp: 50 },
+  { color: 'BLUE', label: 'Medium Distance', minKm: 5, maxKm: 12, ticketCost: 20, payoutPhp: 100 },
+  { color: 'GOLD', label: 'Long Distance', minKm: 12, maxKm: null, ticketCost: 35, payoutPhp: 175 },
+];
+
+function getTicketTierByDistance(distanceKm) {
+  const d = Math.max(0, distanceKm);
+  return TICKET_TIERS.find((t) => t.maxKm === null || d <= t.maxKm) ?? TICKET_TIERS[TICKET_TIERS.length - 1];
+}
 
 function validateMapuaEmail(email) {
   const normalized = String(email || '').trim().toLowerCase();
@@ -61,4 +71,13 @@ test('Distance & ETA Geometry: Welcome Rotonda to Mapúa Intramuros is ~3.9 km',
   const welcomeRotonda = { lat: 14.6182, lng: 121.0002 };
   const km = haversineKm(welcomeRotonda, MAPUA_INTRAMUROS);
   assert.ok(km > 3.0 && km < 5.0, `Expected ~3.9km, got ${km.toFixed(2)}km`);
+});
+
+test('Distance-Based Color-Coded Ticket Tiers assign Green/Blue/Gold accurately', () => {
+  assert.equal(getTicketTierByDistance(3.2).color, 'GREEN');
+  assert.equal(getTicketTierByDistance(5.0).color, 'GREEN');
+  assert.equal(getTicketTierByDistance(8.5).color, 'BLUE');
+  assert.equal(getTicketTierByDistance(12.0).color, 'BLUE');
+  assert.equal(getTicketTierByDistance(15.4).color, 'GOLD');
+  assert.equal(getTicketTierByDistance(15.4).payoutPhp, 175);
 });

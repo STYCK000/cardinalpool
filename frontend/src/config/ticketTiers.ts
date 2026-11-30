@@ -1,0 +1,87 @@
+export type TicketColor = 'GREEN' | 'BLUE' | 'GOLD';
+
+export interface TicketTierConfig {
+  color: TicketColor;
+  name: string;
+  label: string;
+  distanceBracket: string;
+  minKm: number;
+  maxKm: number | null;
+  ticketCost: number;
+  payoutPhp: number;
+  badgeClass: string;
+  dotClass: string;
+  borderClass: string;
+  surfaceClass: string;
+}
+
+export const TICKET_TIERS: readonly TicketTierConfig[] = [
+  {
+    color: 'GREEN',
+    name: 'Green Ticket',
+    label: 'Short Distance',
+    distanceBracket: '0 – 5 km',
+    minKm: 0,
+    maxKm: 5,
+    ticketCost: 10,
+    payoutPhp: 50,
+    badgeClass: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 ring-1 ring-emerald-500/30',
+    dotClass: 'bg-emerald-500',
+    borderClass: 'border-emerald-200 dark:border-emerald-800/60',
+    surfaceClass: 'bg-emerald-50/70 dark:bg-emerald-950/30',
+  },
+  {
+    color: 'BLUE',
+    name: 'Blue Ticket',
+    label: 'Medium Distance',
+    distanceBracket: '5 – 12 km',
+    minKm: 5,
+    maxKm: 12,
+    ticketCost: 20,
+    payoutPhp: 100,
+    badgeClass: 'bg-sky-500/15 text-sky-800 dark:text-sky-300 ring-1 ring-sky-500/30',
+    dotClass: 'bg-sky-500',
+    borderClass: 'border-sky-200 dark:border-sky-800/60',
+    surfaceClass: 'bg-sky-50/70 dark:bg-sky-950/30',
+  },
+  {
+    color: 'GOLD',
+    name: 'Gold Ticket',
+    label: 'Long Distance',
+    distanceBracket: '12+ km',
+    minKm: 12,
+    maxKm: null,
+    ticketCost: 35,
+    payoutPhp: 175,
+    badgeClass: 'bg-amber-500/15 text-amber-900 dark:text-amber-300 ring-1 ring-amber-500/35',
+    dotClass: 'bg-amber-500',
+    borderClass: 'border-amber-200 dark:border-amber-800/60',
+    surfaceClass: 'bg-amber-50/70 dark:bg-amber-950/30',
+  },
+] as const;
+
+export function getTicketTierByDistance(distanceKm: number): TicketTierConfig {
+  const safe = Number.isFinite(distanceKm) ? Math.max(0, distanceKm) : 0;
+  return (
+    TICKET_TIERS.find((t) => t.maxKm === null || safe <= t.maxKm) ??
+    TICKET_TIERS[TICKET_TIERS.length - 1]
+  );
+}
+
+export function getTicketTierByColor(color: string | null | undefined): TicketTierConfig {
+  return TICKET_TIERS.find((t) => t.color === color) ?? TICKET_TIERS[0];
+}
+
+export function estimateRoadDistanceKm(
+  a: { lat: number; lng: number },
+  b: { lat: number; lng: number }
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  const straightKm = 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+  return Number((straightKm * 1.28).toFixed(1));
+}

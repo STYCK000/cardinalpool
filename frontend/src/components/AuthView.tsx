@@ -3,7 +3,7 @@ import {
   CalendarClock,
   Car,
   ChevronDown,
-  Coins,
+  Ticket,
   Eye,
   EyeOff,
   GraduationCap,
@@ -143,9 +143,9 @@ export const AuthView: React.FC = () => {
       body: 'Seats are booked at least 24 hours before departure.',
     },
     {
-      Icon: Coins,
+      Icon: Ticket,
       title: 'No cash needed',
-      body: 'Pay with Cardinal tokens. Every new account starts with 100.',
+      body: 'Pay with color-coded distance tickets. Every new account starts with 100.',
     },
   ];
 
@@ -256,7 +256,7 @@ export const AuthView: React.FC = () => {
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               {isRegister
-                ? 'New accounts start with 100 free tokens.'
+                ? 'New accounts start with 100 free tickets.'
                 : 'Sign in with your Mapúa email to find or post a ride.'}
             </p>
           </div>

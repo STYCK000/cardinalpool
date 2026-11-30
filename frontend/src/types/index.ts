@@ -1,6 +1,10 @@
+import { TicketColor } from '../config/ticketTiers';
+
+export type { TicketColor };
 export type UniversityRole = 'STUDENT' | 'FACULTY';
 export type UserMode = 'RIDER' | 'DRIVER';
 export type TripStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
+export type PayoutRequestStatus = 'PENDING' | 'VERIFIED' | 'DISPENSED';
 
 export interface UserProfile {
   id: string;
@@ -11,8 +15,9 @@ export interface UserProfile {
   university_id_number: string;
   active_mode: UserMode;
   can_drive: boolean;
+  is_admin?: boolean;
   email_verified: boolean;
-  token_balance: number;
+  ticket_balance: number;
   vehicle_make?: string | null;
   vehicle_model?: string | null;
   vehicle_color?: string | null;
@@ -77,7 +82,15 @@ export interface TripBookingItem {
   pickup_lat: number;
   pickup_lng: number;
   seats_booked: number;
-  tokens_escrowed: number;
+  distance_km?: number;
+  ticket_color?: TicketColor;
+  tickets_escrowed: number;
+  payout_php?: number;
+  completion_pin?: string | null;
+  rider_confirmed?: boolean;
+  driver_redeemed?: boolean;
+  payout_request_id?: string | null;
+  payout_status?: PayoutRequestStatus | null;
   status: string;
   booked_at: string;
   origin_name?: string;
@@ -111,7 +124,10 @@ export interface Trip {
   departure_time: string;
   total_seats: number;
   available_seats: number;
-  token_cost: number;
+  distance_km?: number;
+  ticket_color?: TicketColor;
+  ticket_cost: number;
+  payout_php?: number;
   status: TripStatus;
   notes?: string | null;
   route_geojson?: {
@@ -127,24 +143,99 @@ export interface Trip {
   booking_window_reason?: string | null;
 }
 
-export interface TokenTransaction {
+export interface TicketTransaction {
   id: string;
-  tx_type: 'WELCOME_BONUS' | 'BOOKING_ESCROW' | 'TRIP_PAYOUT' | 'BOOKING_REFUND' | 'ADMIN_ADJUSTMENT';
+  tx_type:
+    | 'WELCOME_BONUS'
+    | 'BOOKING_ESCROW'
+    | 'TRIP_PAYOUT'
+    | 'BOOKING_REFUND'
+    | 'ADMIN_ADJUSTMENT'
+    | 'PAYOUT_DISPENSED';
+  ticket_color?: TicketColor | null;
   amount: number;
   balance_after: number;
   description: string;
   counterparty_name?: string | null;
   trip_id?: string | null;
   booking_id?: string | null;
+  distance_km?: number | null;
+  payout_php?: number | null;
+  pickup_label?: string | null;
+  pickup_address?: string | null;
+  destination_name?: string | null;
+  payout_status?: PayoutRequestStatus | null;
   created_at: string;
 }
 
+export interface DriverTicketTierBreakdown {
+  color: TicketColor;
+  name: string;
+  label: string;
+  distanceBracket: string;
+  unitTicketCost: number;
+  unitPayoutPhp: number;
+  count: number;
+  ticketCredits: number;
+  cashPhp: number;
+}
+
+export interface PayoutRequestItem {
+  id: string;
+  driver_id: string;
+  driver_name?: string;
+  driver_email?: string;
+  driver_university_id?: string;
+  vehicle_plate_number?: string | null;
+  driver_current_balance?: number;
+  green_count: number;
+  blue_count: number;
+  gold_count: number;
+  total_ticket_cards: number;
+  total_tickets: number;
+  total_cash_php: number;
+  status: PayoutRequestStatus;
+  verified_by_name?: string | null;
+  dispensed_by_name?: string | null;
+  verified_at?: string | null;
+  dispensed_at?: string | null;
+  created_at: string;
+}
+
+export interface WalletTripHistoryItem {
+  booking_id: string;
+  trip_id: string;
+  my_role: 'RIDER' | 'DRIVER';
+  pickup_label: string;
+  pickup_address: string;
+  destination_name: string;
+  departure_time: string;
+  distance_km: number;
+  ticket_color: TicketColor;
+  seats_booked: number;
+  tickets_escrowed: number;
+  payout_php: number;
+  booking_status: string;
+  driver_redeemed: boolean;
+  payout_status?: PayoutRequestStatus | null;
+  counterparty_name: string;
+}
+
 export interface WalletData {
-  tokenBalance: number;
-  escrowedTokens: number;
+  ticketBalance: number;
+  heldTickets: number;
   totalEarned: number;
   totalSpent: number;
-  transactions: TokenTransaction[];
+  driverPayoutSummary: {
+    driverName: string;
+    readyToTurnInCards: number;
+    readyToTurnInCredits: number;
+    readyToDispenseCashPhp: number;
+    breakdown: DriverTicketTierBreakdown[];
+  };
+  payoutRequests: PayoutRequestItem[];
+  tripHistory: WalletTripHistoryItem[];
+  transactions: TicketTransaction[];
 }
 
 export const MAPUA_INTRAMUROS_COORDS: [number, number] = [14.5902, 120.9787];

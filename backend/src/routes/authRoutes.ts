@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { query, withTransaction } from '../config/db';
 import { env } from '../config/env';
-import { STARTING_TOKEN_BALANCE } from '../config/constants';
+import { STARTING_TICKET_BALANCE } from '../config/constants';
 import { AppError } from '../middleware/errorHandler';
 import { requireAuth } from '../middleware/auth';
 import { sendVerificationEmail, validateMapuaEmail } from '../services/emailService';
@@ -35,11 +35,6 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
-/**
- * POST /api/auth/register
- * Registers a Mapúa University student (@mymail.mapua.edu.ph) or faculty (@mapua.edu.ph),
- * grants starting Cardinal Tokens, and sends an institutional email verification link.
- */
 router.post('/register', async (req, res, next) => {
   try {
     const body = registerSchema.parse(req.body);
@@ -58,6 +53,7 @@ router.post('/register', async (req, res, next) => {
       );
     }
 
+    const isAdmin = emailCheck.inferredRole === 'FACULTY';
     const normalizedEmail = body.email.trim().toLowerCase();
     const passwordHash = await bcrypt.hash(body.password, 10);
     const verificationToken = crypto.randomBytes(32).toString('hex');
@@ -80,17 +76,17 @@ router.post('/register', async (req, res, next) => {
       const insertUser = await client.query(
         `INSERT INTO users (
            email, password_hash, full_name, university_role, department,
-           university_id_number, active_mode, can_drive, email_verified,
-           verification_token, verification_token_expires_at, token_balance,
+           university_id_number, active_mode, can_drive, is_admin, email_verified,
+           verification_token, verification_token_expires_at, ticket_balance,
            vehicle_make, vehicle_model, vehicle_color, vehicle_plate_number, vehicle_seat_capacity
          ) VALUES (
            $1, $2, $3, $4, $5,
-           $6, $7, $8, ${requireVerify ? 'FALSE' : 'TRUE'},
-           $9, $10, $11,
-           $12, $13, $14, $15, $16
+           $6, $7, $8, $9, ${requireVerify ? 'FALSE' : 'TRUE'},
+           $10, $11, $12,
+           $13, $14, $15, $16, $17
          )
          RETURNING id, email, full_name, university_role, department, university_id_number,
-                   active_mode, can_drive, email_verified, token_balance`,
+                   active_mode, can_drive, is_admin, email_verified, ticket_balance`,
         [
           normalizedEmail,
           passwordHash,
@@ -100,9 +96,10 @@ router.post('/register', async (req, res, next) => {
           body.universityIdNumber.trim(),
           body.initialMode,
           canDrive,
+          isAdmin,
           verificationToken,
           expiresAt,
-          STARTING_TOKEN_BALANCE,
+          STARTING_TICKET_BALANCE,
           body.vehicle?.make ?? null,
           body.vehicle?.model ?? null,
           body.vehicle?.color ?? null,
@@ -114,29 +111,31 @@ router.post('/register', async (req, res, next) => {
       const user = insertUser.rows[0];
 
       await client.query(
-        `INSERT INTO token_transactions (user_id, tx_type, amount, balance_after, description)
+        `INSERT INTO ticket_transactions (user_id, tx_type, amount, balance_after, description)
          VALUES ($1, 'WELCOME_BONUS', $2, $2, $3)`,
         [
           user.id,
-          STARTING_TOKEN_BALANCE,
-          `Welcome to CardiRide — ${STARTING_TOKEN_BALANCE} starter Cardinal Tokens`,
+          STARTING_TICKET_BALANCE,
+          `Welcome to CardiRide — ${STARTING_TICKET_BALANCE} starter Cardinal Tickets`,
         ]
       );
 
       return user;
     });
 
-    const mailResult = requireVerify ? await sendVerificationEmail({
-      to: createdUser.email,
-      fullName: createdUser.full_name,
-      token: verificationToken,
-    }) : { verificationUrl: '', delivered: false };
+    const mailResult = requireVerify
+      ? await sendVerificationEmail({
+          to: createdUser.email,
+          fullName: createdUser.full_name,
+          token: verificationToken,
+        })
+      : { verificationUrl: '', delivered: false };
 
     res.status(201).json({
-      message:
-        requireVerify ? 'Registration successful! Please verify your Mapúa University email before signing in.' : 'Registration successful! You can now sign in to CardiRide.',
+      message: requireVerify
+        ? 'Registration successful! Please verify your Mapúa University email before signing in.'
+        : 'Registration successful! You can now sign in to CardiRide.',
       user: createdUser,
-      // Exposed only in development so local testers can verify without external SMTP
       ...(requireVerify && env.nodeEnv !== 'production' ? { devVerificationUrl: mailResult.verificationUrl } : {}),
     });
   } catch (err) {
@@ -144,15 +143,11 @@ router.post('/register', async (req, res, next) => {
   }
 });
 
-/**
- * GET /api/auth/verify-email?token=...
- * Confirms ownership of the Mapúa institutional email address.
- */
 router.get('/verify-email', async (req, res, next) => {
   try {
     const token = String(req.query.token || '').trim();
     if (!token) {
-      throw new AppError(400, 'MISSING_TOKEN', 'Verification token is required.');
+      throw new AppError(400, 'MISSING_TOKEN', 'Verification link code is required.');
     }
 
     const result = await query(
@@ -179,10 +174,6 @@ router.get('/verify-email', async (req, res, next) => {
   }
 });
 
-/**
- * POST /api/auth/login
- * Authenticates verified Mapúa University users and returns a signed JWT.
- */
 router.post('/login', async (req, res, next) => {
   try {
     const body = loginSchema.parse(req.body);
@@ -190,7 +181,7 @@ router.post('/login', async (req, res, next) => {
 
     const result = await query(
       `SELECT id, email, password_hash, full_name, university_role, department,
-              university_id_number, active_mode, can_drive, email_verified, token_balance,
+              university_id_number, active_mode, can_drive, is_admin, email_verified, ticket_balance,
               vehicle_make, vehicle_model, vehicle_color, vehicle_plate_number, vehicle_seat_capacity
        FROM users
        WHERE LOWER(email) = $1`,
@@ -222,28 +213,35 @@ router.post('/login', async (req, res, next) => {
     );
 
     const { password_hash: _omit, ...safeUser } = user;
-    res.json({ token, user: safeUser });
+    res.json({
+      token,
+      user: {
+        ...safeUser,
+        is_admin: Boolean(safeUser.is_admin || safeUser.university_role === 'FACULTY'),
+      },
+    });
   } catch (err) {
     next(err);
   }
 });
 
-/**
- * GET /api/auth/me
- * Returns the authenticated user's full profile and live token balance.
- */
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
     const result = await query(
       `SELECT id, email, full_name, university_role, department, university_id_number,
-              active_mode, can_drive, email_verified, token_balance,
+              active_mode, can_drive, is_admin, email_verified, ticket_balance,
               vehicle_make, vehicle_model, vehicle_color, vehicle_plate_number, vehicle_seat_capacity,
               created_at
        FROM users WHERE id = $1`,
       [req.user!.id]
     );
 
-    res.json({ user: result.rows[0] });
+    const row = result.rows[0];
+    res.json({
+      user: row
+        ? { ...row, is_admin: Boolean(row.is_admin || row.university_role === 'FACULTY') }
+        : null,
+    });
   } catch (err) {
     next(err);
   }
