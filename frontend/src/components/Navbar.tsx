@@ -252,17 +252,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </div>
 
                   {/* Mobile mode switch inside menu */}
-                  <div className="border-b border-slate-200 px-2 py-2 sm:hidden">
-                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="border-b border-slate-200 px-2 py-2.5 sm:hidden">
+                    <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                       Active mode
                     </div>
-                    <div className="grid grid-cols-2 gap-1 rounded-full border border-slate-200 bg-surface-2 p-0.5 text-xs font-semibold">
+                    <div className="grid grid-cols-2 gap-1 rounded-full border border-slate-200 bg-surface-2 p-1 text-xs font-semibold">
                       {(['RIDER', 'DRIVER'] as const).map((m) => (
                         <button
                           key={m}
                           type="button"
                           onClick={() => handleSelectMode(m)}
-                          className={`rounded-full py-1 ${
+                          className={`rounded-full py-2 transition ${
                             shownMode === m ? 'bg-thumb text-slate-900 shadow-thumb' : 'text-slate-500'
                           }`}
                         >
@@ -280,7 +280,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         setMenuOpen(false);
                         onSelectTab('profile');
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
                     >
                       <User className="h-4 w-4 text-slate-400" />
                       Profile, Vehicle &amp; Ratings
@@ -294,7 +294,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           setMenuOpen(false);
                           onSelectTab('admin');
                         }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
                       >
                         <ShieldCheck className="h-4 w-4 text-[#9E1B22]" />
                         Admin Console &amp; Dispense
@@ -305,7 +305,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       type="button"
                       role="menuitem"
                       onClick={() => setPreference(resolved === 'dark' ? 'light' : 'dark')}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
                     >
                       {resolved === 'dark' ? (
                         <Sun className="h-4 w-4 text-gold-400" />
@@ -321,7 +321,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       type="button"
                       role="menuitem"
                       onClick={() => {}}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
                     >
                       <HelpCircle className="h-4 w-4 text-slate-400" />
                       Help Center &amp; Support
@@ -333,7 +333,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         setMenuOpen(false);
                         onSelectTab('about');
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
                     >
                       <Info className="h-4 w-4 text-slate-400" />
                       About Us
@@ -375,7 +375,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         aria-label="Primary"
         className="glass fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-5 items-end">
+        <div className="mx-auto grid max-w-md grid-cols-5 items-end px-1">
           {mobileTabs.slice(0, 2).map(({ id, label, Icon, hasLiveDot }) => {
             const active = activeTab === id;
             return (
@@ -384,10 +384,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={() => onSelectTab(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10px] font-medium transition-colors duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#9E1B22] ${
+                className={`relative flex flex-col items-center gap-0.5 rounded-xl pb-1.5 pt-2 text-[10px] font-medium transition-colors duration-200 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]/60 ${
                   active ? 'text-[#9E1B22] dark:text-[#F26C5C]' : 'text-slate-400'
                 }`}
               >
+                {active && (
+                  <span
+                    aria-hidden
+                    className="absolute top-0.5 h-0.5 w-6 rounded-full bg-gradient-to-r from-[#C82E36] to-[#8C151C]"
+                  />
+                )}
                 <span className="relative">
                   <Icon
                     className={`h-[21px] w-[21px] transition-transform duration-200 ${active ? 'scale-105' : ''}`}
@@ -402,7 +408,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             );
           })}
 
-          {/* Center 5th Action Button */}
+          {/* Center 5th Action Button with Cardinal Maroon Gradient */}
           {(() => {
             const canPost = Boolean(user.can_drive || user.active_mode === 'DRIVER');
             const showLiveAction = !canPost && liveRideCount > 0;
@@ -413,10 +419,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={onCenterAction}
                 aria-label={canPost ? 'Post a trip' : showLiveAction ? 'Track live ride' : 'Set up driver profile'}
-                className="group relative flex flex-col items-center gap-0.5 pb-1.5 pt-1 text-[10px] font-semibold text-[#9E1B22] transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#9E1B22] dark:text-[#F26C5C]"
+                className="group relative flex flex-col items-center gap-0.5 rounded-xl pb-1.5 pt-1 text-[10px] font-semibold text-[#9E1B22] transition active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]/60 dark:text-[#F26C5C]"
               >
-                <span className="relative -mt-4 flex h-11 w-11 items-center justify-center rounded-full bg-[#9E1B22] text-[#EDE8E0] shadow-card ring-4 ring-paper transition duration-200 group-hover:bg-[#B2222A]">
-                  <CenterIcon className="h-5 w-5" strokeWidth={2.2} />
+                <span className="relative -mt-4 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-[#C82E36] via-[#9E1B22] to-[#650E14] text-[#EDE8E0] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_6px_18px_rgba(158,27,34,0.45)] ring-4 ring-paper transition duration-200 group-hover:from-[#D4363E] group-hover:to-[#781219] group-active:scale-95">
+                  <CenterIcon className="h-5 w-5" strokeWidth={2.3} />
                   {showLiveAction && (
                     <span className="live-dot absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#9E1B22]" />
                   )}
@@ -434,10 +440,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                 type="button"
                 onClick={() => onSelectTab(id)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[10px] font-medium transition-colors duration-200 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#9E1B22] ${
+                className={`relative flex flex-col items-center gap-0.5 rounded-xl pb-1.5 pt-2 text-[10px] font-medium transition-colors duration-200 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]/60 ${
                   active ? 'text-[#9E1B22] dark:text-[#F26C5C]' : 'text-slate-400'
                 }`}
               >
+                {active && (
+                  <span
+                    aria-hidden
+                    className="absolute top-0.5 h-0.5 w-6 rounded-full bg-gradient-to-r from-[#C82E36] to-[#8C151C]"
+                  />
+                )}
                 <span className="relative">
                   <Icon
                     className={`h-[21px] w-[21px] transition-transform duration-200 ${active ? 'scale-105' : ''}`}

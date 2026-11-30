@@ -212,22 +212,26 @@ export const ProfileSettings: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <div className={`${cardCls} flex flex-wrap items-center gap-4 p-5 sm:p-6`}>
-        <div
-          aria-hidden
-          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#9E1B22]/40 bg-[#0A0909] font-display text-xl font-bold text-[#F5B841]"
-        >
-          {initials || 'M'}
+      <div className={`${cardCls} flex flex-col gap-3.5 p-5 sm:flex-row sm:items-center sm:p-6`}>
+        <div className="flex min-w-0 flex-1 items-center gap-3.5">
+          <div
+            aria-hidden
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-[#9E1B22]/40 bg-gradient-to-br from-[#201012] via-[#120C0C] to-[#0A0909] font-display text-xl font-bold text-[#F5B841]"
+          >
+            {initials || 'M'}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h1 className="break-words text-xl font-bold tracking-[-0.025em] text-slate-900">
+              {user.full_name}
+            </h1>
+            <p className="truncate text-sm text-slate-500">{user.email}</p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {user.university_role === 'FACULTY' ? 'Faculty' : 'Student'} · ID{' '}
+              <span className="font-mono">{user.university_id_number}</span>
+            </p>
+          </div>
         </div>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-xl font-bold tracking-[-0.025em] text-slate-900">{user.full_name}</h1>
-          <p className="truncate text-sm text-slate-500">{user.email}</p>
-          <p className="mt-0.5 text-xs text-slate-500">
-            {user.university_role === 'FACULTY' ? 'Faculty' : 'Student'} Â· ID{' '}
-            <span className="font-mono">{user.university_id_number}</span>
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
           {user.email_verified ? (
             <Pill tone="green">
               <UserCheck className="h-3.5 w-3.5" />
@@ -645,7 +649,7 @@ export const ProfileSettings: React.FC = () => {
               Your CardiRide Rating
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              Verified ratings from fellow MapÃºa riders and drivers after completed trips.
+              Verified ratings from fellow Mapúa riders and drivers after completed trips.
             </p>
           </div>
           <div className="flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-50 px-3.5 py-2">
@@ -709,7 +713,7 @@ export const ProfileSettings: React.FC = () => {
                 </div>
                 {rev.comment && <p className="text-slate-600">{rev.comment}</p>}
                 <div className="text-[11px] text-slate-400">
-                  {rev.origin_name} Â· {new Date(rev.created_at).toLocaleDateString()}
+                  {rev.origin_name} · {new Date(rev.created_at).toLocaleDateString()}
                 </div>
               </div>
             ))}

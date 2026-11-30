@@ -193,7 +193,7 @@
   backdrop-filter: saturate(160%) blur(20px);
 }
 
-/* Subtle 35mm analog film grain â€” strictly for hero & auth atmospheric surfaces */
+/* Subtle 35mm analog film grain — strictly for hero & auth atmospheric surfaces */
 .editorial-grain {
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
   background-size: 180px 180px;
@@ -359,9 +359,9 @@
   animation: live-dot 1.8s ease-out infinite;
 }
 
-/* Obsidian dark map tiles */
-.dark .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) brightness(0.84) contrast(1.04) saturate(0.55);
+/* Obsidian dark map controls & popups (CARTO Dark Matter tiles are natively dark) */
+.dark .leaflet-container {
+  background: #0e0d0d;
 }
 .dark .leaflet-popup-content-wrapper,
 .dark .leaflet-popup-tip {

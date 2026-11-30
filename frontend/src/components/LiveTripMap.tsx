@@ -337,16 +337,16 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = fals
 
   const journeyHeadline =
     trip.status === 'COMPLETED'
-      ? 'Arrived at MapÃºa Intramuros'
+      ? 'Arrived at Mapúa Intramuros'
       : trip.status === 'CANCELLED'
         ? 'Trip cancelled'
         : trip.status === 'IN_PROGRESS'
           ? myBooking?.status === 'BOARDED'
-            ? 'On the way to MapÃºa Intramuros'
+            ? 'On the way to Mapúa Intramuros'
             : myBooking
               ? `Driver heading to ${myBooking.pickup_label}`
-              : 'Trip live Â· En route to MapÃºa Intramuros'
-          : `Scheduled Â· ${new Date(trip.departure_time).toLocaleString(undefined, {
+              : 'Trip live · En route to Mapúa Intramuros'
+          : `Scheduled · ${new Date(trip.departure_time).toLocaleString(undefined, {
               weekday: 'short',
               month: 'short',
               day: 'numeric',
@@ -372,7 +372,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = fals
               {trip.vehicle_plate_number && (
                 <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-surface-2 px-2 py-0.5 font-mono text-[11px] text-slate-800">
                   <Car className="h-3 w-3 text-amber-600 dark:text-[#F5B841]" />
-                  {trip.vehicle_color} {trip.vehicle_make} Â· {trip.vehicle_plate_number}
+                  {trip.vehicle_color} {trip.vehicle_make} · {trip.vehicle_plate_number}
                 </span>
               )}
             </div>
@@ -399,7 +399,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = fals
             <div className="border-l border-slate-200 pl-4 sm:pl-6">
               <div className="flex items-center gap-1 text-[11px] text-slate-500">
                 <Navigation className="h-3.5 w-3.5 text-amber-600 dark:text-[#F5B841]" />
-                To MapÃºa Intramuros
+                To Mapúa Intramuros
               </div>
               <div className="font-display text-2xl font-bold tabular-nums text-amber-700 dark:text-[#F5B841]">
                 {campusEta?.driverToCampusMinutes ?? '--'}{' '}
@@ -546,7 +546,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = fals
 
             <Marker position={MAPUA_INTRAMUROS_COORDS} icon={campusIcon}>
               <Popup>
-                <strong>MapÃºa University Intramuros</strong>
+                <strong>Mapúa University Intramuros</strong>
                 <br />
                 658 Muralla St, Intramuros, Manila
               </Popup>
@@ -690,8 +690,8 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = fals
                           <div className="flex items-center gap-1 text-[11px] text-slate-500">
                             <MapPin className="h-3 w-3 text-gold-400" />
                             <span>
-                              {b.pickup_sequence ? `Stop ${b.pickup_sequence} Â· ` : ''}
-                              {b.pickup_label} Â· {b.seats_booked} seat(s)
+                              {b.pickup_sequence ? `Stop ${b.pickup_sequence} · ` : ''}
+                              {b.pickup_label} · {b.seats_booked} seat(s)
                             </span>
                           </div>
                           {isDriver && b.status === 'CONFIRMED' && (
@@ -747,7 +747,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = fals
                   className={`${btn('primary', 'sm')} w-full`}
                 >
                   {completingTrip && <Spinner className="h-3.5 w-3.5" />}
-                  Arrived at MapÃºa â€” Claim Tickets
+                  Arrived at Mapúa — Claim Tickets
                 </button>
               )}
             </section>

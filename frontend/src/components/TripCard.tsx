@@ -143,8 +143,8 @@ export const TripCard: React.FC<TripCardProps> = ({
               {trip.origin_name}
             </h3>
             <p className="mt-0.5 text-[13px] text-slate-500">
-              to MapÃºa Intramuros
-              {trip.distance_km ? ` Â· ${Number(trip.distance_km).toFixed(1)} km route` : ''}
+              to Mapúa Intramuros
+              {trip.distance_km ? ` · ${Number(trip.distance_km).toFixed(1)} km route` : ''}
             </p>
           </div>
 
@@ -201,7 +201,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                 {trip.driver_rating_count ? ` (${trip.driver_rating_count})` : ''}
               </span>
             )}
-            <span className="text-slate-300">Â·</span>
+            <span className="text-slate-300">·</span>
             <span>
               {trip.vehicle_color} {trip.vehicle_make} {trip.vehicle_model}
             </span>
@@ -224,7 +224,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Pill tone="amber">{totalHeldTickets} tickets held</Pill>
                   {totalEstimatedCashPhp > 0 && (
-                    <Pill tone="green">â‚±{totalEstimatedCashPhp.toLocaleString()} payout value</Pill>
+                    <Pill tone="green">₱{totalEstimatedCashPhp.toLocaleString()} payout value</Pill>
                   )}
                 </div>
               )}
@@ -262,13 +262,13 @@ export const TripCard: React.FC<TripCardProps> = ({
                       {b.rider_department && (
                         <div className="text-xs text-slate-500">
                           {b.rider_department}
-                          {b.rider_university_id ? ` Â· ID ${b.rider_university_id}` : ''}
+                          {b.rider_university_id ? ` · ID ${b.rider_university_id}` : ''}
                         </div>
                       )}
                       <div className="flex items-start gap-1.5 pt-0.5 text-xs font-semibold text-slate-900">
                         <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-400" />
                         <span>
-                          {b.pickup_sequence ? `Stop ${b.pickup_sequence} Â· ` : ''}
+                          {b.pickup_sequence ? `Stop ${b.pickup_sequence} · ` : ''}
                           {b.pickup_label}
                           {b.distance_km ? ` (${Number(b.distance_km).toFixed(1)} km)` : ''}
                           {b.pickup_address && (
@@ -453,7 +453,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                       )}
                     </div>
                     <div className="truncate text-[11px] text-slate-500">
-                      {stop.address} Â· ~{stopKm} km to campus
+                      {stop.address} · ~{stopKm} km to campus
                     </div>
                   </div>
                   <span className="shrink-0 text-xs font-medium tabular-nums text-slate-500">
@@ -468,7 +468,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                 <span className="h-3 w-3 rounded-full bg-[#9E1B22] ring-4 ring-[#9E1B22]/20" />
               </span>
               <div className="min-w-0">
-                <div className="text-sm font-semibold text-slate-900">MapÃºa Intramuros</div>
+                <div className="text-sm font-semibold text-slate-900">Mapúa Intramuros</div>
                 <div className="text-[11px] text-slate-500">Final stop</div>
               </div>
             </div>

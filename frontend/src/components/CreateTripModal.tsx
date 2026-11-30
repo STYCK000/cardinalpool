@@ -1,15 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, Polyline, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import { ArrowDown, ArrowUp, Clock, Crosshair, Loader2, MapPin, Navigation, Route, Search, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Clock, Crosshair, Loader2, MapPin, Navigation, Route, Trash2, X } from 'lucide-react';
 import { MAPUA_INTRAMUROS_COORDS } from '../types';
 import { apiRequest } from '../services/api';
-import { fetchRoadRoute, GeoPlace, reverseGeocode, searchPlaces } from '../services/geo';
+import { fetchRoadRoute, GeoPlace, reverseGeocode } from '../services/geo';
 import { BaseTiles, campusIcon, routeStyles, startIcon, stopIcon } from './MapKit';
 import { Spinner, btn, inputCls, labelCls } from './ui';
 import { getTicketTierByDistance } from '../config/ticketTiers';
 import { TicketBadge, TicketTierLegend } from './TicketBadge';
 import { DateTimePicker } from './DateTimePicker';
+import { LocationSearchField } from './LocationSearchField';
 
 interface DraftPickup {
   label: string;
@@ -59,12 +60,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
     lng: 121.0305,
   });
   const [originQuery, setOriginQuery] = useState('SM City North EDSA');
-  const [originResults, setOriginResults] = useState<GeoPlace[]>([]);
-  const [searchingOrigin, setSearchingOrigin] = useState(false);
-
   const [pickupQuery, setPickupQuery] = useState('');
-  const [pickupResults, setPickupResults] = useState<GeoPlace[]>([]);
-  const [searchingPickup, setSearchingPickup] = useState(false);
 
   const [mapPinMode, setMapPinMode] = useState<'PICKUP' | 'START'>('PICKUP');
   const [resolvingPin, setResolvingPin] = useState(false);
@@ -75,7 +71,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
   const [pickups, setPickups] = useState<DraftPickup[]>([
     {
       label: 'Welcome Rotonda',
-      address: 'Quezon Ave cor. EspaÃ±a Blvd, Manila',
+      address: 'Quezon Ave cor. España Blvd, Manila',
       lat: 14.6182,
       lng: 121.0002,
       estimatedOffsetMinutes: 18,
@@ -94,38 +90,6 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (originQuery.trim() === origin.name || originQuery.trim().length < 3) {
-      setOriginResults([]);
-      return;
-    }
-    const timer = window.setTimeout(async () => {
-      setSearchingOrigin(true);
-      try {
-        setOriginResults(await searchPlaces(originQuery));
-      } finally {
-        setSearchingOrigin(false);
-      }
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [originQuery, origin.name]);
-
-  useEffect(() => {
-    if (pickupQuery.trim().length < 3) {
-      setPickupResults([]);
-      return;
-    }
-    const timer = window.setTimeout(async () => {
-      setSearchingPickup(true);
-      try {
-        setPickupResults(await searchPlaces(pickupQuery));
-      } finally {
-        setSearchingPickup(false);
-      }
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [pickupQuery]);
 
   useEffect(() => {
     let active = true;
@@ -164,7 +128,6 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
   const handleSelectOrigin = (place: GeoPlace) => {
     setOrigin(place);
     setOriginQuery(place.name);
-    setOriginResults([]);
   };
 
   const handleAddPickupFromSearch = (place: GeoPlace) => {
@@ -179,7 +142,6 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
       },
     ]);
     setPickupQuery('');
-    setPickupResults([]);
   };
 
   const handleMapClick = async (lat: number, lng: number) => {
@@ -269,9 +231,6 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
     };
   }, []);
 
-  const dropdownCls =
-    'absolute z-20 left-0 right-0 mt-1.5 max-h-52 overflow-y-auto rounded-xl border border-slate-200 bg-surface shadow-lift animate-fade-in divide-y divide-slate-200';
-
   return (
     <div
       className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-md animate-overlay-in"
@@ -286,12 +245,12 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
         }}
       >
         <div className="w-full max-w-6xl overflow-hidden rounded-t-[26px] border border-slate-200 bg-surface shadow-lift animate-sheet-in sm:rounded-[26px]">
-          <div className="flex items-start justify-between gap-4 border-b border-[#9E1B22]/30 bg-[#0A0909] px-5 py-4 text-[#EDE8E0] sm:px-6">
+          <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-surface px-5 py-4 text-slate-900 sm:px-6">
             <div>
-              <h2 id="create-trip-title" className="font-display text-lg font-bold tracking-[-0.02em]">
-                Post a ride to MapÃºa Intramuros
+              <h2 id="create-trip-title" className="font-display text-lg font-bold tracking-[-0.02em] text-slate-900">
+                Post a ride to Mapúa Intramuros
               </h2>
-              <p className="mt-0.5 text-xs text-[#A8A097]">
+              <p className="mt-0.5 text-xs text-slate-500">
                 Search for a landmark or tap the map to set your start and pick-up stops.
               </p>
             </div>
@@ -299,7 +258,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="rounded-full p-1.5 text-[#A8A097] transition hover:bg-white/10 hover:text-[#EDE8E0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
             >
               <X className="h-5 w-5" />
             </button>
@@ -328,7 +287,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                     type="button"
                     onClick={() => setMapPinMode(mapPinMode === 'START' ? 'PICKUP' : 'START')}
                     aria-pressed={mapPinMode === 'START'}
-                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition duration-150 active:scale-95 ${
+                    className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition duration-150 active:scale-95 ${
                       mapPinMode === 'START'
                         ? 'bg-emerald-600 text-white'
                         : 'border border-emerald-500/30 bg-emerald-50 text-emerald-800'
@@ -338,37 +297,17 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                     {mapPinMode === 'START' ? 'Tap the map' : 'Pin on map'}
                   </button>
                 </div>
-                <div className="relative">
-                  <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                  <input
-                    id="trip-origin"
-                    type="text"
-                    required
-                    autoComplete="off"
-                    value={originQuery}
-                    onChange={(e) => setOriginQuery(e.target.value)}
-                    placeholder="Search a mall, street or landmark"
-                    className={`${inputCls} pl-10 pr-10`}
-                  />
-                  {searchingOrigin && <Spinner className="absolute right-3.5 top-3 h-4 w-4 text-slate-400" />}
-                </div>
+                <LocationSearchField
+                  id="trip-origin"
+                  required
+                  value={originQuery}
+                  selectedName={origin.name}
+                  onChange={setOriginQuery}
+                  onSelect={handleSelectOrigin}
+                  onPinOnMap={() => setMapPinMode('START')}
+                  placeholder="Search a mall, street, or landmark"
+                />
                 <p className="mt-1.5 truncate text-[11px] text-slate-500">{origin.address}</p>
-
-                {originResults.length > 0 && (
-                  <div className={dropdownCls}>
-                    {originResults.map((place, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => handleSelectOrigin(place)}
-                        className="w-full px-3.5 py-2.5 text-left transition-colors hover:bg-surface-2"
-                      >
-                        <div className="text-sm font-semibold text-slate-900">{place.name}</div>
-                        <div className="truncate text-xs text-slate-500">{place.address}</div>
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
 
               {/* Pick-up stops */}
@@ -380,35 +319,15 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                   </label>
                   <span className="text-[11px] text-slate-500">Search or tap the map</span>
                 </div>
-                <div className="relative">
-                  <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                  <input
-                    id="trip-stop"
-                    type="text"
-                    autoComplete="off"
-                    value={pickupQuery}
-                    onChange={(e) => setPickupQuery(e.target.value)}
-                    placeholder="Add a stop, e.g. UST EspaÃ±a or LRT Vito Cruz"
-                    className={`${inputCls} pl-10 pr-10`}
-                  />
-                  {searchingPickup && <Spinner className="absolute right-3.5 top-3 h-4 w-4 text-slate-400" />}
-                </div>
-
-                {pickupResults.length > 0 && (
-                  <div className={dropdownCls}>
-                    {pickupResults.map((place, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => handleAddPickupFromSearch(place)}
-                        className="w-full px-3.5 py-2.5 text-left transition-colors hover:bg-surface-2"
-                      >
-                        <div className="text-sm font-semibold text-slate-900">{place.name}</div>
-                        <div className="truncate text-xs text-slate-500">{place.address}</div>
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <LocationSearchField
+                  id="trip-stop"
+                  value={pickupQuery}
+                  onChange={setPickupQuery}
+                  onSelect={handleAddPickupFromSearch}
+                  onPinOnMap={() => setMapPinMode('PICKUP')}
+                  anchor={{ lat: origin.lat, lng: origin.lng }}
+                  placeholder="Add a stop, e.g. UST España or LRT Vito Cruz"
+                />
 
                 <ul className="mt-2.5 max-h-60 space-y-2 overflow-y-auto pr-0.5">
                   {pickups.map((stop, idx) => (
@@ -471,14 +390,14 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
               <div className="flex items-center gap-3 rounded-xl border border-cardinal-200 bg-cardinal-50 px-3.5 py-3">
                 <Navigation className="h-4 w-4 shrink-0 text-accent" />
                 <div>
-                  <div className="text-sm font-semibold text-slate-900">MapÃºa University Intramuros</div>
-                  <div className="text-xs text-slate-600">658 Muralla St, Intramuros, Manila Â· Fixed destination</div>
+                  <div className="text-sm font-semibold text-slate-900">Mapúa University Intramuros</div>
+                  <div className="text-xs text-slate-600">658 Muralla St, Intramuros, Manila · Fixed destination</div>
                 </div>
               </div>
 
               {/* Schedule, seats, tier */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="col-span-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
                   <label htmlFor="trip-departure" className={labelCls}>
                     Departure
                   </label>
@@ -516,7 +435,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                     </span>
                   </div>
                   <div className="mt-1 text-[11px] text-slate-500">
-                    {routeDistanceKm > 0 ? `${routeDistanceKm} km` : 'Calculating'} Â· â‚±{computedTier.payoutPhp}/ticket
+                    {routeDistanceKm > 0 ? `${routeDistanceKm} km` : 'Calculating'} · ₱{computedTier.payoutPhp}/ticket
                   </div>
                 </div>
               </div>
@@ -617,7 +536,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
 
                   <Marker position={MAPUA_INTRAMUROS_COORDS} icon={campusIcon}>
                     <Popup>
-                      <strong>MapÃºa University Intramuros</strong>
+                      <strong>Mapúa University Intramuros</strong>
                       <br />
                       658 Muralla St, Intramuros, Manila
                     </Popup>

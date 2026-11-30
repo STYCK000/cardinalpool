@@ -201,7 +201,7 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
               </Marker>
             ))}
             <Marker position={MAPUA_INTRAMUROS_COORDS} icon={campusIcon}>
-              <Popup>MapÃºa University Intramuros</Popup>
+              <Popup>Mapúa University Intramuros</Popup>
             </Marker>
           </MapContainer>
         </div>
@@ -214,19 +214,19 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
                 <TicketBadge color={trip.ticket_color} />
               </div>
               <h3 className="mt-2 font-display text-lg font-bold tracking-[-0.02em] text-slate-900">
-                {trip.origin_name} â†’ MapÃºa Intramuros
+                {trip.origin_name} → Mapúa Intramuros
               </h3>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
                 <span>{trip.driver_name}</span>
                 {trip.driver_avg_rating != null && (
                   <span className="inline-flex items-center gap-0.5 font-semibold text-amber-700">
-                    <span>Â·</span>
+                    <span>·</span>
                     <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
                     {trip.driver_avg_rating.toFixed(1)}
                   </span>
                 )}
                 <span>
-                  Â· {trip.vehicle_color} {trip.vehicle_make} {trip.vehicle_model}
+                  · {trip.vehicle_color} {trip.vehicle_make} {trip.vehicle_model}
                   {trip.vehicle_plate_number ? ` (${trip.vehicle_plate_number})` : ''}
                 </span>
               </p>
@@ -294,8 +294,11 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
                         <span className="truncate">{stop.label}</span>
                         <TicketBadge color={tier.color} />
                       </div>
-                      <div className="truncate text-[11px] text-slate-500">
-                        {stop.address} Â· ~{km} km to campus
+                      <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                        {stop.address}{' '}
+                        <span className="whitespace-nowrap font-medium text-slate-600">
+                          · ~{km} km to campus
+                        </span>
                       </div>
                     </div>
                     <span className="shrink-0 tabular-nums text-slate-500">
@@ -318,12 +321,12 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
                   </span>
                 </div>
                 {maxSeats > 1 && (
-                  <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                  <label className="inline-flex items-center gap-2 font-medium text-slate-700">
                     Seats:
                     <select
                       value={safeSeats}
                       onChange={(e) => setSeatsBooked(Number(e.target.value))}
-                      className="rounded-lg border border-slate-300 bg-surface px-2 py-0.5 text-xs font-semibold text-slate-900"
+                      className="min-h-[38px] rounded-lg border border-slate-300 bg-surface px-3 py-1.5 text-sm font-semibold text-slate-900"
                     >
                       {Array.from({ length: maxSeats }, (_, i) => i + 1).map((n) => (
                         <option key={n} value={n}>
@@ -388,7 +391,7 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
                   ? 'Booking closed (< 12h or full)'
                   : !hasEnoughTickets
                     ? 'Insufficient tickets'
-                    : `Book ${safeSeats > 1 ? `${safeSeats} seats` : 'seat'} Â· ${totalCost} tickets`}
+                    : `Book ${safeSeats > 1 ? `${safeSeats} seats` : 'seat'} · ${totalCost} tickets`}
             </button>
           )}
 
@@ -412,11 +415,11 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-[28px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[32px]">
-            Rides to MapÃºa Intramuros
+            Rides to Mapúa Intramuros
           </h1>
           <p className="mt-1 text-[13.5px] text-slate-500">
-            Book at least <strong className="text-slate-800">12 hours</strong> before departure Â·{' '}
-            <span className="tabular-nums font-semibold text-slate-800">{activeTrips.length}</span> active routes Â·{' '}
+            Book at least <strong className="text-slate-800">12 hours</strong> before departure ·{' '}
+            <span className="tabular-nums font-semibold text-slate-800">{activeTrips.length}</span> active routes ·{' '}
             <span className="tabular-nums font-semibold text-accent">{seatsOpenTotal}</span> open seats
           </p>
         </div>
@@ -575,25 +578,13 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
               return (
                 <article
                   key={trip.id}
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={isSelected}
                   onClick={() => {
                     setSelectedTripId(trip.id);
                     if (window.innerWidth < 1024) {
                       setMobileSheetOpen(true);
                     }
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setSelectedTripId(trip.id);
-                      if (window.innerWidth < 1024) {
-                        setMobileSheetOpen(true);
-                      }
-                    }
-                  }}
-                  className={`${cardCls} cursor-pointer p-4 transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22] ${
+                  className={`${cardCls} cursor-pointer p-4 transition duration-150 ${
                     isSelected
                       ? 'border-[#9E1B22] ring-2 ring-[#9E1B22]/25'
                       : 'hover:border-slate-300'
@@ -666,7 +657,7 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
                           {trip.driver_avg_rating.toFixed(1)}
                         </span>
                       )}
-                      <span className="hidden sm:inline">Â·</span>
+                      <span className="hidden sm:inline">·</span>
                       <span className="hidden items-center gap-1 sm:inline-flex">
                         {Array.from({ length: trip.total_seats }).map((_, i) => (
                           <span
@@ -693,7 +684,7 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
                         Live route and ETA
                       </button>
                       <span className="text-[11px] font-semibold text-accent lg:hidden">
-                        Select stop â†’
+                        Select stop →
                       </span>
                     </div>
                   </div>

@@ -198,7 +198,7 @@ export const WalletDashboard: React.FC = () => {
       )}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div className={`${cardCls} flex flex-col justify-between border-[#9E1B22]/35 p-6`}>
+        <div className={`${cardCls} flex flex-col justify-between border-[#9E1B22]/35 bg-gradient-to-br from-surface via-surface to-[#9E1B22]/[0.07] p-6 dark:to-[#9E1B22]/20`}>
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             Available balance
             <Ticket className="h-5 w-5 text-amber-600 dark:text-[#F5B841]" />
@@ -269,7 +269,7 @@ export const WalletDashboard: React.FC = () => {
                 Driver cash-out
                 {payout.readyToTurnInCards > 0 && (
                   <span className="rounded-full bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                    â‚±{payout.readyToDispenseCashPhp.toLocaleString()}
+                    ₱{payout.readyToDispenseCashPhp.toLocaleString()}
                   </span>
                 )}
               </button>
@@ -338,7 +338,7 @@ export const WalletDashboard: React.FC = () => {
               {confirmingPayout ? (
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-medium text-slate-600">
-                    Submit â‚±{payout.readyToDispenseCashPhp.toLocaleString()} turn-in?
+                    Submit ₱{payout.readyToDispenseCashPhp.toLocaleString()} turn-in?
                   </span>
                   <button
                     type="button"
@@ -389,13 +389,13 @@ export const WalletDashboard: React.FC = () => {
                           {row.count}
                         </span>
                         <span className="text-xs font-medium tabular-nums text-slate-500">
-                          Ã— â‚±{row.unitPayoutPhp}
+                          × ₱{row.unitPayoutPhp}
                         </span>
                       </div>
                       <div className="mt-1 flex items-center justify-between text-xs">
                         <span className="text-slate-500">{row.distanceBracket}</span>
                         <span className="font-semibold tabular-nums text-emerald-700">
-                          â‚±{row.cashPhp.toLocaleString()}
+                          ₱{row.cashPhp.toLocaleString()}
                         </span>
                       </div>
                     </div>
@@ -409,7 +409,7 @@ export const WalletDashboard: React.FC = () => {
                     Total cash ready to dispense
                   </div>
                   <div className="mt-2 font-display text-4xl font-bold tabular-nums tracking-tight text-slate-900">
-                    â‚±{payout.readyToDispenseCashPhp.toLocaleString()}
+                    ₱{payout.readyToDispenseCashPhp.toLocaleString()}
                   </div>
                 </div>
                 <div className="mt-4 space-y-1 border-t border-emerald-500/20 pt-3 text-xs text-slate-600">
@@ -471,7 +471,7 @@ export const WalletDashboard: React.FC = () => {
                           <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
                             <CheckCircle2 className="h-3.5 w-3.5" /> Pending
                           </span>
-                          <span className="text-slate-400">â†’</span>
+                          <span className="text-slate-400">→</span>
                           <span
                             className={`inline-flex items-center gap-1 font-medium ${
                               pr.status === 'VERIFIED' || pr.status === 'DISPENSED'
@@ -486,7 +486,7 @@ export const WalletDashboard: React.FC = () => {
                             )}
                             Verified
                           </span>
-                          <span className="text-slate-400">â†’</span>
+                          <span className="text-slate-400">→</span>
                           <span
                             className={`inline-flex items-center gap-1 font-medium ${
                               pr.status === 'DISPENSED' ? 'text-emerald-700' : 'text-slate-400'
@@ -503,7 +503,7 @@ export const WalletDashboard: React.FC = () => {
 
                         <div className="text-right tabular-nums">
                           <div className="text-sm font-bold text-emerald-700">
-                            â‚±{Number(pr.total_cash_php).toLocaleString()}
+                            ₱{Number(pr.total_cash_php).toLocaleString()}
                           </div>
                           <div className="text-[11px] text-slate-500">{pr.total_ticket_cards} ticket(s)</div>
                         </div>
@@ -533,7 +533,7 @@ export const WalletDashboard: React.FC = () => {
                       {credit ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-slate-900">{tx.description}</div>
+                      <div className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">{tx.description}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                         <Pill tone={credit ? 'green' : tx.tx_type === 'BOOKING_ESCROW' ? 'amber' : 'neutral'}>
                           {TX_LABELS[tx.tx_type] ?? tx.tx_type.replace(/_/g, ' ').toLowerCase()}
@@ -574,7 +574,7 @@ export const WalletDashboard: React.FC = () => {
               <thead className="bg-surface-2 text-[11px] font-semibold text-slate-500">
                 <tr>
                   <th className="px-5 py-3 sm:px-6">Date &amp; Role</th>
-                  <th className="px-4 py-3">Route (Pick-up â†’ Drop-off)</th>
+                  <th className="px-4 py-3">Route (Pick-up → Drop-off)</th>
                   <th className="px-4 py-3">Distance &amp; Ticket</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-5 py-3 text-right sm:px-6">Tickets / Payout</th>
@@ -600,7 +600,7 @@ export const WalletDashboard: React.FC = () => {
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="font-medium text-slate-900">
-                        {item.pickup_label} â†’ MapÃºa Intramuros
+                        {item.pickup_label} → Mapúa Intramuros
                       </div>
                       <div className="max-w-xs truncate text-[11px] text-slate-500">{item.pickup_address}</div>
                     </td>
@@ -629,7 +629,7 @@ export const WalletDashboard: React.FC = () => {
                         {item.my_role === 'DRIVER' ? `+${item.tickets_escrowed}` : `-${item.tickets_escrowed}`} tickets
                       </div>
                       {item.my_role === 'DRIVER' && (
-                        <div className="text-[11px] text-emerald-700">â‚±{Number(item.payout_php || 0).toLocaleString()}</div>
+                        <div className="text-[11px] text-emerald-700">₱{Number(item.payout_php || 0).toLocaleString()}</div>
                       )}
                     </td>
                   </tr>

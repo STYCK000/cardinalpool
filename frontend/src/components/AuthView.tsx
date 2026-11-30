@@ -227,7 +227,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
   const perks = [
     {
       Icon: ShieldCheck,
-      title: 'Verified MapÃºans only',
+      title: 'Verified Mapúans only',
       body: 'Sign up with @mymail.mapua.edu.ph for students or @mapua.edu.ph for faculty.',
     },
     {
@@ -255,14 +255,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
               CardiRide
             </div>
             <div className="mt-1 text-xs text-[#FDFCF9]/80 dark:text-[#A8A097]">
-              MapÃºa University Intramuros
+              Mapúa University Intramuros
             </div>
           </div>
         </div>
 
         <div className="relative my-auto max-w-lg py-8">
           <h1 className="font-display text-[52px] font-bold leading-[0.98] tracking-[-0.04em] text-[#FDFCF9] dark:text-[#EDE8E0] xl:text-[62px]">
-            MapÃºans moving MapÃºans.
+            Mapúans moving Mapúans.
           </h1>
           <p className="mt-5 max-w-md text-[15px] leading-relaxed text-[#FDFCF9]/85 dark:text-[#A8A097]">
             Campus carpooling engineered around verified institutional email, scheduled Manila corridors, and live Intramuros arrival tracking.
@@ -297,7 +297,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
                   </span>
                 </span>
                 <div className="text-xs font-semibold tracking-[-0.01em] text-[#FDE6A2] dark:text-[#F5B841]">
-                  Arriving at MapÃºa University Intramuros
+                  Arriving at Mapúa University Intramuros
                 </div>
               </li>
             </ul>
@@ -331,7 +331,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
                   CardiRide
                 </div>
                 <div className="mt-1 text-[11px] text-[#FDFCF9]/80 dark:text-[#A8A097]">
-                  MapÃºans Moving MapÃºans
+                  Mapúans Moving Mapúans
                 </div>
               </div>
             </div>

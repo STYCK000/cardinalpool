@@ -331,21 +331,21 @@ export const AdminDispensingView: React.FC = () => {
         <div className={`${cardCls} p-5`}>
           <div className="text-xs font-medium text-slate-500">Pending Verification ({summary.pendingCount})</div>
           <div className="mt-2 font-display text-3xl font-bold tabular-nums text-amber-700">
-            â‚±{summary.pendingCashPhp.toLocaleString()}
+            ₱{summary.pendingCashPhp.toLocaleString()}
           </div>
           <p className="mt-1 text-xs text-slate-500">Awaiting ticket count check</p>
         </div>
         <div className={`${cardCls} p-5`}>
           <div className="text-xs font-medium text-slate-500">Verified / Ready to Pay ({summary.verifiedCount})</div>
           <div className="mt-2 font-display text-3xl font-bold tabular-nums text-sky-700 dark:text-sky-300">
-            â‚±{summary.verifiedCashPhp.toLocaleString()}
+            ₱{summary.verifiedCashPhp.toLocaleString()}
           </div>
           <p className="mt-1 text-xs text-slate-500">Verified counts ready for cash release</p>
         </div>
         <div className={`${cardCls} p-5`}>
           <div className="text-xs font-medium text-slate-500">Dispensed Total ({summary.dispensedCount})</div>
           <div className="mt-2 font-display text-3xl font-bold tabular-nums text-emerald-700">
-            â‚±{summary.dispensedCashPhp.toLocaleString()}
+            ₱{summary.dispensedCashPhp.toLocaleString()}
           </div>
           <p className="mt-1 text-xs text-slate-500">Completed payouts deducted from wallets</p>
         </div>
@@ -375,7 +375,7 @@ export const AdminDispensingView: React.FC = () => {
               type="search"
               value={userQuery}
               onChange={(e) => setUserQuery(e.target.value)}
-              placeholder="Filter MapÃºa accounts..."
+              placeholder="Filter Mapúa accounts..."
               className="w-full rounded-full border border-slate-200 bg-surface-2 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#9E1B22] focus:outline-none"
             />
           </div>
@@ -384,7 +384,7 @@ export const AdminDispensingView: React.FC = () => {
         <form onSubmit={handleGrantTickets} className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
           <div className="sm:col-span-5">
             <label htmlFor="admin-user-select" className="mb-1 block text-xs font-medium text-slate-600">
-              MapÃºa account
+              Mapúa account
             </label>
             <select
               id="admin-user-select"
@@ -404,7 +404,7 @@ export const AdminDispensingView: React.FC = () => {
                 })
                 .map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.full_name} ({u.email}) â€” {u.ticket_balance} tickets
+                    {u.full_name} ({u.email}) ” {u.ticket_balance} tickets
                   </option>
                 ))}
             </select>
@@ -519,7 +519,7 @@ export const AdminDispensingView: React.FC = () => {
                       <div className="text-[11px] text-slate-500">
                         {pr.driver_university_id}
                         {pr.vehicle_plate_number ? (
-                          <span className="ml-1.5 font-mono">Â· {pr.vehicle_plate_number}</span>
+                          <span className="ml-1.5 font-mono">· {pr.vehicle_plate_number}</span>
                         ) : null}
                       </div>
                     </td>
@@ -548,10 +548,10 @@ export const AdminDispensingView: React.FC = () => {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-right tabular-nums">
                       <div className="text-sm font-bold text-emerald-700">
-                        â‚±{Number(pr.total_cash_php).toLocaleString()}
+                        ₱{Number(pr.total_cash_php).toLocaleString()}
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        {pr.total_ticket_cards} ticket(s) Â· {pr.total_tickets} credits
+                        {pr.total_ticket_cards} ticket(s) · {pr.total_tickets} credits
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5">
@@ -587,7 +587,7 @@ export const AdminDispensingView: React.FC = () => {
                                 ) : (
                                   <CheckCircle2 className="h-3.5 w-3.5" />
                                 )}
-                                Confirm â‚±{Number(pr.total_cash_php).toLocaleString()}
+                                Confirm ₱{Number(pr.total_cash_php).toLocaleString()}
                               </button>
                               <button
                                 type="button"

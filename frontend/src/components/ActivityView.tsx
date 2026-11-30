@@ -116,7 +116,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
       { label: 'Scheduled', done: true, active: trip.status === 'SCHEDULED' },
       { label: 'Driver en route', done: isLive || isCompleted, active: isLive && !isBoarded },
       { label: 'Picked up', done: isBoarded || isCompleted, active: isLive && isBoarded },
-      { label: 'At MapÃºa', done: isCompleted, active: isCompleted },
+      { label: 'At Mapúa', done: isCompleted, active: isCompleted },
     ];
 
     const activeIdx = Math.max(
@@ -248,7 +248,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                 : '[Preview]';
               return (
                 <option key={t.id} value={t.id}>
-                  {tag} {t.origin_name} Â· {t.status === 'IN_PROGRESS' ? 'LIVE' : 'Scheduled'}
+                  {tag} {t.origin_name} · {t.status === 'IN_PROGRESS' ? 'LIVE' : 'Scheduled'}
                 </option>
               );
             })}
@@ -318,7 +318,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                 </button>
               }
             >
-              Reserve a seat on an upcoming carpool or post your own drive to MapÃºa Intramuros.
+              Reserve a seat on an upcoming carpool or post your own drive to Mapúa Intramuros.
             </EmptyState>
           ) : (
             <>

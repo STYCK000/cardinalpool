@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Marker, Popup, TileLayer } from 'react-leaflet';
 import L from 'leaflet';
+import { useTheme } from '../context/ThemeContext';
 
 const chipIcon = (variant: string, html: string) =>
   L.divIcon({
@@ -142,16 +143,57 @@ export const SmoothCarMarker: React.FC<SmoothCarMarkerProps> = ({
   );
 };
 
-export const BaseTiles: React.FC = () => (
-  <TileLayer
-    attribution="&copy; OpenStreetMap contributors"
-    url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-    maxZoom={19}
-  />
-);
+export const BaseTiles: React.FC = () => {
+  const { resolved } = useTheme();
+  const isDark = resolved === 'dark';
+  const cartoKey = (import.meta.env.VITE_CARTO_API_KEY as string | undefined)?.trim();
 
-/** Luminous warm-bone casing under the Cardinal Maroon trail keeps routes crisp on both obsidian and daylight maps. */
+  if (cartoKey) {
+    const cartoUrl = isDark
+      ? `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`
+      : `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`;
+
+    return (
+      <TileLayer
+        key={`carto-${resolved}`}
+        attribution="&copy; OpenStreetMap contributors &copy; CARTO"
+        url={cartoUrl}
+        subdomains="abcd"
+        maxZoom={20}
+      />
+    );
+  }
+
+  const baseUrl = isDark
+    ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+    : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+
+  const labelsUrl = isDark
+    ? 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'
+    : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}';
+
+  return (
+    <>
+      <TileLayer
+        key={`esri-${resolved}-base`}
+        attribution="Tiles &copy; Esri"
+        url={baseUrl}
+        maxNativeZoom={16}
+        maxZoom={19}
+      />
+      <TileLayer
+        key={`esri-${resolved}-labels`}
+        url={labelsUrl}
+        maxNativeZoom={16}
+        maxZoom={19}
+        opacity={0.92}
+      />
+    </>
+  );
+};
+
+/** Luminous warm-bone casing under the Cardinal Maroon trail keeps routes crisp on both Dark Matter and Voyager maps. */
 export const routeStyles = {
-  casing: { color: '#EDE8E0', weight: 9, opacity: 0.92 },
-  line: { color: '#9E1B22', weight: 5, opacity: 1 },
+  casing: { color: '#EDE8E0', weight: 8, opacity: 0.85, lineCap: 'round' as const, lineJoin: 'round' as const },
+  line: { color: '#9E1B22', weight: 5, opacity: 1, lineCap: 'round' as const, lineJoin: 'round' as const },
 };

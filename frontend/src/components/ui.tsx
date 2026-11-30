@@ -7,7 +7,7 @@ const btnBase =
   'inline-flex items-center justify-center gap-2 rounded-full font-semibold tracking-[-0.015em] transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-500 focus-visible:ring-offset-2 focus-visible:ring-offset-paper disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100';
 
 const BTN_VARIANTS = {
-  primary: `${btnBase} bg-[#9E1B22] text-[#EDE8E0] hover:bg-[#B2222A] active:bg-[#7F141A]`,
+  primary: `${btnBase} bg-gradient-to-b from-[#B5252D] to-[#8C151C] text-[#EDE8E0] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_2px_8px_rgba(158,27,34,0.28)] hover:from-[#C42D35] hover:to-[#9B1A22] active:from-[#83131A] active:to-[#6E0F15]`,
   secondary: `${btnBase} border border-slate-200 bg-surface-2 text-slate-900 hover:bg-surface-3`,
   success: `${btnBase} bg-emerald-600 text-white hover:bg-emerald-500 focus-visible:ring-emerald-500`,
   danger: `${btnBase} border border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/20`,
@@ -17,7 +17,7 @@ const BTN_VARIANTS = {
 } as const;
 
 const BTN_SIZES = {
-  sm: 'px-3.5 py-1.5 text-[13px]',
+  sm: 'px-3.5 py-2 text-[13px]',
   md: 'px-5 py-2.5 text-[14px]',
 } as const;
 
@@ -55,7 +55,7 @@ export const CrimsonTrails: React.FC<{ variant?: 'auth' | 'hero'; className?: st
         }}
       />
 
-      {/* Diffused atmospheric glows â€” same spatial placement in both Dark and Light */}
+      {/* Diffused atmospheric glows — same spatial placement in both Dark and Light */}
       <div
         className={
           variant === 'auth'

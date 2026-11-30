@@ -44,11 +44,11 @@ export const RatingModal: React.FC<RatingModalProps> = ({
     setError(null);
 
     const combinedComment = [
-      selectedTags.length > 0 ? selectedTags.join(' Â· ') : '',
+      selectedTags.length > 0 ? selectedTags.join(' · ') : '',
       comment.trim(),
     ]
       .filter(Boolean)
-      .join(' â€” ');
+      .join(' — ');
 
     try {
       const res = await apiRequest<{ message: string }>('/ratings', {

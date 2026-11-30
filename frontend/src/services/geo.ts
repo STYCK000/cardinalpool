@@ -3,6 +3,9 @@ export interface GeoPlace {
   address: string;
   lat: number;
   lng: number;
+  category?: string;
+  type?: string;
+  distanceKm?: number;
 }
 
 export interface RoadRouteResult {
@@ -14,20 +17,94 @@ export interface RoadRouteResult {
 
 // Metro Manila bounding box bias (left, top, right, bottom)
 const METRO_MANILA_VIEWBOX = '120.85,14.82,121.22,14.35';
+const MAPUA_ANCHOR = { lat: 14.5902, lng: 120.9787 };
+
+export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return Number((R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1));
+}
+
+export const POPULAR_MANILA_PLACES: GeoPlace[] = [
+  {
+    name: 'SM City North EDSA',
+    address: 'North Ave cor. EDSA, Bagong Pag-asa, Quezon City, Metro Manila',
+    lat: 14.6565,
+    lng: 121.0305,
+    category: 'shop',
+    type: 'mall',
+  },
+  {
+    name: 'Welcome Rotonda',
+    address: 'Quezon Ave cor. España Blvd, Sampaloc, Manila, Metro Manila',
+    lat: 14.6182,
+    lng: 121.0002,
+    category: 'highway',
+    type: 'junction',
+  },
+  {
+    name: 'UST España Gate',
+    address: 'España Blvd, Sampaloc, Manila, 1008 Metro Manila',
+    lat: 14.6095,
+    lng: 120.9896,
+    category: 'amenity',
+    type: 'university',
+  },
+  {
+    name: 'LRT Gil Puyat / Buendia',
+    address: 'Taft Ave cor. Sen. Gil J. Puyat Ave, Pasay, Metro Manila',
+    lat: 14.5542,
+    lng: 120.9972,
+    category: 'railway',
+    type: 'station',
+  },
+  {
+    name: 'Ayala Triangle Gardens',
+    address: 'Paseo de Roxas cor. Makati Ave, Makati, Metro Manila',
+    lat: 14.5567,
+    lng: 121.0235,
+    category: 'leisure',
+    type: 'park',
+  },
+  {
+    name: 'PITX — Parañaque Integrated Terminal',
+    address: '1 Kennedy Rd, Tambo, Parañaque, 1701 Metro Manila',
+    lat: 14.5105,
+    lng: 120.9916,
+    category: 'amenity',
+    type: 'bus_station',
+  },
+  {
+    name: 'Alabang Town Center',
+    address: 'Alabang–Zapote Rd, Ayala Alabang, Muntinlupa, Metro Manila',
+    lat: 14.4241,
+    lng: 121.0289,
+    category: 'shop',
+    type: 'mall',
+  },
+];
 
 /**
  * Searches real places/landmarks/streets in Metro Manila & the Philippines
- * (Google Maps-style autocomplete using OpenStreetMap Nominatim — no API key needed).
+ * (Grab-style autocomplete with category metadata & distance from anchor).
  */
-export async function searchPlaces(query: string): Promise<GeoPlace[]> {
+export async function searchPlaces(
+  query: string,
+  anchor: { lat: number; lng: number } = MAPUA_ANCHOR
+): Promise<GeoPlace[]> {
   const trimmed = query.trim();
-  if (trimmed.length < 3) return [];
+  if (trimmed.length < 2) return [];
 
   const params = new URLSearchParams({
     q: trimmed,
     format: 'jsonv2',
     addressdetails: '1',
-    limit: '6',
+    limit: '8',
     countrycodes: 'ph',
     viewbox: METRO_MANILA_VIEWBOX,
     bounded: '0',
@@ -43,20 +120,29 @@ export async function searchPlaces(query: string): Promise<GeoPlace[]> {
     display_name: string;
     lat: string;
     lon: string;
+    category?: string;
+    type?: string;
     address?: Record<string, string>;
   }>;
 
-  return items.map((item) => {
-    const parts = item.display_name.split(',').map((s) => s.trim());
-    const name = item.name?.trim() || parts[0] || 'Selected Location';
-    const address = parts.slice(0, 4).join(', ');
-    return {
-      name,
-      address,
-      lat: Number(item.lat),
-      lng: Number(item.lon),
-    };
-  });
+  return items
+    .map((item) => {
+      const lat = Number(item.lat);
+      const lng = Number(item.lon);
+      const parts = item.display_name.split(',').map((s) => s.trim());
+      const name = item.name?.trim() || parts[0] || 'Selected Location';
+      const address = parts.slice(parts[0] === name ? 1 : 0, 5).join(', ') || item.display_name;
+      return {
+        name,
+        address,
+        lat,
+        lng,
+        category: item.category,
+        type: item.type,
+        distanceKm: haversineKm(anchor.lat, anchor.lng, lat, lng),
+      };
+    })
+    .sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
 }
 
 /**

@@ -192,7 +192,7 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver }
                 type="button"
                 disabled={sending}
                 onClick={() => sendMessage(chip)}
-                className="rounded-full border border-slate-200 bg-surface-2 px-3 py-1 text-[12px] font-medium text-slate-600 transition hover:border-[#9E1B22]/50 hover:text-slate-900 active:scale-95"
+                className="rounded-full border border-slate-200 bg-surface-2 px-3 py-1.5 text-[12px] font-medium text-slate-600 transition hover:border-[#9E1B22]/50 hover:text-slate-900 active:scale-95"
               >
                 {chip}
               </button>
@@ -208,12 +208,8 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver }
               maxLength={500}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder={
-                isDriver
-                  ? 'Message riders (e.g. "Passing Welcome Rotonda")...'
-                  : 'Message driver (e.g. "At the gate in red")...'
-              }
-              className="flex-1 rounded-full border border-slate-300 bg-surface-2 px-4 py-2 text-base text-slate-900 placeholder:text-slate-400 transition focus:border-[#9E1B22] focus:outline-none focus:ring-2 focus:ring-[#9E1B22]/25 sm:text-[13px]"
+              placeholder={isDriver ? 'Message riders...' : 'Message driver...'}
+              className="min-w-0 flex-1 rounded-full border border-slate-300 bg-surface-2 px-4 py-2.5 text-base text-slate-900 placeholder:text-slate-400 transition focus:border-[#9E1B22] focus:outline-none focus:ring-2 focus:ring-[#9E1B22]/25 sm:text-[13px]"
             />
             <button
               type="submit"
