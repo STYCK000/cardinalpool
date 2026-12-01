@@ -268,6 +268,28 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [banner]);
 
+  const handleOpenChatDrawer = useCallback((tripId?: string | null) => {
+    setChatDrawerTripId(tripId ?? null);
+    setChatDrawerOpen(true);
+    if (tripId) {
+      setUnreadChatByTrip((prev) => {
+        if (!prev[tripId]) return prev;
+        const copy = { ...prev };
+        delete copy[tripId];
+        return copy;
+      });
+    }
+  }, []);
+
+  const handleMarkTripRead = useCallback((tripId: string) => {
+    setUnreadChatByTrip((prev) => {
+      if (!prev[tripId]) return prev;
+      const copy = { ...prev };
+      delete copy[tripId];
+      return copy;
+    });
+  }, []);
+
   if (loading) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-paper">
@@ -429,27 +451,6 @@ export default function App() {
     (liveBooking && trips.find((t) => t.id === liveBooking.trip_id)) || liveDriven || null;
   const liveRideCount = (liveBooking ? 1 : 0) + (liveDriven && liveDriven.id !== liveBooking?.trip_id ? 1 : 0);
 
-  const handleOpenChatDrawer = useCallback((tripId?: string | null) => {
-    setChatDrawerTripId(tripId ?? null);
-    setChatDrawerOpen(true);
-    if (tripId) {
-      setUnreadChatByTrip((prev) => {
-        if (!prev[tripId]) return prev;
-        const copy = { ...prev };
-        delete copy[tripId];
-        return copy;
-      });
-    }
-  }, []);
-
-  const handleMarkTripRead = useCallback((tripId: string) => {
-    setUnreadChatByTrip((prev) => {
-      if (!prev[tripId]) return prev;
-      const copy = { ...prev };
-      delete copy[tripId];
-      return copy;
-    });
-  }, []);
 
   const totalUnreadChats = Object.values(unreadChatByTrip).reduce((sum, n) => sum + n, 0);
 
