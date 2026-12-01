@@ -1,130 +1,132 @@
+@import './styles/apple-hig-theme.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /*
- * CardiRide Night-Drive Editorial Design System
- * Dark-first Obsidian (#0A0909) with Warm Bone (#EDE8E0) & Cardinal Red (#9E1B22),
- * plus an optional high-contrast Warm Limestone Daylight palette (#F4F1EA).
+ * CardiRide — Apple HIG + Liquid Glass ("Luminous Campus Transit")
+ * Light: Grouped Canvas (#F2F2F7) + Elevated White (#FFFFFF) + Mapúa Cardinal (#B91C1C)
+ * Dark: OLED True Black (#000000) + Elevated Slate (#1C1C1E) + Cardinal Luminous (#E5484D)
  */
 @layer base {
   :root {
     color-scheme: light;
-    --paper: 244 241 234;
-    --surface: 253 252 249;
-    --surface-2: 235 230 221;
-    --surface-3: 224 218 207;
-    --thumb: 253 252 249;
-    --accent: 158 27 34;
-    --accent-ink: 184 29 16;
-    --bone: 18 16 16;
-    --ash: 92 84 77;
+    --paper: 242 242 247;
+    --surface: 255 255 255;
+    --surface-2: 242 242 247;
+    --surface-3: 229 229 234;
+    --thumb: 255 255 255;
+    --accent: 185 28 28;
+    --accent-ink: 185 28 28;
+    --bone: 29 29 31;
+    --ash: 92 92 97;
 
-    --slate-50: 238 234 226;
-    --slate-100: 229 224 215;
-    --slate-200: 212 205 194;
-    --slate-300: 188 180 169;
-    --slate-400: 130 121 112;
-    --slate-500: 94 86 79;
-    --slate-600: 74 67 61;
-    --slate-700: 52 47 43;
-    --slate-800: 32 28 26;
-    --slate-900: 18 16 16;
-    --slate-950: 10 9 9;
+    --slate-50: 242 242 247;
+    --slate-100: 229 229 234;
+    --slate-200: 209 209 214;
+    --slate-300: 199 199 204;
+    --slate-400: 142 142 147;
+    --slate-500: 92 92 97;
+    --slate-600: 72 72 74;
+    --slate-700: 58 58 60;
+    --slate-800: 44 44 46;
+    --slate-900: 29 29 31;
+    --slate-950: 0 0 0;
 
-    --cardinal-50: 253 240 238;
-    --cardinal-100: 250 220 216;
-    --cardinal-200: 244 185 178;
+    --cardinal-50: 254 242 242;
+    --cardinal-100: 254 226 226;
+    --cardinal-200: 254 202 202;
 
-    --amber-50: 254 247 224;
-    --amber-200: 245 215 130;
-    --amber-700: 161 98 7;
-    --amber-800: 133 77 14;
-    --amber-900: 113 63 18;
-    --rose-50: 254 239 240;
-    --rose-200: 250 198 202;
-    --rose-700: 184 29 16;
-    --rose-800: 153 27 27;
-    --emerald-50: 233 250 242;
-    --emerald-100: 204 244 225;
-    --emerald-200: 158 232 199;
-    --emerald-700: 4 120 87;
-    --emerald-800: 6 95 70;
-    --emerald-900: 6 78 59;
-    --red-50: 254 240 239;
-    --red-200: 249 194 190;
-    --red-600: 158 27 34;
-    --red-700: 184 29 16;
+    --amber-50: 255 251 235;
+    --amber-200: 253 230 138;
+    --amber-700: 180 83 9;
+    --amber-800: 146 64 14;
+    --amber-900: 120 53 15;
+    --rose-50: 255 241 242;
+    --rose-200: 254 205 211;
+    --rose-700: 215 0 21;
+    --rose-800: 159 18 57;
+    --emerald-50: 237 250 240;
+    --emerald-100: 209 250 229;
+    --emerald-200: 167 243 208;
+    --emerald-700: 36 138 61;
+    --emerald-800: 20 82 36;
+    --emerald-900: 10 46 20;
+    --red-50: 254 242 242;
+    --red-200: 254 202 202;
+    --red-600: 185 28 28;
+    --red-700: 153 27 27;
 
-    --shadow-card: 0 0 0 1px rgba(18, 16, 16, 0.08), 0 4px 18px rgba(18, 16, 16, 0.04);
-    --shadow-lift: 0 0 0 1px rgba(18, 16, 16, 0.1), 0 14px 36px rgba(18, 16, 16, 0.14);
-    --shadow-thumb: 0 1px 3px rgba(18, 16, 16, 0.12), 0 0 0 1px rgba(18, 16, 16, 0.05);
+    --shadow-card: var(--hig-shadow-card);
+    --shadow-lift: var(--hig-shadow-sheet);
+    --shadow-thumb: 0 2px 8px rgba(0, 0, 0, 0.08), 0 0.5px 1px rgba(0, 0, 0, 0.06);
 
-    --glass-bg: rgba(244, 241, 234, 0.84);
-    --map-bg: #e8e4da;
-    --hairline: rgba(18, 16, 16, 0.1);
-    --trail-glow-a: #f5b841;
-    --trail-glow-b: #e85a34;
+    --glass-bg: var(--hig-glass-bg);
+    --map-bg: #e8e8ed;
+    --hairline: var(--hig-separator);
+    --trail-glow-a: #F59E0B;
+    --trail-glow-b: #B91C1C;
   }
 
-  /* Obsidian Night-Drive (Default) */
+  /* Apple HIG OLED Dark Mode */
   .dark {
     color-scheme: dark;
-    --paper: 10 9 9;
-    --surface: 19 17 17;
-    --surface-2: 26 23 23;
-    --surface-3: 36 32 32;
-    --thumb: 46 40 39;
-    --accent: 158 27 34;
-    --accent-ink: 242 108 92;
-    --bone: 237 232 224;
-    --ash: 168 160 151;
+    --paper: 0 0 0;
+    --surface: 28 28 30;
+    --surface-2: 44 44 46;
+    --surface-3: 58 58 60;
+    --thumb: 58 58 60;
+    --accent: 185 28 28;
+    --accent-ink: 229 72 77;
+    --bone: 245 245 247;
+    --ash: 174 174 178;
 
-    --slate-50: 25 22 22;
-    --slate-100: 33 29 29;
-    --slate-200: 48 42 41;
-    --slate-300: 68 60 58;
-    --slate-400: 132 123 116;
-    --slate-500: 168 160 151;
-    --slate-600: 196 189 180;
-    --slate-700: 216 210 202;
-    --slate-800: 228 223 215;
-    --slate-900: 237 232 224;
-    --slate-950: 250 247 242;
+    --slate-50: 28 28 30;
+    --slate-100: 44 44 46;
+    --slate-200: 56 56 58;
+    --slate-300: 72 72 74;
+    --slate-400: 142 142 147;
+    --slate-500: 174 174 178;
+    --slate-600: 199 199 204;
+    --slate-700: 209 209 214;
+    --slate-800: 229 229 234;
+    --slate-900: 245 245 247;
+    --slate-950: 255 255 255;
 
-    --cardinal-50: 42 16 14;
-    --cardinal-100: 68 21 17;
-    --cardinal-200: 106 31 24;
+    --cardinal-50: 56 19 22;
+    --cardinal-100: 82 24 28;
+    --cardinal-200: 118 34 38;
 
-    --amber-50: 42 30 12;
-    --amber-200: 94 67 21;
-    --amber-700: 248 201 92;
-    --amber-800: 248 201 92;
-    --amber-900: 253 230 162;
-    --rose-50: 48 16 18;
-    --rose-200: 102 30 34;
-    --rose-700: 252 165 165;
-    --rose-800: 254 202 202;
-    --emerald-50: 12 36 27;
-    --emerald-100: 15 50 37;
-    --emerald-200: 22 79 58;
-    --emerald-700: 110 231 183;
-    --emerald-800: 167 243 208;
-    --emerald-900: 209 250 229;
-    --red-50: 46 15 14;
-    --red-200: 100 28 24;
-    --red-600: 242 108 92;
-    --red-700: 252 165 165;
+    --amber-50: 48 34 10;
+    --amber-200: 102 72 16;
+    --amber-700: 255 214 10;
+    --amber-800: 255 214 10;
+    --amber-900: 254 240 138;
+    --rose-50: 54 16 20;
+    --rose-200: 112 28 36;
+    --rose-700: 255 69 58;
+    --rose-800: 255 150 144;
+    --emerald-50: 12 42 22;
+    --emerald-100: 16 58 30;
+    --emerald-200: 24 88 46;
+    --emerald-700: 48 209 88;
+    --emerald-800: 118 232 146;
+    --emerald-900: 196 248 209;
+    --red-50: 54 16 20;
+    --red-200: 112 28 36;
+    --red-600: 229 72 77;
+    --red-700: 255 130 134;
 
-    --shadow-card: 0 0 0 1px rgba(237, 232, 224, 0.075), 0 8px 28px rgba(0, 0, 0, 0.52);
-    --shadow-lift: 0 0 0 1px rgba(237, 232, 224, 0.12), 0 20px 56px rgba(0, 0, 0, 0.78);
-    --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(237, 232, 224, 0.09);
+    --shadow-card: var(--hig-shadow-card);
+    --shadow-lift: var(--hig-shadow-sheet);
+    --shadow-thumb: 0 2px 8px rgba(0, 0, 0, 0.45), 0 0.5px 1px rgba(255, 255, 255, 0.08);
 
-    --glass-bg: rgba(10, 9, 9, 0.82);
-    --map-bg: #131111;
-    --hairline: rgba(237, 232, 224, 0.085);
-    --trail-glow-a: #9E1B22;
-    --trail-glow-b: #9e170c;
+    --glass-bg: var(--hig-glass-bg);
+    --map-bg: #0c0c0e;
+    --hairline: var(--hig-separator);
+    --trail-glow-a: #B91C1C;
+    --trail-glow-b: #991B1B;
   }
 }
 
@@ -139,28 +141,29 @@
     text-rendering: optimizeLegibility;
     font-feature-settings: 'kern', 'liga', 'calt';
     overscroll-behavior-y: none;
-    caret-color: #9E1B22;
+    caret-color: var(--hig-accent);
+  }
+  button,
+  a,
+  [role='button'] {
+    touch-action: manipulation;
   }
   h1,
   h2,
   h3 {
     @apply font-display;
-    letter-spacing: -0.032em;
+    letter-spacing: -0.022em;
     text-wrap: balance;
   }
   p {
     text-wrap: pretty;
   }
   ::selection {
-    background: rgba(158, 27, 34, 0.24);
-    color: inherit;
-  }
-  .dark ::selection {
-    background: rgba(158, 27, 34, 0.36);
-    color: #ede8e0;
+    background: var(--hig-accent-tint);
+    color: var(--hig-accent);
   }
   :focus-visible {
-    outline: 2px solid rgba(158, 27, 34, 0.92);
+    outline: 3px solid var(--hig-accent-ring);
     outline-offset: 2px;
     border-radius: 8px;
   }
@@ -186,11 +189,12 @@
   }
 }
 
-/* Frosted obsidian / bone surface used by navigation bars */
+/* Apple HIG Liquid Glass surface used by floating navigation & map chrome */
 .glass {
-  background: var(--glass-bg);
-  -webkit-backdrop-filter: saturate(160%) blur(20px);
-  backdrop-filter: saturate(160%) blur(20px);
+  background: var(--hig-glass-bg);
+  -webkit-backdrop-filter: var(--hig-glass-blur);
+  backdrop-filter: var(--hig-glass-blur);
+  box-shadow: var(--hig-glass-specular);
 }
 
 /* Subtle 35mm analog film grain — strictly for hero & auth atmospheric surfaces */
@@ -412,6 +416,15 @@ html.no-theme-transition *,
 html.no-theme-transition *::before,
 html.no-theme-transition *::after {
   transition: none !important;
+}
+
+/* Hide scrollbars cleanly on mobile horizontal chip rails & iOS scroll wheels */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

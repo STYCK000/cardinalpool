@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" id="theme-color" content="#0A0909" />
+    <meta name="theme-color" id="theme-color" content="#000000" />
     <script>
-      // Default to Obsidian dark mode before first paint; respect explicit saved preference
+      // Default to OLED Dark mode before first paint; respect explicit saved preference
       (function () {
         try {
           var pref = localStorage.getItem('cardiride-theme');
@@ -16,9 +16,10 @@
             (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           var root = document.documentElement;
           root.classList.toggle('dark', dark);
+          root.setAttribute('data-theme', dark ? 'dark' : 'light');
           root.style.colorScheme = dark ? 'dark' : 'light';
           var meta = document.getElementById('theme-color');
-          if (meta) meta.setAttribute('content', dark ? '#0A0909' : '#F4F1EA');
+          if (meta) meta.setAttribute('content', dark ? '#000000' : '#F2F2F7');
         } catch (e) {}
       })();
     </script>

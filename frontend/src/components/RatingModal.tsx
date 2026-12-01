@@ -140,14 +140,14 @@ export const RatingModal: React.FC<RatingModalProps> = ({
             </div>
             <p className="mt-1.5 text-xs font-semibold text-amber-700">
               {activeStars === 5
-                ? 'Excellent!'
+                ? 'Excellent'
                 : activeStars === 4
-                  ? 'Great ride'
+                  ? 'Great Ride'
                   : activeStars === 3
                     ? 'Good'
                     : activeStars === 2
-                      ? 'Could be better'
-                      : 'Poor experience'}
+                      ? 'Fair'
+                      : 'Poor'}
             </p>
           </div>
 

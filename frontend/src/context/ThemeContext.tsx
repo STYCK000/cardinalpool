@@ -5,7 +5,7 @@ export type ResolvedTheme = 'light' | 'dark';
 
 const STORAGE_KEY = 'cardiride-theme';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
-const META_COLOR: Record<ResolvedTheme, string> = { light: '#F4F1EA', dark: '#0A0909' };
+const META_COLOR: Record<ResolvedTheme, string> = { light: '#F2F2F7', dark: '#000000' };
 
 interface ThemeContextValue {
   preference: ThemePreference;
@@ -35,6 +35,7 @@ function applyTheme(resolved: ResolvedTheme) {
 
   root.classList.add('no-theme-transition');
   root.classList.toggle('dark', isDark);
+  root.setAttribute('data-theme', resolved);
   root.style.colorScheme = resolved;
   document.getElementById('theme-color')?.setAttribute('content', META_COLOR[resolved]);
   void root.offsetHeight;

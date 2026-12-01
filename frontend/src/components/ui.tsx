@@ -1,24 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, CheckCircle2, ChevronDown, Loader2, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { AlertTriangle, Check, CheckCircle2, ChevronDown, HelpCircle, Loader2, X } from 'lucide-react';
 
 /* ---------- Shared class recipes ---------- */
 
 const btnBase =
-  'inline-flex items-center justify-center gap-2 rounded-full font-semibold tracking-[-0.015em] transition duration-200 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cardinal-500 focus-visible:ring-offset-2 focus-visible:ring-offset-paper disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100';
+  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full font-semibold tracking-[-0.01em] transition duration-150 ease-hig-snappy active:scale-[0.97] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--hig-accent-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-paper disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100';
 
 const BTN_VARIANTS = {
-  primary: `${btnBase} bg-gradient-to-b from-[#B5252D] to-[#8C151C] text-[#EDE8E0] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_2px_8px_rgba(158,27,34,0.28)] hover:from-[#C42D35] hover:to-[#9B1A22] active:from-[#83131A] active:to-[#6E0F15]`,
-  secondary: `${btnBase} border border-slate-200 bg-surface-2 text-slate-900 hover:bg-surface-3`,
-  success: `${btnBase} bg-emerald-600 text-white hover:bg-emerald-500 focus-visible:ring-emerald-500`,
-  danger: `${btnBase} border border-rose-500/30 bg-rose-500/10 text-rose-700 hover:bg-rose-500/20`,
-  gold: `${btnBase} bg-gold-400 text-[#0A0909] hover:bg-gold-500`,
-  light: `${btnBase} bg-[#EDE8E0] text-[#0A0909] hover:bg-white`,
+  primary: `${btnBase} bg-gradient-to-b from-[#C82626] to-[#991B1B] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.26),0_4px_14px_rgba(185,28,28,0.24)] hover:from-[#B91C1C] hover:to-[#7F1D1D] active:from-[#991B1B] active:to-[#7F1D1D]`,
+  secondary: `${btnBase} border border-[var(--hig-separator)] bg-surface-2 text-slate-900 hover:bg-surface-3`,
+  success: `${btnBase} bg-emerald-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-emerald-500 focus-visible:ring-emerald-500`,
+  danger: `${btnBase} border border-rose-500/30 bg-rose-500/12 text-rose-700 hover:bg-rose-500/20`,
+  gold: `${btnBase} bg-gold-400 text-[#1D1D1F] hover:bg-gold-500`,
+  light: `${btnBase} bg-white text-[#1D1D1F] shadow-hig-card hover:bg-[#F2F2F7]`,
   ghost: `${btnBase} text-slate-500 hover:bg-surface-2 hover:text-slate-900`,
 } as const;
 
 const BTN_SIZES = {
-  sm: 'px-3.5 py-2 text-[13px]',
-  md: 'px-5 py-2.5 text-[14px]',
+  sm: 'min-h-[40px] px-4 py-2 text-[13.5px] sm:min-h-[36px] sm:px-3.5 sm:text-[13px]',
+  md: 'min-h-[44px] px-5 py-2.5 text-[15px]',
 } as const;
 
 export function btn(
@@ -29,11 +30,11 @@ export function btn(
 }
 
 export const inputCls =
-  'w-full rounded-xl border border-slate-300 bg-surface-2 px-4 py-3 text-base text-slate-900 placeholder:text-slate-400 transition duration-200 hover:border-slate-400 focus:border-[#9E1B22] focus:outline-none focus:ring-2 focus:ring-[#9E1B22]/25 disabled:opacity-50 sm:py-2.5 sm:text-[14px]';
+  'w-full min-h-[44px] rounded-[12px] border-[1.5px] border-transparent bg-hig-tertiary px-3.5 py-2.5 text-[15px] text-hig-label placeholder:text-hig-label-secondary transition duration-150 focus:border-hig-accent focus:bg-hig-elevated focus:outline-none focus:ring-[3px] focus:ring-[var(--hig-accent-ring)] disabled:opacity-45';
 
-export const labelCls = 'mb-1.5 block text-xs font-medium tracking-[-0.01em] text-slate-600';
+export const labelCls = 'mb-1.5 block text-[13px] font-medium tracking-[-0.005em] text-slate-600';
 
-export const cardCls = 'rounded-[20px] border border-slate-200/90 bg-surface shadow-card';
+export const cardCls = 'rounded-[16px] border border-[var(--hig-separator)] bg-hig-elevated shadow-hig-card';
 
 /* ---------- Atmospheric Hero & Auth Backdrops ---------- */
 
@@ -262,12 +263,12 @@ export const Pill: React.FC<{
 
 const STATUS_META: Record<string, { label: string; tone: Tone; live?: boolean }> = {
   SCHEDULED: { label: 'Scheduled', tone: 'neutral' },
-  IN_PROGRESS: { label: 'Live now', tone: 'green', live: true },
+  IN_PROGRESS: { label: 'Live Now', tone: 'green', live: true },
   COMPLETED: { label: 'Completed', tone: 'neutral' },
   CANCELLED: { label: 'Cancelled', tone: 'rose' },
   REFUNDED: { label: 'Released', tone: 'sky' },
   CONFIRMED: { label: 'Confirmed', tone: 'cardinal' },
-  BOARDED: { label: 'Picked up', tone: 'green' },
+  BOARDED: { label: 'Picked Up', tone: 'green' },
   PENDING: { label: 'Pending', tone: 'amber' },
   VERIFIED: { label: 'Verified', tone: 'sky' },
   DISPENSED: { label: 'Dispensed', tone: 'green' },
@@ -305,28 +306,33 @@ export const EmptyState: React.FC<{
 export const Toast: React.FC<{
   type: 'success' | 'error';
   text: string;
+  raised?: boolean;
   onClose: () => void;
-}> = ({ type, text, onClose }) => (
-  <div className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex justify-center px-4 md:bottom-8">
+}> = ({ type, text, raised = false, onClose }) => (
+  <div
+    className={`pointer-events-none fixed inset-x-0 z-[60] flex justify-center px-4 md:bottom-8 ${
+      raised ? 'bottom-[152px]' : 'bottom-28'
+    }`}
+  >
     <div
       role={type === 'error' ? 'alert' : 'status'}
-      className={`pointer-events-auto flex max-w-md items-start gap-3 rounded-2xl border px-4 py-3 text-sm shadow-lift backdrop-blur-xl animate-toast-in ${
+      className={`pointer-events-auto flex max-w-md items-start gap-3 rounded-[16px] border px-4 py-3 text-sm shadow-hig-sheet animate-toast-in ${
         type === 'success'
-          ? 'border-slate-200 bg-[#131111]/95 text-[#EDE8E0]'
-          : 'border-rose-500/40 bg-[#2C0B0A]/95 text-[#EDE8E0]'
+          ? 'border-white/15 bg-[#1C1C1E] text-[#F5F5F7]'
+          : 'border-rose-500/40 bg-[#3B1014] text-[#F5F5F7]'
       }`}
     >
       {type === 'success' ? (
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#30D158]" />
       ) : (
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F4897B]" />
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#FF453A]" />
       )}
       <p className="flex-1 leading-snug">{text}</p>
       <button
         type="button"
         onClick={onClose}
-        aria-label="Dismiss message"
-        className="-mr-1 rounded-md p-0.5 text-[#A8A097] transition hover:bg-white/10 hover:text-[#EDE8E0]"
+        aria-label="Dismiss"
+        className="-mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full text-[#AEAEB2] transition hover:bg-white/10 hover:text-white"
       >
         <X className="h-4 w-4" />
       </button>
@@ -419,10 +425,10 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
 
   const triggerVariantCls =
     variant === 'field'
-      ? 'w-full justify-between rounded-xl border bg-surface-2 px-4 py-3 text-left text-base sm:py-2.5 sm:text-[14px]'
+      ? 'w-full min-h-[44px] justify-between rounded-[12px] border-[1.5px] bg-hig-tertiary px-3.5 py-2.5 text-left text-[15px]'
       : variant === 'compact'
-        ? 'justify-between gap-1.5 rounded-lg border bg-surface px-2.5 py-1 text-xs font-semibold'
-        : 'justify-between gap-2 rounded-full border bg-surface px-3.5 py-1.5 text-xs font-semibold';
+        ? 'min-h-[34px] justify-between gap-1.5 rounded-[10px] border bg-hig-elevated px-2.5 py-1 text-xs font-semibold'
+        : 'min-h-[38px] justify-between gap-2 rounded-full border bg-hig-elevated px-3.5 py-1.5 text-[13px] font-semibold';
 
   const menuWidthCls =
     variant === 'field'
@@ -441,12 +447,12 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
         aria-expanded={open}
         aria-label={ariaLabel}
         onClick={toggleOpen}
-        className={`inline-flex items-center text-slate-900 transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D62818] disabled:cursor-not-allowed disabled:opacity-50 ${triggerVariantCls} ${
+        className={`inline-flex cursor-pointer items-center text-slate-900 transition duration-150 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--hig-accent-ring)] disabled:cursor-not-allowed disabled:opacity-45 ${triggerVariantCls} ${
           open
-            ? 'border-[#D62818] ring-2 ring-[#D62818]/20'
+            ? 'border-hig-accent bg-hig-elevated ring-[3px] ring-[var(--hig-accent-ring)]'
             : variant === 'field'
-              ? 'border-slate-300 hover:border-slate-400'
-              : 'border-slate-200 hover:border-slate-300 hover:bg-surface-2/60'
+              ? 'border-transparent hover:border-slate-300'
+              : 'border-[var(--hig-separator)] hover:bg-surface-2'
         }`}
       >
         <span className={`truncate ${selected ? 'text-slate-900' : 'text-slate-400'}`}>
@@ -500,7 +506,7 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
                       </div>
                     )}
                   </div>
-                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-[#D62818]" strokeWidth={2.5} />}
+                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-[#9E1B22]" strokeWidth={2.5} />}
                 </button>
               );
             })
@@ -508,5 +514,126 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
         </div>
       )}
     </div>
+  );
+};
+
+/* ---------- Mobile-First HIG Sheet Drag Handle ---------- */
+
+export const SheetHandle: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <div className={`flex justify-center pb-1 pt-2.5 sm:hidden ${className}`} aria-hidden>
+    <span className="h-1 w-10 rounded-full bg-slate-300/90 dark:bg-slate-600/90" />
+  </div>
+);
+
+/* ---------- Accessible Tap-First Contextual Help Tooltip ---------- */
+
+interface HelpTooltipProps {
+  title: string;
+  content: string;
+  className?: string;
+}
+
+export const HelpTooltip: React.FC<HelpTooltipProps> = ({ title, content, className = '' }) => {
+  const [open, setOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number; placeAbove: boolean } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+
+  const updatePosition = () => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const width = Math.min(264, window.innerWidth - 24);
+    const idealLeft = rect.left + rect.width / 2 - width / 2;
+    const clampedLeft = Math.max(12, Math.min(idealLeft, window.innerWidth - width - 12));
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const placeAbove = spaceBelow < 150 && rect.top > 150;
+    const top = placeAbove ? rect.top - 8 : rect.bottom + 8;
+    setCoords({ top, left: clampedLeft, placeAbove });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    updatePosition();
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    const onScrollOrResize = () => updatePosition();
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('scroll', onScrollOrResize, true);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize, true);
+    };
+  }, [open]);
+
+  return (
+    <span className={`inline-flex items-center ${className}`}>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={`About ${title}`}
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        className="group -m-2 inline-flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-full p-2 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--hig-accent-ring)]"
+      >
+        <span
+          className={`inline-flex h-6 w-6 items-center justify-center rounded-full transition duration-150 ${
+            open
+              ? 'bg-hig-accent-tint text-hig-accent'
+              : 'text-slate-400 group-hover:bg-surface-2 group-hover:text-slate-700'
+          }`}
+        >
+          <HelpCircle className="h-3.5 w-3.5" />
+        </span>
+      </button>
+
+      {open &&
+        coords &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            role="tooltip"
+            style={{
+              top: coords.top,
+              left: coords.left,
+              width: Math.min(276, window.innerWidth - 24),
+              transform: coords.placeAbove ? 'translateY(-100%)' : undefined,
+            }}
+            className="fixed z-[90] rounded-[16px] border border-[var(--hig-separator)] bg-hig-elevated p-3.5 text-left shadow-hig-sheet animate-fade-in"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="font-display text-[13px] font-semibold tracking-[-0.01em] text-hig-label">
+                {title}
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close"
+                className="-mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition hover:bg-surface-2 hover:text-slate-900"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <p className="mt-1 text-[13px] leading-[1.45] text-slate-600">{content}</p>
+          </div>,
+          document.body
+        )}
+    </span>
   );
 };

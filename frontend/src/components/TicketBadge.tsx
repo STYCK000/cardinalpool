@@ -34,32 +34,32 @@ export const TicketTierLegend: React.FC<{ compact?: boolean }> = ({ compact = fa
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-surface-3 hover:text-slate-900"
+          className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-full border border-[var(--hig-separator)] bg-surface-2 px-3 py-1 text-[12px] font-medium text-slate-600 transition hover:bg-surface-3 hover:text-hig-label"
         >
           <HelpCircle className="h-3.5 w-3.5" />
-          Ticket rates
+          Ticket Rates
         </button>
 
         {open && (
-          <div className="absolute right-0 z-30 mt-2 w-72 rounded-2xl border border-slate-200 bg-surface p-3.5 shadow-lift">
-            <div className="mb-2.5 flex items-center justify-between text-xs font-semibold text-slate-900">
+          <div className="absolute right-0 z-30 mt-2 w-72 rounded-[16px] border border-[var(--hig-separator)] bg-hig-elevated p-3.5 shadow-hig-sheet">
+            <div className="mb-2.5 flex items-center justify-between text-[13px] font-semibold text-hig-label">
               <span className="inline-flex items-center gap-1.5">
-                <Ticket className="h-3.5 w-3.5 text-accent" />
-                Color-Coded Ticket Tiers
+                <Ticket className="h-3.5 w-3.5 text-hig-accent" />
+                Distance Ticket Tiers
               </span>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="text-[11px] text-slate-400 hover:text-slate-900"
+                className="cursor-pointer text-[12px] font-semibold text-hig-accent hover:underline"
               >
-                Close
+                Done
               </button>
             </div>
             <ul className="space-y-2">
               {TICKET_TIERS.map((tier) => (
                 <li
                   key={tier.color}
-                  className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs ${tier.borderClass} ${tier.surfaceClass}`}
+                  className={`flex items-center justify-between rounded-[12px] border px-3 py-2 text-xs ${tier.borderClass} ${tier.surfaceClass}`}
                 >
                   <div>
                     <div className="flex items-center gap-1.5 font-semibold text-slate-900">
@@ -73,7 +73,7 @@ export const TicketTierLegend: React.FC<{ compact?: boolean }> = ({ compact = fa
                   <div className="text-right tabular-nums">
                     <div className="font-semibold text-slate-900">{tier.ticketCost} tickets</div>
                     <div className="text-[11px] font-medium text-emerald-700">
-                      ₱{tier.payoutPhp} payout
+                      ₱{tier.payoutPhp} Payout
                     </div>
                   </div>
                 </li>

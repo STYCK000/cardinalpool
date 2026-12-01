@@ -29,7 +29,7 @@ import { formatDepartureCountdown, getTripHeadline } from '../config/tripPolicie
 import { fetchRoadRoute } from '../services/geo';
 import { BaseTiles, campusIcon, routeStyles, startIcon, stopIcon } from './MapKit';
 import { TicketBadge, TicketTierLegend } from './TicketBadge';
-import { EmptyState, Pill, SelectMenu, Skeleton, Spinner, StatusPill, btn, cardCls } from './ui';
+import { EmptyState, Pill, SelectMenu, SheetHandle, Skeleton, Spinner, StatusPill, btn, cardCls } from './ui';
 
 interface RideExploreViewProps {
   trips: Trip[];
@@ -69,14 +69,19 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
   onOpenTripWorkspace,
 }) => {
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
-  const [directionFilter, setDirectionFilter] = useState<'ALL' | TripDirection>(initialDirectionFilter);
+  const [directionFilter, setDirectionFilter] = useState<'ALL' | TripDirection>(
+    initialDirectionFilter === 'FROM_CAMPUS' ? 'TO_CAMPUS' : initialDirectionFilter
+  );
+  const [goingHomeWipNote, setGoingHomeWipNote] = useState(false);
 
   useEffect(() => {
     setSearchQuery(initialSearchQuery);
   }, [initialSearchQuery]);
 
   useEffect(() => {
-    setDirectionFilter(initialDirectionFilter);
+    setDirectionFilter(
+      initialDirectionFilter === 'FROM_CAMPUS' ? 'TO_CAMPUS' : initialDirectionFilter
+    );
   }, [initialDirectionFilter]);
   const [tierFilter, setTierFilter] = useState<'ALL' | TicketColor>('ALL');
   const [openOnly, setOpenOnly] = useState(false);
@@ -269,8 +274,8 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
               onClick={() => onOpenTripWorkspace(trip.id)}
               className={`${btn('secondary', 'sm')} shrink-0 self-start`}
             >
-              <MapPin className="h-3.5 w-3.5 text-accent" />
-              Live route and ETA
+              <MapPin className="h-3.5 w-3.5 text-hig-accent" />
+              Live Route &amp; ETA
             </button>
           </div>
 
@@ -426,12 +431,12 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
             >
               {bookingBusy && <Spinner />}
               {bookingBusy
-                ? 'Booking...'
+                ? 'Reserving…'
                 : !trip.booking_eligible
-                  ? 'Booking closed (< 12h or full)'
+                  ? 'Booking Closed (< 12h or Full)'
                   : !hasEnoughTickets
-                    ? 'Insufficient tickets'
-                    : `Book ${safeSeats > 1 ? `${safeSeats} seats` : 'seat'} · ${totalCost} tickets`}
+                    ? 'Insufficient Tickets'
+                    : `Reserve ${safeSeats > 1 ? `${safeSeats} Seats` : 'Seat'} · ${totalCost} Tickets`}
             </button>
           )}
 
@@ -441,7 +446,7 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
               onClick={() => onOpenTripWorkspace(trip.id)}
               className={`${btn('primary')} w-full`}
             >
-              Manage trip &amp; riders
+              Manage Trip
             </button>
           )}
         </div>
@@ -454,115 +459,115 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
       {/* Compact Dispatch Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-[28px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[32px]">
-            Rides to Mapúa Intramuros
+          <h1 className="hig-large-title text-[28px] text-hig-label sm:text-[34px]">
+            Available Rides
           </h1>
-          <p className="mt-1 text-[13.5px] text-slate-500">
-            Book at least <strong className="text-slate-800">12 hours</strong> before departure ·{' '}
-            <span className="tabular-nums font-semibold text-slate-800">{activeTrips.length}</span> active routes ·{' '}
-            <span className="tabular-nums font-semibold text-accent">{seatsOpenTotal}</span> open seats
+          <p className="mt-1 text-[14px] text-slate-500">
+            Reserve at least <strong className="text-hig-label">12 hours</strong> ahead ·{' '}
+            <span className="tabular-nums font-semibold text-hig-label">{activeTrips.length}</span> routes ·{' '}
+            <span className="tabular-nums font-semibold text-hig-accent">{seatsOpenTotal}</span> open seats
           </p>
         </div>
 
         {isDriverMode && (
           <button type="button" onClick={onPostTrip} className={btn('primary')}>
             <Plus className="h-4 w-4" />
-            Post a trip
+            Post a Trip
           </button>
         )}
       </div>
 
-      {/* Search, Tier, Open-Only & Sort Strip */}
+      {/* Organized Apple HIG Search, Direction & Filter Toolbar */}
       {!loading && activeTrips.length > 0 && (
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative max-w-md flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search origin, pick-up stop, or driver..."
-              aria-label="Filter rides by origin, stop, or driver"
-              className="w-full rounded-full border border-slate-200 bg-surface py-2 pl-10 pr-9 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-[#9E1B22] focus:outline-none focus:ring-2 focus:ring-[#9E1B22]/25"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:text-slate-900"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setTierFilter('ALL')}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                tierFilter === 'ALL'
-                  ? 'bg-slate-900 text-paper'
-                  : 'border border-slate-200 bg-surface text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              All
-            </button>
-            {TICKET_TIERS.map((tier) => {
-              const active = tierFilter === tier.color;
-              return (
+        <div className="space-y-3">
+          {/* Row 1: Search + Direction Segmented Control */}
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search area, stop, or driver"
+                aria-label="Filter rides by area, stop, or driver"
+                className="min-h-[44px] w-full rounded-full border-[1.5px] border-transparent bg-hig-tertiary py-2 pl-10 pr-9 text-[15px] text-hig-label placeholder:text-hig-label-secondary transition duration-150 focus:border-hig-accent focus:bg-hig-elevated focus:outline-none focus:ring-[3px] focus:ring-[var(--hig-accent-ring)]"
+              />
+              {searchQuery && (
                 <button
-                  key={tier.color}
                   type="button"
-                  onClick={() => setTierFilter(active ? 'ALL' : tier.color)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                    active
-                      ? tier.badgeClass
-                      : 'border border-slate-200 bg-surface text-slate-500 hover:text-slate-900'
-                  }`}
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-surface-2 hover:text-hig-label"
                 >
-                  <span className={`h-2 w-2 rounded-full ${tier.dotClass}`} aria-hidden />
-                  {tier.name.replace(' Ticket', '')}
+                  <X className="h-3.5 w-3.5" />
                 </button>
-              );
-            })}
-
-            <div className="inline-flex rounded-full border border-slate-200 bg-surface-2 p-0.5 text-xs font-semibold">
-              {(
-                [
-                  { id: 'ALL', label: 'All rides' },
-                  { id: 'TO_CAMPUS', label: 'To Mapúa' },
-                  { id: 'FROM_CAMPUS', label: 'Going Home' },
-                ] as const
-              ).map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => setDirectionFilter(d.id)}
-                  className={`rounded-full px-3 py-1 transition ${
-                    directionFilter === d.id
-                      ? 'bg-thumb text-slate-900 shadow-thumb'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  {d.label}
-                </button>
-              ))}
+              )}
             </div>
 
-            <button
-              type="button"
-              aria-pressed={openOnly}
-              onClick={() => setOpenOnly((v) => !v)}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                openOnly
-                  ? 'bg-emerald-600 text-white'
-                  : 'border border-slate-200 bg-surface text-slate-600 hover:text-slate-900'
-              }`}
+            <div
+              role="tablist"
+              aria-label="Trip direction"
+              className="grid grid-cols-2 rounded-full bg-hig-tertiary p-1 text-[13px] font-semibold sm:inline-grid sm:shrink-0"
             >
-              Open only
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="true"
+                onClick={() => {
+                  setGoingHomeWipNote(false);
+                  setDirectionFilter('ALL');
+                }}
+                className="min-h-[36px] cursor-pointer whitespace-nowrap rounded-full bg-hig-elevated px-4 py-1 text-hig-label shadow-thumb transition"
+              >
+                To Mapúa
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-disabled="true"
+                onClick={() => setGoingHomeWipNote(true)}
+                className="inline-flex min-h-[36px] cursor-not-allowed items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1 text-slate-400 opacity-75 transition"
+              >
+                <span>Going Home</span>
+                <span className="rounded-full bg-hig-gold-tint px-1.5 py-0.5 text-[10px] font-semibold text-hig-gold">
+                  Soon
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Row 2: Clean Grouped Filter Controls (Tier · Open Only · Sort — fits cleanly on 390px with zero overflow) */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <SelectMenu
+                variant="pill"
+                ariaLabel="Ticket tier filter"
+                value={tierFilter}
+                onChange={(v) => setTierFilter(v as 'ALL' | TicketColor)}
+                options={[
+                  { value: 'ALL', label: 'All Tiers' },
+                  ...TICKET_TIERS.map((tier) => ({
+                    value: tier.color,
+                    label: tier.name.replace(' Ticket', ''),
+                    description: `${tier.distanceBracket} · ${tier.ticketCost} tickets`,
+                  })),
+                ]}
+              />
+
+              <button
+                type="button"
+                aria-pressed={openOnly}
+                onClick={() => setOpenOnly((v) => !v)}
+                className={`min-h-[38px] cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition duration-150 active:scale-[0.97] ${
+                  openOnly
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'border border-[var(--hig-separator)] bg-hig-elevated text-slate-600 hover:bg-surface-2 hover:text-hig-label'
+                }`}
+              >
+                Open Only
+              </button>
+            </div>
 
             <SelectMenu
               variant="pill"
@@ -570,12 +575,31 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
               value={sortBy}
               onChange={(v) => setSortBy(v as SortBy)}
               options={[
-                { value: 'soonest', label: 'Soonest first' },
-                { value: 'cheapest', label: 'Fewest tickets' },
-                { value: 'seats', label: 'Most seats open' },
+                { value: 'soonest', label: 'Soonest' },
+                { value: 'cheapest', label: 'Fewest Tickets' },
+                { value: 'seats', label: 'Most Seats' },
               ]}
             />
           </div>
+        </div>
+      )}
+
+      {goingHomeWipNote && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-3 rounded-[14px] border border-amber-500/30 bg-amber-50 px-4 py-2.5 text-[13px] font-medium text-amber-900 animate-fade-in"
+        >
+          <span>
+            Going Home trips are coming soon. Rides to Mapúa Intramuros are available now.
+          </span>
+          <button
+            type="button"
+            onClick={() => setGoingHomeWipNote(false)}
+            aria-label="Dismiss"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-amber-800/70 hover:bg-amber-200/50 hover:text-amber-900"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
 
@@ -621,11 +645,11 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
               }}
               className={btn('secondary', 'sm')}
             >
-              Reset filters
+              Reset Filters
             </button>
           }
         >
-          Try clearing your search or turning off "Open only" to see all scheduled rides.
+          Clear your search or turn off Open Only to view all scheduled rides.
         </EmptyState>
       ) : (
         <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
@@ -753,11 +777,11 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
                         }}
                         className={btn('secondary', 'sm')}
                       >
-                        <MapPin className="h-3.5 w-3.5 text-accent" />
-                        Live route and ETA
+                        <MapPin className="h-3.5 w-3.5 text-hig-accent" />
+                        Live Route &amp; ETA
                       </button>
-                      <span className="text-[11px] font-semibold text-accent lg:hidden">
-                        Select stop →
+                      <span className="text-[12px] font-semibold text-hig-accent lg:hidden">
+                        Select Stop →
                       </span>
                     </div>
                   </div>
@@ -788,17 +812,20 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
               if (e.target === e.currentTarget) setMobileSheetOpen(false);
             }}
           >
-            <div className="max-h-full w-full overflow-y-auto rounded-t-[26px] border-t border-slate-200 bg-paper px-4 pb-8 shadow-lift animate-sheet-in">
-              <div className="sticky top-0 z-10 -mx-4 mb-3 flex items-center justify-between border-b border-slate-200 bg-paper px-4 py-3">
-                <span className="text-xs font-semibold text-slate-600">Route &amp; Seat Booking</span>
-                <button
-                  type="button"
-                  onClick={() => setMobileSheetOpen(false)}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
-                  aria-label="Close"
-                >
-                  <X className="h-5 w-5" />
-                </button>
+            <div className="max-h-full w-full overflow-y-auto rounded-t-[28px] border-t border-[var(--hig-separator)] bg-paper px-4 pb-8 shadow-hig-sheet animate-sheet-in">
+              <div className="sticky top-0 z-10 -mx-4 mb-3 border-b border-[var(--hig-separator)] bg-paper px-4 pb-2.5">
+                <SheetHandle />
+                <div className="flex items-center justify-between pt-0.5">
+                  <span className="text-[14px] font-semibold text-hig-label">Route &amp; Seat Booking</span>
+                  <button
+                    type="button"
+                    onClick={() => setMobileSheetOpen(false)}
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
+                    aria-label="Close"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
               </div>
               {renderDetailPanel(selectedTrip)}
             </div>

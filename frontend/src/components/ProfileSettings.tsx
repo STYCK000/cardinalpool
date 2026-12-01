@@ -195,7 +195,7 @@ export const ProfileSettings: React.FC = () => {
         body: JSON.stringify(payload),
       });
       await refreshUser();
-      setSavedMsg('Profile and vehicle details updated! You can now switch between Rider and Driver modes.');
+      setSavedMsg('Profile and vehicle details saved.');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -261,12 +261,12 @@ export const ProfileSettings: React.FC = () => {
       {/* Verification Center */}
       <section className={`${cardCls} space-y-4 p-5 sm:p-6`}>
         <div>
-          <h3 className="flex items-center gap-2 text-base font-bold tracking-[-0.02em] text-slate-900">
-            <ShieldCheck className="h-4 w-4 text-accent" />
+          <h3 className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.01em] text-hig-label">
+            <ShieldCheck className="h-4 w-4 text-hig-accent" />
             Verification Center
           </h3>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Verify your Mapúa email, campus ID, and driver license to earn trusted badges across CardiRide. Optional during prototype testing.
+          <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
+            Verify your Mapúa email, campus ID, and driver&apos;s license to show trusted badges on your profile.
           </p>
         </div>
 
@@ -294,14 +294,14 @@ export const ProfileSettings: React.FC = () => {
 
         {/* Email OTP completion if skipped */}
         {!user.email_verified && (
-          <div className="space-y-3 rounded-2xl border border-amber-500/30 bg-amber-50/70 p-4 dark:bg-amber-500/[0.08]">
+          <div className="space-y-3 rounded-[16px] border border-amber-500/30 bg-amber-50/70 p-4 dark:bg-amber-500/[0.08]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+              <div className="flex items-center gap-2 text-[13px] font-semibold text-hig-label">
                 <MailCheck className="h-4 w-4 text-amber-700" />
-                Complete Mapúa email verification
+                Verify Your Mapúa Email
               </div>
               <button type="button" onClick={handleSendEmailOtp} className={btn('secondary', 'sm')}>
-                Send 6-digit code
+                Send 6-Digit Code
               </button>
             </div>
             <form onSubmit={handleVerifyEmailOtp} className="flex flex-wrap items-center gap-2">
@@ -313,7 +313,7 @@ export const ProfileSettings: React.FC = () => {
                 placeholder="Enter 6-digit code"
                 value={otpInput}
                 onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                className="w-40 rounded-xl border border-slate-300 bg-surface px-3 py-1.5 text-center font-mono text-sm font-bold tracking-[0.25em] text-slate-900 focus:border-[#D62818] focus:outline-none"
+                className="min-h-[44px] w-40 rounded-[12px] border-[1.5px] border-transparent bg-hig-elevated px-3 py-1.5 text-center font-mono text-sm font-bold tracking-[0.25em] text-hig-label focus:border-hig-accent focus:outline-none focus:ring-[3px] focus:ring-[var(--hig-accent-ring)]"
               />
               <button
                 type="submit"
@@ -321,7 +321,7 @@ export const ProfileSettings: React.FC = () => {
                 className={btn('primary', 'sm')}
               >
                 {verifyingOtp && <Spinner className="h-3.5 w-3.5" />}
-                Verify email
+                Verify Email
               </button>
             </form>
           </div>
@@ -397,7 +397,7 @@ export const ProfileSettings: React.FC = () => {
                 }}
                 className={btn('secondary', 'sm')}
               >
-                {latestDriverReq?.status === 'REJECTED' ? 'Resubmit license' : 'Verify driver license'}
+                {latestDriverReq?.status === 'REJECTED' ? "Resubmit License" : "Verify Driver's License"}
               </button>
             )}
           </div>
@@ -407,16 +407,16 @@ export const ProfileSettings: React.FC = () => {
         {activeDocForm && (
           <form
             onSubmit={handleSubmitVerification}
-            className="space-y-3 rounded-2xl border border-slate-200 bg-surface-2 p-4 animate-fade-in"
+            className="space-y-3 rounded-[16px] border border-[var(--hig-separator)] bg-surface-2 p-4 animate-fade-in"
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900">
+              <span className="text-[13px] font-semibold text-hig-label">
                 Submit {activeDocForm === 'CAMPUS_ID' ? 'Mapúa Campus ID' : "Driver's License"}
               </span>
               <button
                 type="button"
                 onClick={() => setActiveDocForm(null)}
-                className="text-xs font-medium text-slate-500 hover:text-slate-900"
+                className="cursor-pointer text-[13px] font-medium text-slate-500 hover:text-hig-label"
               >
                 Cancel
               </button>
@@ -424,7 +424,7 @@ export const ProfileSettings: React.FC = () => {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="doc-number" className={labelCls}>
-                  {activeDocForm === 'CAMPUS_ID' ? 'Mapúa ID number' : 'LTO license number'}
+                  {activeDocForm === 'CAMPUS_ID' ? 'Mapúa ID Number' : 'LTO License Number'}
                 </label>
                 <input
                   id="doc-number"
@@ -438,14 +438,14 @@ export const ProfileSettings: React.FC = () => {
               </div>
               <div>
                 <label htmlFor="doc-photo" className={labelCls}>
-                  ID / License photo (optional)
+                  Photo (Optional)
                 </label>
                 <label
                   htmlFor="doc-photo"
-                  className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-surface px-3 py-2.5 text-xs font-medium text-slate-600 transition hover:border-[#D62818] hover:text-slate-900"
+                  className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-dashed border-slate-300 bg-hig-elevated px-3 py-2.5 text-[13px] font-medium text-slate-600 transition hover:border-hig-accent hover:text-hig-label"
                 >
-                  <Upload className="h-3.5 w-3.5 text-accent" />
-                  {docImage ? 'Photo attached (click to replace)' : 'Upload photo'}
+                  <Upload className="h-3.5 w-3.5 text-hig-accent" />
+                  {docImage ? 'Replace Photo' : 'Upload Photo'}
                 </label>
                 <input
                   id="doc-photo"
@@ -477,7 +477,7 @@ export const ProfileSettings: React.FC = () => {
               </button>
               <button type="submit" disabled={submittingDoc || !docNumber.trim()} className={btn('primary', 'sm')}>
                 {submittingDoc && <Spinner className="h-3.5 w-3.5" />}
-                Submit for admin review
+                Submit for Review
               </button>
             </div>
           </form>
@@ -542,8 +542,8 @@ export const ProfileSettings: React.FC = () => {
               <Car className="h-4 w-4 text-accent" />
               Vehicle
             </h3>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Fill in all four fields to unlock Driver mode. Riders see this when they book with you.
+            <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
+              Add all four vehicle details to turn on Driver mode. Riders see this information when they book.
             </p>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -599,7 +599,7 @@ export const ProfileSettings: React.FC = () => {
         <div className="flex justify-end">
           <button type="submit" disabled={saving} className={`${btn('primary')} w-full sm:w-auto sm:px-6`}>
             {saving && <Spinner />}
-            {saving ? 'Saving' : 'Save changes'}
+            {saving ? 'Saving…' : 'Save Changes'}
           </button>
         </div>
       </form>
@@ -607,9 +607,9 @@ export const ProfileSettings: React.FC = () => {
       {/* Appearance */}
       <section className={`${cardCls} space-y-4 p-5 sm:p-6`}>
         <div>
-          <h3 className="text-base font-bold tracking-[-0.02em] text-slate-900">Appearance</h3>
-          <p className="mt-0.5 text-[13px] text-slate-500">
-            Obsidian is tuned for night drives and low glare; switch to Daylight for bright outdoor commutes.
+          <h3 className="text-[17px] font-semibold tracking-[-0.01em] text-hig-label">Appearance</h3>
+          <p className="mt-1 text-[13px] text-slate-500">
+            Obsidian reduces glare for night drives. Daylight offers crisp contrast outdoors.
           </p>
         </div>
         <div

@@ -1,16 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, X } from 'lucide-react';
-import { btn, inputCls } from './ui';
+import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Clock, X } from 'lucide-react';
+import { SheetHandle, btn, inputCls } from './ui';
 
 interface DateTimePickerProps {
   id?: string;
   value: string; // YYYY-MM-DDTHH:mm (local)
   onChange: (nextValue: string) => void;
   minDate?: Date;
+  minHoursFromNow?: number;
 }
 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const HOURS_12 = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const MINUTES_60 = Array.from({ length: 60 }, (_, i) => i);
+const MERIDIEMS: Array<'AM' | 'PM'> = ['AM', 'PM'];
+const WHEEL_ITEM_HEIGHT = 40;
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
@@ -40,31 +45,246 @@ function startOfDay(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
+function endOfDay(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
+}
+
+function to24Hour(hour12: number, isPM: boolean): number {
+  if (isPM) return hour12 === 12 ? 12 : hour12 + 12;
+  return hour12 === 12 ? 0 : hour12;
+}
+
+function computeMinimumDeparture(minDate: Date | undefined, minHoursFromNow: number): Date {
+  const raw = minDate ? new Date(minDate.getTime()) : new Date(Date.now() + minHoursFromNow * 60 * 60 * 1000);
+  // Round up to the next full minute so the earliest selectable slot strictly satisfies >= 12h
+  if (raw.getSeconds() > 0 || raw.getMilliseconds() > 0) {
+    raw.setMinutes(raw.getMinutes() + 1, 0, 0);
+  } else {
+    raw.setSeconds(0, 0);
+  }
+  return raw;
+}
+
+interface ScrollWheelColumnProps<T extends string | number> {
+  items: T[];
+  value: T;
+  onChange: (next: T) => void;
+  formatLabel?: (item: T) => string;
+  isItemDisabled?: (item: T) => boolean;
+  ariaLabel: string;
+  accentSelected?: boolean;
+}
+
+function ScrollWheelColumn<T extends string | number>({
+  items,
+  value,
+  onChange,
+  formatLabel = (item) => String(item),
+  isItemDisabled,
+  ariaLabel,
+  accentSelected = false,
+}: ScrollWheelColumnProps<T>) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrollTimerRef = useRef<number | null>(null);
+  const isUserScrollingRef = useRef(false);
+  const selectedIdx = Math.max(0, items.indexOf(value));
+
+  const findNearestValidIndex = (targetIdx: number): number => {
+    const clamped = Math.max(0, Math.min(items.length - 1, targetIdx));
+    if (!isItemDisabled || !isItemDisabled(items[clamped])) return clamped;
+    // Prefer snapping forward to the earliest valid option after the cutoff
+    for (let i = clamped + 1; i < items.length; i++) {
+      if (!isItemDisabled(items[i])) return i;
+    }
+    for (let i = clamped - 1; i >= 0; i--) {
+      if (!isItemDisabled(items[i])) return i;
+    }
+    return clamped;
+  };
+
+  // Position scroll wheel cleanly when opened or when external preset / clamp changes value
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || isUserScrollingRef.current) return;
+    const targetTop = selectedIdx * WHEEL_ITEM_HEIGHT;
+    if (Math.abs(el.scrollTop - targetTop) > 2) {
+      el.scrollTo({ top: targetTop, behavior: 'auto' });
+    }
+  }, [selectedIdx]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
+    };
+  }, []);
+
+  const handleScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    isUserScrollingRef.current = true;
+    const idx = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / WHEEL_ITEM_HEIGHT)));
+    const nextItem = items[idx];
+    const disabled = nextItem !== undefined && Boolean(isItemDisabled?.(nextItem));
+
+    if (nextItem !== undefined && !disabled && nextItem !== value) {
+      onChange(nextItem);
+    }
+
+    if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = window.setTimeout(() => {
+      isUserScrollingRef.current = false;
+      const finalEl = listRef.current;
+      if (!finalEl) return;
+      const rawIdx = Math.max(
+        0,
+        Math.min(items.length - 1, Math.round(finalEl.scrollTop / WHEEL_ITEM_HEIGHT))
+      );
+      const validIdx = findNearestValidIndex(rawIdx);
+      const snapTop = validIdx * WHEEL_ITEM_HEIGHT;
+      if (Math.abs(finalEl.scrollTop - snapTop) > 1) {
+        finalEl.scrollTo({ top: snapTop, behavior: 'smooth' });
+      }
+      if (items[validIdx] !== undefined && items[validIdx] !== value) {
+        onChange(items[validIdx]);
+      }
+    }, 120);
+  };
+
+  const scrollToIndex = (idx: number) => {
+    const validIdx = findNearestValidIndex(idx);
+    const el = listRef.current;
+    if (el) {
+      isUserScrollingRef.current = true;
+      el.scrollTo({ top: validIdx * WHEEL_ITEM_HEIGHT, behavior: 'smooth' });
+      if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
+      scrollTimerRef.current = window.setTimeout(() => {
+        isUserScrollingRef.current = false;
+      }, 260);
+    }
+    if (items[validIdx] !== undefined && items[validIdx] !== value) {
+      onChange(items[validIdx]);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      for (let i = selectedIdx + 1; i < items.length; i++) {
+        if (!isItemDisabled?.(items[i])) {
+          scrollToIndex(i);
+          return;
+        }
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      for (let i = selectedIdx - 1; i >= 0; i--) {
+        if (!isItemDisabled?.(items[i])) {
+          scrollToIndex(i);
+          return;
+        }
+      }
+    }
+  };
+
+  return (
+    <div
+      ref={listRef}
+      role="listbox"
+      tabIndex={0}
+      aria-label={ariaLabel}
+      onScroll={handleScroll}
+      onKeyDown={handleKeyDown}
+      style={{ WebkitOverflowScrolling: 'touch' }}
+      className="no-scrollbar relative z-10 h-[200px] touch-pan-y select-none overflow-y-auto snap-y snap-mandatory rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hig-accent/50"
+    >
+      {/* Top spacer so item 0 centers inside the 200px drum */}
+      <div className="h-[80px] shrink-0" aria-hidden />
+      {items.map((item, idx) => {
+        const dist = Math.abs(idx - selectedIdx);
+        const isSelected = dist === 0;
+        const disabled = Boolean(isItemDisabled?.(item));
+        return (
+          <button
+            key={String(item)}
+            type="button"
+            role="option"
+            disabled={disabled}
+            aria-disabled={disabled}
+            aria-selected={isSelected}
+            onClick={() => {
+              if (!disabled) scrollToIndex(idx);
+            }}
+            className={`flex h-[40px] w-full snap-center items-center justify-center tabular-nums transition-all duration-150 ${
+              disabled
+                ? 'cursor-not-allowed font-display text-[15px] font-normal text-slate-400/25 line-through decoration-slate-400/30'
+                : isSelected
+                  ? accentSelected
+                    ? 'font-display text-[20px] font-bold tracking-tight text-hig-accent'
+                    : 'font-display text-[24px] font-bold text-hig-label'
+                  : dist === 1
+                    ? 'cursor-pointer font-display text-[17px] font-medium text-slate-500/80'
+                    : 'cursor-pointer font-display text-[14px] font-normal text-slate-400/45'
+            }`}
+          >
+            {formatLabel(item)}
+          </button>
+        );
+      })}
+      {/* Bottom spacer so last item centers inside the 200px drum */}
+      <div className="h-[80px] shrink-0" aria-hidden />
+    </div>
+  );
+}
+
 export const DateTimePicker: React.FC<DateTimePickerProps> = ({
   id,
   value,
   onChange,
   minDate,
+  minHoursFromNow = 12,
 }) => {
   const selectedDate = useMemo(() => parseLocalValue(value), [value]);
   const [open, setOpen] = useState(false);
   const [openAbove, setOpenAbove] = useState(false);
   const [isMobileSheet, setIsMobileSheet] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const [viewYear, setViewYear] = useState(selectedDate.getFullYear());
   const [viewMonth, setViewMonth] = useState(selectedDate.getMonth());
   const containerRef = useRef<HTMLDivElement>(null);
+
+  const effectiveMin = useMemo(
+    () => computeMinimumDeparture(minDate, minHoursFromNow),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [minDate, minHoursFromNow, nowTick]
+  );
+
+  // Refresh the 12-hour cutoff whenever the picker opens and every 30s while open
+  useEffect(() => {
+    if (!open) return;
+    setNowTick(Date.now());
+    const interval = window.setInterval(() => setNowTick(Date.now()), 30000);
+    return () => window.clearInterval(interval);
+  }, [open]);
+
+  // Auto-clamp if current value ever falls below the live 12-hour minimum
+  useEffect(() => {
+    if (selectedDate.getTime() < effectiveMin.getTime()) {
+      onChange(formatLocalValue(effectiveMin));
+    }
+  }, [selectedDate, effectiveMin, onChange]);
 
   const toggleOpen = () => {
     setOpen((prev) => {
       const next = !prev;
       if (next) {
+        setNowTick(Date.now());
         const mobile = window.innerWidth < 640;
         setIsMobileSheet(mobile);
         if (!mobile && containerRef.current) {
           const rect = containerRef.current.getBoundingClientRect();
           const spaceBelow = window.innerHeight - rect.bottom;
           const spaceAbove = rect.top;
-          setOpenAbove(spaceBelow < 380 && spaceAbove > spaceBelow);
+          setOpenAbove(spaceBelow < 400 && spaceAbove > spaceBelow);
         }
       }
       return next;
@@ -79,7 +299,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      if (!isMobileSheet && containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
@@ -95,10 +315,9 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [open, isMobileSheet]);
 
-  const today = useMemo(() => startOfDay(new Date()), []);
-  const minDay = useMemo(() => startOfDay(minDate ?? new Date()), [minDate]);
+  const today = useMemo(() => startOfDay(new Date(nowTick)), [nowTick]);
 
   const calendarCells = useMemo(() => {
     const firstOfMonth = new Date(viewYear, viewMonth, 1);
@@ -134,6 +353,54 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
   const hour12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
   const minute = selectedDate.getMinutes();
 
+  const clampToMinimum = (candidate: Date): Date => {
+    if (candidate.getTime() < effectiveMin.getTime()) {
+      return new Date(effectiveMin.getTime());
+    }
+    return candidate;
+  };
+
+  const isMeridiemDisabled = (meridiem: 'AM' | 'PM'): boolean => {
+    const maxHour = meridiem === 'AM' ? 11 : 23;
+    const latestInMeridiem = new Date(
+      selectedDate.getFullYear(),
+      selectedDate.getMonth(),
+      selectedDate.getDate(),
+      maxHour,
+      59,
+      0,
+      0
+    );
+    return latestInMeridiem.getTime() < effectiveMin.getTime();
+  };
+
+  const isHour12Disabled = (h12: number): boolean => {
+    const h24 = to24Hour(h12, isPM);
+    const latestInHour = new Date(
+      selectedDate.getFullYear(),
+      selectedDate.getMonth(),
+      selectedDate.getDate(),
+      h24,
+      59,
+      0,
+      0
+    );
+    return latestInHour.getTime() < effectiveMin.getTime();
+  };
+
+  const isMinuteDisabled = (m: number): boolean => {
+    const candidate = new Date(
+      selectedDate.getFullYear(),
+      selectedDate.getMonth(),
+      selectedDate.getDate(),
+      hours24,
+      m,
+      0,
+      0
+    );
+    return candidate.getTime() < effectiveMin.getTime();
+  };
+
   const updateDatePart = (day: Date) => {
     const next = new Date(
       day.getFullYear(),
@@ -142,47 +409,29 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
       selectedDate.getHours(),
       selectedDate.getMinutes()
     );
-    onChange(formatLocalValue(next));
+    onChange(formatLocalValue(clampToMinimum(next)));
   };
 
   const updateHour12 = (nextHour12: number) => {
-    const next24 = isPM
-      ? nextHour12 === 12
-        ? 12
-        : nextHour12 + 12
-      : nextHour12 === 12
-        ? 0
-        : nextHour12;
+    const next24 = to24Hour(nextHour12, isPM);
     const next = new Date(selectedDate);
     next.setHours(next24);
-    onChange(formatLocalValue(next));
+    onChange(formatLocalValue(clampToMinimum(next)));
   };
 
-  const updateMeridiem = (targetPM: boolean) => {
+  const updateMeridiem = (target: 'AM' | 'PM') => {
+    const targetPM = target === 'PM';
     if (targetPM === isPM) return;
     const next = new Date(selectedDate);
     next.setHours(targetPM ? hours24 + 12 : hours24 - 12);
-    onChange(formatLocalValue(next));
+    onChange(formatLocalValue(clampToMinimum(next)));
   };
 
   const updateMinute = (nextMin: number) => {
     const wrapped = ((nextMin % 60) + 60) % 60;
     const next = new Date(selectedDate);
     next.setMinutes(wrapped);
-    onChange(formatLocalValue(next));
-  };
-
-  const stepHour12 = (delta: number) => {
-    const nextHour12 = ((((hour12 - 1) + delta) % 12) + 12) % 12 + 1;
-    updateHour12(nextHour12);
-  };
-
-  const stepMinute = (delta: number) => {
-    updateMinute(minute + delta);
-  };
-
-  const toggleMeridiem = () => {
-    updateMeridiem(!isPM);
+    onChange(formatLocalValue(clampToMinimum(next)));
   };
 
   const shiftMonth = (delta: number) => {
@@ -192,8 +441,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
   };
 
   const applyEarliestValid = () => {
-    const earliest = new Date(Date.now() + 12.5 * 60 * 60 * 1000);
-    earliest.setMinutes(Math.ceil(earliest.getMinutes() / 5) * 5, 0, 0);
+    const earliest = computeMinimumDeparture(minDate, minHoursFromNow);
     onChange(formatLocalValue(earliest));
   };
 
@@ -201,6 +449,14 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
     month: 'long',
     year: 'numeric',
   });
+
+  const earliestShortLabel = `${effectiveMin.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+  })}, ${effectiveMin.toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  })}`;
 
   const formattedDisplay = `${selectedDate.toLocaleDateString(undefined, {
     weekday: 'short',
@@ -214,11 +470,11 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
 
   const pickerBody = (
     <>
-      <div className="grid grid-cols-1 divide-y divide-slate-200 sm:grid-cols-[1.15fr_1fr] sm:divide-x sm:divide-y-0">
+      <div className="grid grid-cols-1 divide-y divide-[var(--hig-separator)] sm:grid-cols-[1.12fr_1fr] sm:divide-x sm:divide-y-0">
         {/* Calendar Pane */}
         <div className="p-3.5">
-          <div className="mb-2.5 flex items-center justify-between">
-            <span className="font-display text-sm font-bold tracking-[-0.02em] text-slate-900">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="font-display text-sm font-bold tracking-[-0.02em] text-hig-label">
               {monthLabel}
             </span>
             <div className="flex items-center gap-1">
@@ -226,7 +482,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                 type="button"
                 onClick={() => shiftMonth(-1)}
                 aria-label="Previous month"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900 sm:h-7 sm:w-7"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-hig-label sm:h-7 sm:w-7"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -234,7 +490,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                 type="button"
                 onClick={() => shiftMonth(1)}
                 aria-label="Next month"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900 sm:h-7 sm:w-7"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-hig-label sm:h-7 sm:w-7"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -251,7 +507,8 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
 
           <div className="grid grid-cols-7 gap-0.5 text-center text-xs">
             {calendarCells.map(({ date, inMonth }) => {
-              const isDisabled = startOfDay(date) < minDay;
+              // Day is disabled if even 11:59 PM on that day is still before the 12-hour minimum
+              const isDisabled = endOfDay(date).getTime() < effectiveMin.getTime();
               const isSelected = isSameDay(date, selectedDate);
               const isToday = isSameDay(date, today);
               return (
@@ -262,13 +519,13 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                   onClick={() => updateDatePart(date)}
                   className={`flex h-9 w-full items-center justify-center rounded-lg tabular-nums transition sm:h-8 ${
                     isSelected
-                      ? 'bg-gradient-to-b from-[#B5252D] to-[#8C151C] font-bold text-[#EDE8E0] shadow-sm'
+                      ? 'bg-gradient-to-b from-[#C82626] to-[#991B1B] font-bold text-white shadow-sm'
                       : isDisabled
-                        ? 'cursor-not-allowed text-slate-400/35'
+                        ? 'cursor-not-allowed text-slate-400/25 line-through decoration-slate-400/25'
                         : inMonth
-                          ? 'font-medium text-slate-900 hover:bg-surface-2'
-                          : 'text-slate-400 hover:bg-surface-2'
-                  } ${isToday && !isSelected ? 'ring-1 ring-inset ring-slate-400/60' : ''}`}
+                          ? 'cursor-pointer font-medium text-hig-label hover:bg-surface-2'
+                          : 'cursor-pointer text-slate-400 hover:bg-surface-2'
+                  } ${isToday && !isSelected ? 'ring-1 ring-inset ring-slate-400/50' : ''}`}
                 >
                   {date.getDate()}
                 </button>
@@ -277,161 +534,112 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
           </div>
         </div>
 
-        {/* Digital Stepper Time Pane */}
-        <div className="flex flex-col justify-center p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-              <Clock className="h-3.5 w-3.5 text-[#9E1B22] dark:text-[#E06C75]" />
-              Departure time
+        {/* Scrollable Time Wheel with 12-Hour Cutoff Enforcement */}
+        <div className="flex flex-col justify-between p-4">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-hig-label">
+              <Clock className="h-3.5 w-3.5 text-hig-accent" />
+              Time
             </span>
-            <span className="text-[11px] font-medium text-slate-400">HH : MM</span>
+            <span className="text-[11px] font-medium tabular-nums text-slate-400">
+              Min {earliestShortLabel}
+            </span>
           </div>
 
-          <div className="mx-auto w-full max-w-[238px]">
-            {/* Up Arrows Row */}
-            <div className="mb-1.5 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center text-center">
-              <button
-                type="button"
-                onClick={() => stepHour12(1)}
-                aria-label="Increase hour"
-                className="mx-auto inline-flex h-9 w-11 items-center justify-center rounded-lg text-slate-400 transition hover:bg-surface-2 hover:text-slate-900 active:scale-95"
-              >
-                <ChevronUp className="h-5 w-5" strokeWidth={2} />
-              </button>
-              <span className="w-3" aria-hidden />
-              <button
-                type="button"
-                onClick={() => stepMinute(1)}
-                aria-label="Increase minute"
-                className="mx-auto inline-flex h-9 w-11 items-center justify-center rounded-lg text-slate-400 transition hover:bg-surface-2 hover:text-slate-900 active:scale-95"
-              >
-                <ChevronUp className="h-5 w-5" strokeWidth={2} />
-              </button>
-              <span className="w-2" aria-hidden />
-              <button
-                type="button"
-                onClick={toggleMeridiem}
-                aria-label="Toggle AM or PM"
-                className="mx-auto inline-flex h-9 w-11 items-center justify-center rounded-lg text-slate-400 transition hover:bg-surface-2 hover:text-slate-900 active:scale-95"
-              >
-                <ChevronUp className="h-5 w-5" strokeWidth={2} />
-              </button>
-            </div>
+          {/* Three Snap-Scrolling Drums with Center Highlight Band & Edge Fade */}
+          <div className="relative mx-auto w-full max-w-[244px]">
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 top-1/2 z-0 h-[40px] -translate-y-1/2 rounded-xl border border-hig-accent/30 bg-surface-2/95 shadow-inner"
+            />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 top-0 z-20 h-14 bg-gradient-to-b from-surface via-surface/75 to-transparent"
+            />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-14 bg-gradient-to-t from-surface via-surface/75 to-transparent"
+            />
 
-            {/* Recessed Digital Display Tray */}
-            <div className="relative grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center overflow-hidden rounded-xl border border-slate-200 bg-surface-2 px-2 py-3 text-center shadow-inner">
-              <span
-                aria-hidden
-                className="pointer-events-none absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-gradient-to-r from-[#C82E36] via-[#9E1B22] to-[#C82E36]"
-              />
-              <input
-                type="text"
-                inputMode="numeric"
-                aria-label="Hour"
-                value={pad2(hour12)}
-                onChange={(e) => {
-                  const raw = parseInt(e.target.value.replace(/\D/g, ''), 10);
-                  if (!Number.isNaN(raw) && raw >= 1 && raw <= 12) updateHour12(raw);
-                }}
-                onWheel={(e) => {
-                  e.preventDefault();
-                  stepHour12(e.deltaY < 0 ? 1 : -1);
-                }}
-                className="w-full bg-transparent text-center font-display text-[28px] font-bold leading-none tabular-nums text-slate-900 focus:outline-none"
+            <div className="grid grid-cols-[1fr_auto_1fr_1fr] items-center px-1">
+              <ScrollWheelColumn
+                items={HOURS_12}
+                value={hour12}
+                onChange={updateHour12}
+                formatLabel={pad2}
+                isItemDisabled={isHour12Disabled}
+                ariaLabel="Departure hour"
               />
               <span
-                className="w-3 font-display text-2xl font-bold leading-none text-slate-400"
                 aria-hidden
+                className="relative z-10 px-0.5 font-display text-xl font-bold text-slate-400"
               >
                 :
               </span>
-              <input
-                type="text"
-                inputMode="numeric"
-                aria-label="Minute"
-                value={pad2(minute)}
-                onChange={(e) => {
-                  const raw = parseInt(e.target.value.replace(/\D/g, ''), 10);
-                  if (!Number.isNaN(raw) && raw >= 0 && raw <= 59) updateMinute(raw);
-                }}
-                onWheel={(e) => {
-                  e.preventDefault();
-                  stepMinute(e.deltaY < 0 ? 1 : -1);
-                }}
-                className="w-full bg-transparent text-center font-display text-[28px] font-bold leading-none tabular-nums text-slate-900 focus:outline-none"
+              <ScrollWheelColumn
+                items={MINUTES_60}
+                value={minute}
+                onChange={updateMinute}
+                formatLabel={pad2}
+                isItemDisabled={isMinuteDisabled}
+                ariaLabel="Departure minute"
               />
-              <span className="w-2" aria-hidden />
-              <button
-                type="button"
-                onClick={toggleMeridiem}
-                aria-label="Switch AM or PM"
-                className="rounded-lg py-1 font-display text-xl font-bold leading-none tracking-tight text-[#9E1B22] transition hover:bg-surface-3 dark:text-[#E87A82]"
-              >
-                {isPM ? 'PM' : 'AM'}
-              </button>
+              <ScrollWheelColumn
+                items={MERIDIEMS}
+                value={isPM ? 'PM' : 'AM'}
+                onChange={updateMeridiem}
+                isItemDisabled={isMeridiemDisabled}
+                ariaLabel="AM or PM"
+                accentSelected
+              />
             </div>
+          </div>
 
-            {/* Down Arrows Row */}
-            <div className="mt-1.5 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center text-center">
-              <button
-                type="button"
-                onClick={() => stepHour12(-1)}
-                aria-label="Decrease hour"
-                className="mx-auto inline-flex h-9 w-11 items-center justify-center rounded-lg text-slate-400 transition hover:bg-surface-2 hover:text-slate-900 active:scale-95"
-              >
-                <ChevronDown className="h-5 w-5" strokeWidth={2} />
-              </button>
-              <span className="w-3" aria-hidden />
-              <button
-                type="button"
-                onClick={() => stepMinute(-1)}
-                aria-label="Decrease minute"
-                className="mx-auto inline-flex h-9 w-11 items-center justify-center rounded-lg text-slate-400 transition hover:bg-surface-2 hover:text-slate-900 active:scale-95"
-              >
-                <ChevronDown className="h-5 w-5" strokeWidth={2} />
-              </button>
-              <span className="w-2" aria-hidden />
-              <button
-                type="button"
-                onClick={toggleMeridiem}
-                aria-label="Toggle AM or PM"
-                className="mx-auto inline-flex h-9 w-11 items-center justify-center rounded-lg text-slate-400 transition hover:bg-surface-2 hover:text-slate-900 active:scale-95"
-              >
-                <ChevronDown className="h-5 w-5" strokeWidth={2} />
-              </button>
-            </div>
-
-            <div className="mt-3 flex items-center justify-center gap-1.5">
-              {[
-                { label: '7:00 AM', h: 7, m: 0 },
-                { label: '8:30 AM', h: 8, m: 30 },
-                { label: '1:00 PM', h: 13, m: 0 },
-              ].map((preset) => (
+          <div className="mt-3 flex items-center justify-center gap-1.5">
+            {[
+              { label: '7:00 AM', h: 7, m: 0 },
+              { label: '8:30 AM', h: 8, m: 30 },
+              { label: '1:00 PM', h: 13, m: 0 },
+            ].map((preset) => {
+              const presetDate = new Date(
+                selectedDate.getFullYear(),
+                selectedDate.getMonth(),
+                selectedDate.getDate(),
+                preset.h,
+                preset.m,
+                0,
+                0
+              );
+              const presetDisabled = presetDate.getTime() < effectiveMin.getTime();
+              return (
                 <button
                   key={preset.label}
                   type="button"
+                  disabled={presetDisabled}
                   onClick={() => {
-                    const next = new Date(selectedDate);
-                    next.setHours(preset.h, preset.m, 0, 0);
-                    onChange(formatLocalValue(next));
+                    if (!presetDisabled) onChange(formatLocalValue(presetDate));
                   }}
-                  className="whitespace-nowrap rounded-full border border-slate-200 bg-surface-2 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 transition hover:border-[#9E1B22]/50 hover:text-slate-900"
+                  className={`whitespace-nowrap rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition ${
+                    presetDisabled
+                      ? 'cursor-not-allowed border-slate-200/50 bg-surface-2/40 text-slate-400/45 line-through'
+                      : 'cursor-pointer border-[var(--hig-separator)] bg-surface-2 text-slate-600 hover:border-hig-accent/50 hover:text-hig-label'
+                  }`}
                 >
                   {preset.label}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
         </div>
       </div>
 
-      <div className="flex items-center justify-between border-t border-slate-200 bg-surface-2/60 px-4 py-3">
+      <div className="flex items-center justify-between border-t border-[var(--hig-separator)] bg-surface-2/60 px-4 py-3">
         <button
           type="button"
           onClick={applyEarliestValid}
-          className="py-1 text-xs font-semibold text-accent transition hover:underline"
+          className="min-h-[36px] cursor-pointer py-1 text-[13px] font-semibold text-hig-accent transition hover:underline"
         >
-          +12h earliest
+          Earliest (+{minHoursFromNow}h)
         </button>
         <button
           type="button"
@@ -452,11 +660,11 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={toggleOpen}
-        className={`${inputCls} flex items-center justify-between gap-2 text-left`}
+        className={`${inputCls} flex cursor-pointer items-center justify-between gap-2 text-left`}
       >
         <span className="inline-flex min-w-0 items-center gap-2">
-          <CalendarClock className="h-4 w-4 shrink-0 text-[#9E1B22]" />
-          <span className="truncate font-medium text-slate-900 tabular-nums">{formattedDisplay}</span>
+          <CalendarClock className="h-4 w-4 shrink-0 text-hig-accent" />
+          <span className="truncate font-medium tabular-nums text-hig-label">{formattedDisplay}</span>
         </span>
         <ChevronDown
           className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-150 ${
@@ -477,22 +685,23 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                 if (e.target === e.currentTarget) setOpen(false);
               }}
             >
-              <div className="max-h-[88vh] w-full overflow-y-auto rounded-t-[24px] border-t border-slate-200 bg-surface shadow-lift animate-sheet-in">
-                <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-surface px-4 py-3">
-                  <div>
-                    <div className="font-display text-sm font-bold text-slate-900">
-                      Choose departure
+              <div className="max-h-[90vh] w-full overflow-y-auto rounded-t-[28px] border-t border-[var(--hig-separator)] bg-hig-elevated shadow-hig-sheet animate-sheet-in">
+                <div className="sticky top-0 z-30 border-b border-[var(--hig-separator)] bg-hig-elevated">
+                  <SheetHandle />
+                  <div className="flex items-center justify-between px-4 pb-3 pt-1">
+                    <div>
+                      <div className="hig-headline text-hig-label">Departure Time</div>
+                      <div className="text-[12px] tabular-nums text-slate-500">{formattedDisplay}</div>
                     </div>
-                    <div className="text-[11px] tabular-nums text-slate-500">{formattedDisplay}</div>
+                    <button
+                      type="button"
+                      onClick={() => setOpen(false)}
+                      aria-label="Close"
+                      className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-hig-label"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setOpen(false)}
-                    aria-label="Close date picker"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
                 </div>
                 {pickerBody}
               </div>
@@ -503,7 +712,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
           <div
             role="dialog"
             aria-label="Choose departure date and time"
-            className={`absolute left-0 right-0 z-40 overflow-hidden rounded-2xl border border-slate-200 bg-surface shadow-lift animate-fade-in sm:w-[500px] ${
+            className={`absolute left-0 right-0 z-40 overflow-hidden rounded-[20px] border border-[var(--hig-separator)] bg-hig-elevated shadow-hig-sheet animate-fade-in sm:w-[512px] ${
               openAbove ? 'bottom-full mb-2' : 'top-full mt-2'
             }`}
           >

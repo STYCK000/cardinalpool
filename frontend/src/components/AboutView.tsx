@@ -26,18 +26,18 @@ interface AboutViewProps {
 const PILLARS = [
   {
     Icon: ShieldCheck,
-    title: 'Mapúa-verified community',
-    body: 'Registration is restricted to @mymail.mapua.edu.ph for students and @mapua.edu.ph for faculty and staff, keeping every carpool inside the campus community.',
+    title: 'Verified Community',
+    body: 'Sign in with your @mymail.mapua.edu.ph or @mapua.edu.ph email so every ride stays within Mapúa.',
   },
   {
     Icon: CalendarClock,
-    title: '12-hour advance planning',
-    body: 'Drivers publish routes and riders reserve seats at least 12 hours before departure so daily commutes stay predictable with zero last-minute scrambling.',
+    title: 'Planned Ahead',
+    body: 'Trips are posted and booked at least 12 hours before departure for reliable daily commutes.',
   },
   {
     Icon: Navigation,
-    title: 'Single fixed destination',
-    body: 'Every route converges on Mapúa University Intramuros (658 Muralla St, Manila) with custom along-the-way pick-up stops pinned along real Metro Manila corridors.',
+    title: 'Direct to Intramuros',
+    body: 'Every route ends at Mapúa University Intramuros, with clear pick-up stops along the way.',
   },
 ] as const;
 
@@ -45,87 +45,82 @@ const RIDE_STEPS = [
   {
     step: 1,
     Icon: MapPin,
-    title: 'Drivers pin routes & pick-up stops',
-    body: 'A verified Mapúa driver sets their starting landmark, pins ordered along-the-way stops on the interactive road map, sets available seats, and publishes at least 12 hours ahead.',
+    title: 'Drivers Post a Route',
+    body: 'Set your starting point, add pick-up stops along your drive, choose open seats, and publish at least 12 hours ahead.',
   },
   {
     step: 2,
     Icon: Ticket,
-    title: 'Riders pre-book with ticket escrow',
-    body: 'Riders browse open corridors, inspect the route on the map, choose a pick-up stop and seat count (1–4), and hold distance-based Cardinal Tickets safely in escrow.',
+    title: 'Riders Reserve a Seat',
+    body: 'Browse open routes on the map, pick your stop and seat count, and hold distance tickets safely until arrival.',
   },
   {
     step: 3,
     Icon: Radio,
-    title: 'Live pickup tracking & trip chat',
-    body: 'Once the driver starts the trip, a live Activity tracker and floating ride popup follow the car in real time with dynamic ETAs to your stop and campus, alongside private trip chat.',
+    title: 'Track Live & Message',
+    body: 'Once your driver starts the trip, follow their live location and arrival time while coordinating in private trip chat.',
   },
   {
     step: 4,
     Icon: KeyRound,
-    title: 'PIN arrival, cash-out & mutual ratings',
-    body: 'At Mapúa Intramuros, riders confirm arrival or share their 4-digit Completion PIN to release held tickets to the driver—who can turn in collected tickets for fixed PHP cash payouts and exchange ratings.',
+    title: 'Confirm Arrival & Rate',
+    body: 'Confirm arrival or share your 4-digit PIN at campus to release tickets to your driver, then leave a rating.',
   },
 ] as const;
 
 const RIDER_CAPABILITIES = [
-  { Icon: Ticket, text: 'Start with 100 Cardinal Tickets upon verified sign-up.' },
-  { Icon: Compass, text: 'Compare corridors on an interactive route map before booking.' },
-  { Icon: Radio, text: 'Track your driver live with ETA countdowns and trip chat.' },
-  { Icon: KeyRound, text: 'Confirm arrival or share your 4-digit PIN, then rate your driver.' },
+  { Icon: Ticket, text: 'Receive 100 starting tickets when you join.' },
+  { Icon: Compass, text: 'Preview routes, stops, and drivers before reserving.' },
+  { Icon: Radio, text: 'Follow live location, arrival times, and trip messages.' },
+  { Icon: KeyRound, text: 'Confirm arrival with a 4-digit PIN and rate your ride.' },
 ] as const;
 
 const DRIVER_CAPABILITIES = [
-  { Icon: Car, text: 'Add vehicle make, model, color, plate, and seats in Profile to unlock Driver mode.' },
-  { Icon: MapPin, text: 'Pin custom pick-up stops along your normal drive to Intramuros.' },
-  { Icon: MessageSquare, text: 'Coordinate pickups in trip chat and mark riders picked up along the way.' },
-  { Icon: Banknote, text: 'Turn in collected Green, Blue, and Gold tickets for fixed PHP cash dispensing.' },
+  { Icon: Car, text: 'Save your vehicle details in Profile to turn on Driver mode.' },
+  { Icon: MapPin, text: 'Add pick-up stops along your usual drive to Intramuros.' },
+  { Icon: MessageSquare, text: 'Message riders in trip chat and mark each pickup.' },
+  { Icon: Banknote, text: 'Redeem collected tickets for fixed cash payouts.' },
 ] as const;
 
 export const AboutView: React.FC<AboutViewProps> = ({ isAuthenticated, onPrimaryAction }) => {
   return (
-    <div className="space-y-12 pb-6">
-      {/* Editorial Hero Stage — adheres to the Grain Boundary Rule */}
-      <section className="relative overflow-hidden rounded-[26px] border border-black/10 bg-[#5B1427] text-[#FDFCF9] shadow-lift dark:border-[#EDE8E0]/[0.11] dark:bg-[#0A0909] dark:text-[#EDE8E0]">
+    <div className="space-y-8 pb-6 sm:space-y-10">
+      {/* Mapúa Cardinal Gradient Hero Stage */}
+      <section className="relative overflow-hidden rounded-[24px] border border-black/10 bg-[#5B1427] p-6 text-[#FDFCF9] shadow-hig-sheet dark:border-white/[0.12] dark:bg-[#0E0B0B] dark:text-[#F5F5F7] sm:rounded-[28px] sm:p-8">
         <CrimsonTrails variant="hero" />
-
-        <div className="relative flex flex-col justify-between gap-8 p-7 sm:p-10 lg:flex-row lg:items-end lg:p-12">
+        <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
           <div className="max-w-2xl">
-            <div className="flex items-center gap-3.5">
+            <div className="flex items-center gap-3">
               <BrandMark size="md" stage />
               <div className="leading-tight">
-                <div className="font-display text-lg font-bold tracking-[-0.03em] text-[#FDFCF9] dark:text-[#EDE8E0]">
+                <div className="font-display text-[17px] font-semibold tracking-[-0.01em] text-[#FDFCF9] dark:text-[#F5F5F7]">
                   CardiRide
                 </div>
-                <div className="text-xs text-[#FDFCF9]/80 dark:text-[#A8A097]">
-                  Mapúa University Intramuros Carpooling
+                <div className="text-[13px] text-[#FDFCF9]/80 dark:text-[#AEAEB2]">
+                  Mapúa University Intramuros
                 </div>
               </div>
             </div>
 
-            <h1 className="mt-6 font-display text-[36px] font-bold leading-[0.98] tracking-[-0.038em] text-[#FDFCF9] dark:text-[#EDE8E0] sm:text-5xl">
-              Mapúans moving Mapúans.
+            <h1 className="hig-large-title mt-5 text-[30px] text-[#FDFCF9] dark:text-[#F5F5F7] sm:text-[40px]">
+              Mapúans Moving Mapúans
             </h1>
-            <p className="mt-4 max-w-[65ch] text-[15px] leading-relaxed text-[#FDFCF9]/85 dark:text-[#A8A097]">
-              CardiRide coordinates scheduled, cashless campus carpooling exclusively for Mapúa University students, faculty, and staff commuting from across Metro Manila to Intramuros.
+            <p className="mt-3 max-w-[65ch] text-[15px] leading-relaxed text-[#FDFCF9]/85 dark:text-[#AEAEB2]">
+              Scheduled, cashless carpooling for Mapúa University students, faculty, and staff commuting to Intramuros.
             </p>
           </div>
 
           <div className="flex shrink-0 flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={onPrimaryAction}
-              className={btn('light')}
-            >
+            <button type="button" onClick={onPrimaryAction} className={btn('light')}>
               {isAuthenticated ? (
                 <>
-                  Explore rides
-                  <ArrowRight className="h-4 w-4" />
+                  Explore Rides
+                  <ArrowRight className="h-4 w-4 text-[#B91C1C]" />
                 </>
               ) : (
                 <>
-                  <ArrowLeft className="h-4 w-4" />
-                  Back to sign in
+                  <ArrowLeft className="h-4 w-4 text-[#B91C1C]" />
+                  Back to Sign In
                 </>
               )}
             </button>
@@ -133,28 +128,23 @@ export const AboutView: React.FC<AboutViewProps> = ({ isAuthenticated, onPrimary
         </div>
       </section>
 
-      {/* Core Institutional Commitments — clean hairline-divided editorial strip */}
-      <section aria-labelledby="about-pillars-heading" className="space-y-5">
+      {/* Section 1: Built for the Mapúa Commute */}
+      <section aria-labelledby="about-pillars-heading" className="space-y-4">
         <div className="max-w-2xl">
-          <h2
-            id="about-pillars-heading"
-            className="font-display text-[26px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[30px]"
-          >
-            Built around how Mapúa commutes
+          <h2 id="about-pillars-heading" className="hig-title-2 text-hig-label">
+            Built for the Mapúa Commute
           </h2>
-          <p className="mt-2 max-w-[68ch] text-[14.5px] leading-relaxed text-slate-500">
-            Instead of ad-hoc ride-hailing, CardiRide focuses on verified campus trust, scheduled departure windows, and transparent distance fares.
+          <p className="mt-1.5 max-w-[68ch] text-[15px] leading-relaxed text-slate-500">
+            Scheduled rides, verified campus members, and clear distance-based fares.
           </p>
         </div>
 
-        <div className={`${cardCls} divide-y divide-slate-200/80 md:grid md:grid-cols-3 md:divide-x md:divide-y-0`}>
+        <div className={`${cardCls} divide-y divide-[var(--hig-separator)] md:grid md:grid-cols-3 md:divide-x md:divide-y-0`}>
           {PILLARS.map(({ Icon, title, body }) => (
-            <div key={title} className="space-y-2.5 p-6">
+            <div key={title} className="space-y-2 p-5">
               <div className="flex items-center gap-2.5">
-                <Icon className="h-4 w-4 shrink-0 text-accent" strokeWidth={2} />
-                <h3 className="font-display text-[17px] font-bold tracking-[-0.02em] text-slate-900">
-                  {title}
-                </h3>
+                <Icon className="h-4 w-4 shrink-0 text-hig-accent" strokeWidth={2} />
+                <h3 className="hig-headline text-hig-label">{title}</h3>
               </div>
               <p className="text-[14px] leading-relaxed text-slate-500">{body}</p>
             </div>
@@ -162,54 +152,49 @@ export const AboutView: React.FC<AboutViewProps> = ({ isAuthenticated, onPrimary
         </div>
       </section>
 
-      {/* Signature Route-Timeline: How a Ride Works */}
-      <section aria-labelledby="about-flow-heading" className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+      {/* Section 2: How a Trip Works */}
+      <section aria-labelledby="about-flow-heading" className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         <div className="lg:col-span-5">
-          <h2
-            id="about-flow-heading"
-            className="font-display text-[26px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[30px]"
-          >
-            How a trip works from post to campus arrival
+          <h2 id="about-flow-heading" className="hig-title-2 text-hig-label">
+            How a Trip Works
           </h2>
-          <p className="mt-2.5 max-w-[60ch] text-[14.5px] leading-relaxed text-slate-500">
-            Every carpool follows one predictable lifecycle—combining pre-booked stop selection, real-time GPS tracking, and PIN-verified ticket release.
+          <p className="mt-1.5 max-w-[60ch] text-[15px] leading-relaxed text-slate-500">
+            From posting a route to arriving on campus, every step is straightforward.
           </p>
 
-          <div className="mt-6 rounded-[20px] border border-slate-200/90 bg-surface-2 p-5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-              <MapPin className="h-4 w-4 text-accent" />
-              Campus terminus
+          <div className={`${cardCls} mt-5 p-4`}>
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-hig-accent">
+              <MapPin className="h-4 w-4" />
+              Destination
             </div>
-            <div className="mt-2 font-display text-base font-bold tracking-[-0.02em] text-slate-900">
-              Mapúa University — Intramuros
+            <div className="mt-1.5 font-display text-[17px] font-semibold tracking-[-0.01em] text-hig-label">
+              Mapúa University Intramuros
             </div>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-[13px] text-slate-500">
               658 Muralla St, Intramuros, Manila
             </p>
-            <div className="mt-2 font-mono text-[11px] tabular-nums text-slate-500">
+            <div className="mt-1.5 font-mono text-[12px] tabular-nums text-slate-400">
               14.5902° N, 120.9787° E
             </div>
           </div>
         </div>
 
-        <ol className="relative space-y-6 lg:col-span-7">
+        <ol className="relative space-y-5 lg:col-span-7">
           <span
             aria-hidden
-            className="absolute bottom-8 left-[19px] top-5 w-px bg-slate-200"
+            className="absolute bottom-8 left-[19px] top-5 w-px bg-[var(--hig-separator)]"
           />
           {RIDE_STEPS.map(({ step, Icon, title, body }) => (
             <li key={step} className="relative flex items-start gap-4">
-              <span className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-surface font-mono text-xs font-bold text-slate-900 shadow-card">
+              <span className="relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--hig-separator)] bg-hig-elevated font-mono text-[13px] font-semibold tabular-nums text-hig-label shadow-hig-card">
                 {step}
               </span>
               <div className="min-w-0 flex-1 pt-1">
                 <div className="flex items-center gap-2">
-                  <Icon className="h-4 w-4 shrink-0 text-accent" strokeWidth={2} />
-                  <h3 className="font-display text-[17px] font-bold tracking-[-0.02em] text-slate-900">
-                    {title}
-                  </h3>
+                  <Icon className="h-4 w-4 shrink-0 text-hig-accent" strokeWidth={2} />
+                  <h3 className="hig-headline text-hig-label">{title}</h3>
                 </div>
-                <p className="mt-1.5 max-w-[65ch] text-[14px] leading-relaxed text-slate-500">
+                <p className="mt-1 max-w-[65ch] text-[14px] leading-relaxed text-slate-500">
                   {body}
                 </p>
               </div>
@@ -218,49 +203,42 @@ export const AboutView: React.FC<AboutViewProps> = ({ isAuthenticated, onPrimary
         </ol>
       </section>
 
-      {/* Two-Role Comparison: Rider vs Driver */}
-      <section aria-labelledby="about-roles-heading" className="space-y-5">
+      {/* Section 3: One Account, Both Roles */}
+      <section aria-labelledby="about-roles-heading" className="space-y-4">
         <div className="max-w-2xl">
-          <h2
-            id="about-roles-heading"
-            className="font-display text-[26px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[30px]"
-          >
-            One account, both sides of the commute
+          <h2 id="about-roles-heading" className="hig-title-2 text-hig-label">
+            One Account, Both Roles
           </h2>
-          <p className="mt-2 max-w-[68ch] text-[14.5px] leading-relaxed text-slate-500">
-            Switch seamlessly between Rider and Driver mode anytime from the top bar once your vehicle details are saved in Profile.
+          <p className="mt-1.5 max-w-[68ch] text-[15px] leading-relaxed text-slate-500">
+            Switch between Rider and Driver anytime once your vehicle details are saved in Profile.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div className={`${cardCls} space-y-4 p-6`}>
-            <div className="flex items-center justify-between border-b border-slate-200/80 pb-3.5">
-              <h3 className="font-display text-lg font-bold tracking-[-0.02em] text-slate-900">
-                As a Rider
-              </h3>
-              <span className="text-xs font-semibold text-slate-500">Book seats &amp; track live</span>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className={`${cardCls} space-y-3.5 p-5`}>
+            <div className="flex items-center justify-between border-b border-[var(--hig-separator)] pb-3">
+              <h3 className="hig-headline text-hig-label">Rider</h3>
+              <span className="text-[13px] font-medium text-slate-500">Reserve seats &amp; track live</span>
             </div>
-            <ul className="space-y-3">
+            <ul className="space-y-2.5">
               {RIDER_CAPABILITIES.map(({ Icon, text }) => (
                 <li key={text} className="flex items-start gap-3 text-[14px] leading-relaxed text-slate-600">
-                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-accent" strokeWidth={2} />
+                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-hig-accent" strokeWidth={2} />
                   <span>{text}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          <div className={`${cardCls} space-y-4 p-6`}>
-            <div className="flex items-center justify-between border-b border-slate-200/80 pb-3.5">
-              <h3 className="font-display text-lg font-bold tracking-[-0.02em] text-slate-900">
-                As a Driver
-              </h3>
-              <span className="text-xs font-semibold text-slate-500">Share empty seats &amp; earn</span>
+          <div className={`${cardCls} space-y-3.5 p-5`}>
+            <div className="flex items-center justify-between border-b border-[var(--hig-separator)] pb-3">
+              <h3 className="hig-headline text-hig-label">Driver</h3>
+              <span className="text-[13px] font-medium text-slate-500">Share open seats &amp; earn</span>
             </div>
-            <ul className="space-y-3">
+            <ul className="space-y-2.5">
               {DRIVER_CAPABILITIES.map(({ Icon, text }) => (
                 <li key={text} className="flex items-start gap-3 text-[14px] leading-relaxed text-slate-600">
-                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-gold-400" strokeWidth={2} />
+                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-hig-gold" strokeWidth={2} />
                   <span>{text}</span>
                 </li>
               ))}
@@ -269,23 +247,20 @@ export const AboutView: React.FC<AboutViewProps> = ({ isAuthenticated, onPrimary
         </div>
       </section>
 
-      {/* Closed-Loop Color-Coded Distance Ticket Economy */}
-      <section aria-labelledby="about-tickets-heading" className={`${cardCls} space-y-5 p-6 sm:p-7`}>
+      {/* Section 4: Distance Tickets */}
+      <section aria-labelledby="about-tickets-heading" className={`${cardCls} space-y-4 p-5 sm:p-6`}>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
-            <h2
-              id="about-tickets-heading"
-              className="font-display text-[22px] font-bold tracking-[-0.025em] text-slate-900 sm:text-[26px]"
-            >
-              Color-coded distance tickets
+            <h2 id="about-tickets-heading" className="hig-title-2 text-hig-label">
+              Distance Tickets
             </h2>
             <p className="mt-1.5 max-w-[68ch] text-[14px] leading-relaxed text-slate-500">
-              Fares are calculated automatically from each rider&apos;s selected pick-up stop to Mapúa Intramuros—no haggling, no loose change, and fixed PHP payouts when drivers turn in completed tickets.
+              Fares are based automatically on the distance from your pick-up stop to Intramuros—no haggling and no loose change.
             </p>
           </div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
+          <div className="inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-500">
             <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
-            Two-way ratings unlock after every completed ride
+            Mutual ratings unlock after every completed ride
           </div>
         </div>
 

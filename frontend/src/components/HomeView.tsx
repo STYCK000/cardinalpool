@@ -62,7 +62,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onPostTrip,
 }) => {
   const [query, setQuery] = useState('');
-  const [heroDirection, setHeroDirection] = useState<TripDirection>('TO_CAMPUS');
+  const heroDirection: TripDirection = 'TO_CAMPUS';
+  const [goingHomeNote, setGoingHomeNote] = useState(false);
   const firstName = user.full_name.trim().split(/\s+/)[0] || 'Mapúan';
   const greeting = getTimeGreeting();
 
@@ -96,7 +97,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
     [trips]
   );
 
-  // Personalized corridor chips from past bookings, topped up with Manila defaults
   const corridorShortcuts = useMemo(() => {
     const seen = new Set<string>();
     const items: Array<{ label: string; query: string }> = [];
@@ -126,40 +126,41 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const quickActions = [
     {
-      label: 'Find a ride',
-      hint: 'Browse verified Manila routes to Intramuros',
+      label: 'Find Rides',
+      hint: 'Browse Manila routes to Intramuros',
       Icon: Compass,
       accentCls:
-        'bg-gradient-to-br from-[#B5252D] to-[#E2562A] text-[#FDFCF9] shadow-[0_6px_16px_rgba(158,27,34,0.28)]',
+        'bg-gradient-to-br from-[#D42F2F] via-[#B91C1C] to-[#E2562A] text-white shadow-[0_6px_14px_rgba(185,28,28,0.28)]',
       onClick: () => onNavigate('explore'),
     },
     {
-      label: user.can_drive ? 'Post a trip' : 'Drive & earn',
-      hint: user.can_drive ? 'Share open seats along your drive' : 'Add your vehicle in Profile',
+      label: user.can_drive ? 'Post Trip' : 'Drive',
+      hint: user.can_drive ? 'Share open seats on your commute' : 'Add your vehicle in Profile',
       Icon: Plus,
       accentCls:
-        'bg-gradient-to-br from-[#F5B841] to-[#E2792A] text-[#121010] shadow-[0_6px_16px_rgba(245,184,65,0.24)]',
+        'bg-gradient-to-br from-[#FBBF24] via-[#F59E0B] to-[#D97706] text-[#1D1D1F] shadow-[0_6px_14px_rgba(245,158,11,0.26)]',
       onClick: onPostTrip,
     },
     {
-      label: liveBooking || liveDriven ? 'Live ride' : 'Activity',
+      label: liveBooking || liveDriven ? 'Live Ride' : 'Activity',
       hint:
         liveBooking || liveDriven
-          ? 'Driver en route · open live GPS'
-          : `${activeBookings.length + activeDrivenTrips.length} active & upcoming`,
+          ? 'Follow your live route and arrival time'
+          : `${activeBookings.length + activeDrivenTrips.length} active or upcoming`,
       Icon: liveBooking || liveDriven ? Radio : Car,
       accentCls:
         liveBooking || liveDriven
-          ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-[0_6px_16px_rgba(16,185,129,0.24)]'
-          : 'bg-gradient-to-br from-[#6E1624] to-[#9E1B22] text-[#FDFCF9]',
+          ? 'bg-gradient-to-br from-[#34C759] to-[#0D9488] text-white shadow-[0_6px_14px_rgba(16,185,129,0.28)]'
+          : 'bg-gradient-to-br from-[#7F1D1D] via-[#B91C1C] to-[#991B1B] text-white shadow-[0_6px_14px_rgba(153,27,27,0.24)]',
       live: Boolean(liveBooking || liveDriven),
       onClick: () => onNavigate('activity'),
     },
     {
       label: 'Wallet',
-      hint: `${user.ticket_balance} Cardinal Tickets available`,
+      hint: `${user.ticket_balance} tickets available`,
       Icon: Wallet,
-      accentCls: 'bg-surface-3 text-slate-900 border border-slate-200',
+      accentCls:
+        'bg-gradient-to-br from-[#3A3A3C] to-[#1C1C1E] text-[#FFD60A] shadow-[0_6px_14px_rgba(0,0,0,0.22)]',
       onClick: () => onNavigate('wallet'),
     },
   ];
@@ -167,109 +168,154 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const needsVerification = !user.email_verified || !user.campus_id_verified;
 
   return (
-    <div className="space-y-7">
-      {/* Row 1: Full-Width Signature Cardinal-Ember Command Hero */}
-      <section className="relative overflow-hidden rounded-[28px] border border-black/10 bg-[#5B1427] p-6 text-[#FDFCF9] shadow-lift dark:border-[#EDE8E0]/[0.11] dark:bg-[#0E0B0B] dark:text-[#EDE8E0] sm:p-8">
-        <CrimsonTrails variant="hero" />
+    <div className="space-y-5 sm:space-y-7">
+      {/* Signature Mapúa Cardinal-Ember Gradient Hero + Search */}
+      <section className="space-y-3.5">
+        <div className="relative overflow-hidden rounded-[24px] border border-black/10 bg-[#5B1427] p-5 text-[#FDFCF9] shadow-hig-sheet dark:border-white/[0.12] dark:bg-[#0E0B0B] dark:text-[#F5F5F7] sm:rounded-[28px] sm:p-7">
+          <CrimsonTrails variant="hero" />
 
-        <div className="relative grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
-          {/* Left Wing: Greeting, Search Bar, and 1-Click Corridor Glass Chips */}
-          <div className="space-y-5 lg:col-span-7">
-            <div className="space-y-3">
-              <div className="inline-flex rounded-full border border-white/25 bg-black/20 p-1 text-xs font-semibold backdrop-blur-md dark:border-[#EDE8E0]/15">
+          <div className="relative space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h1 className="hig-large-title text-[28px] text-[#FDFCF9] dark:text-[#F5F5F7] sm:text-[36px]">
+                  {greeting}, {firstName}
+                </h1>
+                <p className="mt-1 text-[14px] text-[#FDFCF9]/85 dark:text-[#AEAEB2] sm:text-[15px]">
+                  Reserve a ride to Mapúa Intramuros at least 12 hours ahead.
+                </p>
+              </div>
+
+              <div
+                role="tablist"
+                aria-label="Trip direction"
+                className="inline-flex self-start rounded-full border border-white/20 bg-black/25 p-1 text-[13px] font-semibold sm:self-auto"
+              >
                 <button
                   type="button"
-                  onClick={() => setHeroDirection('TO_CAMPUS')}
-                  className={`rounded-full px-3.5 py-1 transition ${
-                    heroDirection === 'TO_CAMPUS'
-                      ? 'bg-[#EDE8E0] text-[#0A0909] shadow-sm'
-                      : 'text-[#FDFCF9]/80 hover:text-white'
-                  }`}
+                  role="tab"
+                  aria-selected="true"
+                  onClick={() => setGoingHomeNote(false)}
+                  className="min-h-[34px] cursor-pointer rounded-full bg-white px-3.5 py-1 text-[#1D1D1F] shadow-sm transition"
                 >
                   To Mapúa
                 </button>
                 <button
                   type="button"
-                  onClick={() => setHeroDirection('FROM_CAMPUS')}
-                  className={`rounded-full px-3.5 py-1 transition ${
-                    heroDirection === 'FROM_CAMPUS'
-                      ? 'bg-[#EDE8E0] text-[#0A0909] shadow-sm'
-                      : 'text-[#FDFCF9]/80 hover:text-white'
-                  }`}
+                  role="tab"
+                  aria-selected="false"
+                  aria-disabled="true"
+                  onClick={() => setGoingHomeNote(true)}
+                  className="inline-flex min-h-[34px] cursor-not-allowed items-center gap-1.5 rounded-full px-3 py-1 text-white/75 transition hover:text-white"
                 >
-                  Going Home
+                  <span>Going Home</span>
+                  <span className="rounded-full bg-[#FFD60A]/25 px-1.5 py-0.5 text-[10px] font-semibold text-[#FDE68A]">
+                    Soon
+                  </span>
                 </button>
-              </div>
-
-              <div>
-                <h1 className="font-display text-[30px] font-bold leading-[1.04] tracking-[-0.035em] text-[#FDFCF9] dark:text-[#EDE8E0] sm:text-[40px]">
-                  {greeting}, {firstName}
-                </h1>
-                <p className="mt-1.5 text-[14px] text-[#FDFCF9]/85 dark:text-[#B8AFA6]">
-                  {heroDirection === 'FROM_CAMPUS'
-                    ? 'Leaving Mapúa University Intramuros? Find a carpool heading toward your home corridor.'
-                    : 'Heading to Mapúa University Intramuros? Reserve a seat at least 12 hours ahead.'}
-                </p>
               </div>
             </div>
 
-            <form onSubmit={handleSearchSubmit} className="relative flex items-center gap-2">
+            {goingHomeNote && (
+              <p
+                role="status"
+                className="rounded-[12px] border border-[#FFD60A]/35 bg-black/35 px-3.5 py-2.5 text-[13px] font-medium text-[#FDE68A] animate-fade-in"
+              >
+                Going Home trips are coming soon. Rides to Mapúa Intramuros are available now.
+              </p>
+            )}
+
+            <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
               <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#FDFCF9]/70 dark:text-[#A8A097]" />
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5C5C61] dark:text-[#AEAEB2]" />
                 <input
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={
-                    heroDirection === 'FROM_CAMPUS'
-                      ? 'Where are you heading home to? (e.g. SM North, Taft, Alabang)'
-                      : 'Where are you coming from? (e.g. Quezon Ave, Taft)'
-                  }
-                  aria-label="Search pick-up area or corridor"
-                  className="w-full rounded-full border border-white/25 bg-black/25 py-3 pl-11 pr-4 text-sm text-[#FDFCF9] placeholder:text-[#FDFCF9]/70 backdrop-blur-md transition focus:border-[#F5B841] focus:outline-none focus:ring-2 focus:ring-[#F5B841]/30 dark:border-[#EDE8E0]/15 dark:bg-[#191616]/90 dark:text-[#EDE8E0] dark:placeholder:text-[#A8A097]"
+                  placeholder="Search pick-up area"
+                  aria-label="Search pick-up area"
+                  className="min-h-[44px] w-full rounded-full border-[1.5px] border-white/20 bg-white/95 py-2.5 pl-10 pr-4 text-[15px] text-[#1D1D1F] placeholder:text-[#5C5C61] shadow-sm transition duration-150 focus:border-[#FFD60A] focus:bg-white focus:outline-none focus:ring-[3px] focus:ring-[#FFD60A]/30 dark:border-white/15 dark:bg-[#1C1C1E]/95 dark:text-[#F5F5F7] dark:placeholder:text-[#AEAEB2] dark:focus:bg-[#1C1C1E]"
                 />
               </div>
-              <button type="submit" className={`${btn('light')} shrink-0 py-3`}>
+              <button
+                type="submit"
+                className={`${btn('light')} shrink-0 shadow-[0_6px_18px_rgba(0,0,0,0.22)]`}
+              >
                 Find
-                <ArrowRight className="h-4 w-4" />
+                <ArrowRight className="h-4 w-4 text-[#B91C1C]" />
               </button>
             </form>
 
-            {/* 1-Click Quick Corridor Glass Chips */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-medium text-[#FDFCF9]/70 dark:text-[#A8A097]">
-                Popular corridors:
-              </span>
+            <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
+              <span className="shrink-0 text-[12px] font-medium text-white/75">Popular</span>
               {corridorShortcuts.map((item) => (
                 <button
                   key={item.label}
                   type="button"
                   onClick={() => onSearchCorridor(item.query, heroDirection)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-[#FDFCF9] backdrop-blur-md transition hover:border-white/40 hover:bg-white/20 dark:border-[#EDE8E0]/12 dark:bg-white/[0.06] dark:text-[#EDE8E0] dark:hover:bg-white/[0.12]"
+                  className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-black/20 px-3 py-1 text-[12.5px] font-medium text-white transition duration-150 hover:bg-black/30 active:scale-[0.97]"
                 >
-                  <MapPin className="h-3 w-3 text-[#F5B841]" />
+                  <MapPin className="h-3.5 w-3.5 text-[#FFD60A]" />
                   {item.label}
                 </button>
               ))}
             </div>
           </div>
+        </div>
+      </section>
 
-          {/* Right Wing: Integrated Frosted-Glass KPI Tiles + Verification Status */}
-          <div className="flex flex-col gap-3 lg:col-span-5">
+      {/* Row 2: Quick Actions First (Top Priority) + Next Trip */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+        <section aria-labelledby="home-actions-heading" className="flex flex-col space-y-3 lg:col-span-7">
+          <h2 id="home-actions-heading" className="hig-headline text-hig-label">
+            Quick Actions
+          </h2>
+          <div className="grid flex-1 grid-cols-4 gap-2 sm:grid-cols-2 sm:gap-3">
+            {quickActions.map(({ label, hint, Icon, accentCls, live, onClick }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={onClick}
+                className={`${cardCls} hig-card-interactive group flex min-h-[88px] cursor-pointer flex-col items-center justify-center gap-2 rounded-[16px] px-2 py-3 text-center active:scale-[0.97] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--hig-accent-ring)] sm:items-stretch sm:justify-between sm:gap-3.5 sm:p-4 sm:text-left`}
+              >
+                <div className="flex items-center justify-center sm:justify-between">
+                  <span className={`relative flex h-11 w-11 items-center justify-center rounded-[12px] ${accentCls}`}>
+                    <Icon className="h-5 w-5" strokeWidth={2.1} />
+                    {live && (
+                      <span className="live-dot absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-hig-elevated" />
+                    )}
+                  </span>
+                  <ChevronRight className="hidden h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-hig-accent sm:block" />
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-[12px] font-semibold text-hig-label sm:text-[15px]">
+                    {label}
+                  </div>
+                  <div className="mt-0.5 hidden line-clamp-1 text-[13px] text-slate-500 sm:block">{hint}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {/* Account Summary (Tickets, Upcoming & Verification) below Quick Actions */}
+          <div className="space-y-3 pt-1">
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => onNavigate('wallet')}
-                className="group flex flex-col justify-between rounded-2xl border border-white/20 bg-white/12 p-4 text-left backdrop-blur-md transition hover:border-white/35 hover:bg-white/18 dark:border-[#EDE8E0]/12 dark:bg-white/[0.05] dark:hover:bg-white/[0.09]"
+                className={`${cardCls} hig-card-interactive group relative flex min-h-[86px] cursor-pointer flex-col justify-between overflow-hidden rounded-[18px] p-4 text-left active:scale-[0.98]`}
               >
-                <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#FDFCF9]/80 dark:text-[#B8AFA6]">
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#F59E0B]/[0.07] via-transparent to-transparent dark:from-[#FFD60A]/[0.08]"
+                />
+                <div className="relative flex items-center justify-between gap-2 text-[13px] font-medium text-slate-500">
                   <span className="inline-flex items-center gap-1.5">
-                    <Ticket className="h-3.5 w-3.5 text-[#F5B841]" />
-                    Cardinal Tickets
+                    <Ticket className="h-4 w-4 text-hig-gold" />
+                    Tickets
                   </span>
-                  <ChevronRight className="h-3.5 w-3.5 opacity-70 transition group-hover:translate-x-0.5" />
+                  <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" />
                 </div>
-                <div className="mt-2 font-display text-3xl font-bold tabular-nums tracking-tight text-[#FDFCF9] dark:text-[#EDE8E0]">
+                <div className="relative font-display text-[26px] font-bold tabular-nums leading-none tracking-[-0.025em] text-hig-label">
                   {user.ticket_balance}
                 </div>
               </button>
@@ -277,16 +323,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('activity')}
-                className="group flex flex-col justify-between rounded-2xl border border-white/20 bg-white/12 p-4 text-left backdrop-blur-md transition hover:border-white/35 hover:bg-white/18 dark:border-[#EDE8E0]/12 dark:bg-white/[0.05] dark:hover:bg-white/[0.09]"
+                className={`${cardCls} hig-card-interactive group relative flex min-h-[86px] cursor-pointer flex-col justify-between overflow-hidden rounded-[18px] p-4 text-left active:scale-[0.98]`}
               >
-                <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#FDFCF9]/80 dark:text-[#B8AFA6]">
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#B91C1C]/[0.07] via-transparent to-transparent dark:from-[#E5484D]/[0.10]"
+                />
+                <div className="relative flex items-center justify-between gap-2 text-[13px] font-medium text-slate-500">
                   <span className="inline-flex items-center gap-1.5">
-                    <Car className="h-3.5 w-3.5 text-[#FDE68A]" />
-                    Active &amp; Upcoming
+                    <Car className="h-4 w-4 text-hig-accent" />
+                    Upcoming
                   </span>
-                  <ChevronRight className="h-3.5 w-3.5 opacity-70 transition group-hover:translate-x-0.5" />
+                  <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" />
                 </div>
-                <div className="mt-2 font-display text-3xl font-bold tabular-nums tracking-tight text-[#FDFCF9] dark:text-[#EDE8E0]">
+                <div className="relative font-display text-[26px] font-bold tabular-nums leading-none tracking-[-0.025em] text-hig-label">
                   {activeBookings.length + activeDrivenTrips.length}
                 </div>
               </button>
@@ -296,103 +346,56 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('profile')}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-[#F5B841]/35 bg-black/20 px-4 py-3 text-left backdrop-blur-md transition hover:bg-black/30 dark:border-[#F5B841]/25 dark:bg-white/[0.04]"
+                className={`${cardCls} flex w-full cursor-pointer items-center justify-between gap-3 rounded-[16px] px-4 py-3 text-left transition hover:bg-surface-2/60 active:scale-[0.99]`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#F5B841]" />
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#FBBF24] to-[#D97706] text-[#1D1D1F] shadow-sm">
+                    <ShieldCheck className="h-4 w-4" />
+                  </span>
                   <div className="min-w-0">
-                    <div className="truncate text-xs font-semibold text-[#FDFCF9] dark:text-[#EDE8E0]">
-                      Complete your Mapúa verification
+                    <div className="truncate text-[14px] font-semibold text-hig-label">
+                      Verify Your Mapúa Account
                     </div>
-                    <div className="truncate text-[11px] text-[#FDFCF9]/75 dark:text-[#A8A097]">
+                    <div className="truncate text-[13px] text-slate-500">
                       {!user.email_verified
-                        ? 'Finish 6-digit email verification in Profile'
-                        : 'Verify your Mapúa ID or Driver License for trusted badges'}
+                        ? 'Confirm your Mapúa email in Profile.'
+                        : "Add your Campus ID or Driver's License for verified badges."}
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-[#FDFCF9]/75" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
               </button>
             )}
           </div>
-        </div>
-      </section>
-
-      {/* Row 2: Matched-Height Desktop Bento (Quick Actions + Signature Gradient Spotlight) */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
-        {/* Left: 2x2 Quick Actions */}
-        <section aria-labelledby="home-actions-heading" className="flex flex-col space-y-3 lg:col-span-7">
-          <h2
-            id="home-actions-heading"
-            className="font-display text-base font-bold tracking-[-0.02em] text-slate-900"
-          >
-            Quick actions
-          </h2>
-          <div className="grid flex-1 grid-cols-2 gap-3.5">
-            {quickActions.map(({ label, hint, Icon, accentCls, live, onClick }) => (
-              <button
-                key={label}
-                type="button"
-                onClick={onClick}
-                className={`${cardCls} group relative flex flex-col justify-between gap-4 overflow-hidden p-5 text-left transition duration-200 hover:border-[#9E1B22]/35 hover:shadow-lift active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]`}
-              >
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#9E1B22]/[0.04] via-transparent to-[#F5B841]/[0.06] opacity-0 transition-opacity duration-200 group-hover:opacity-100 dark:from-[#9E1B22]/[0.14] dark:to-[#F5B841]/[0.05]"
-                />
-                <div className="relative flex items-center justify-between">
-                  <span className={`relative flex h-11 w-11 items-center justify-center rounded-2xl ${accentCls}`}>
-                    <Icon className="h-5 w-5" strokeWidth={2} />
-                    {live && (
-                      <span className="live-dot absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400" />
-                    )}
-                  </span>
-                  <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5 group-hover:text-accent" />
-                </div>
-                <div className="relative min-w-0">
-                  <div className="truncate font-display text-[15px] font-bold text-slate-900 group-hover:text-accent">
-                    {label}
-                  </div>
-                  <div className="mt-0.5 line-clamp-1 text-xs text-slate-500">{hint}</div>
-                </div>
-              </button>
-            ))}
-          </div>
         </section>
 
-        {/* Right: Signature Cardinal-Ember Active / Next Ride Spotlight (No Harsh Black Box) */}
         <section className="flex flex-col space-y-3 lg:col-span-5">
-          <h2 className="font-display text-base font-bold tracking-[-0.02em] text-slate-900">
-            {nextBooking || nextDriven ? 'Your next trip' : 'Get started'}
+          <h2 className="hig-headline text-hig-label">
+            {nextBooking || nextDriven ? 'Next Trip' : 'Get Started'}
           </h2>
 
           {nextBooking ? (
-            <div className="relative flex flex-1 flex-col justify-between overflow-hidden rounded-[24px] border border-black/10 bg-[#581224] p-6 text-[#FDFCF9] shadow-lift dark:border-[#9E1B22]/35 dark:bg-[#130C0D] dark:text-[#EDE8E0]">
-              <CrimsonTrails variant="spotlight" />
-
-              <div className="relative space-y-4">
+            <div className={`${cardCls} relative flex flex-1 flex-col justify-between overflow-hidden rounded-[22px] border-[#B91C1C]/20 bg-gradient-to-br from-hig-elevated via-hig-elevated to-[#B91C1C]/[0.07] p-5 dark:border-[#E5484D]/25 dark:to-[#B91C1C]/[0.18]`}>
+              <div className="space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-semibold text-[#FDFCF9] backdrop-blur-md">
-                    {nextBooking.trip_status === 'IN_PROGRESS' && (
-                      <span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                    )}
-                    {nextBooking.trip_status === 'IN_PROGRESS' ? 'Live now' : 'Reserved seat'}
-                  </span>
+                  <Pill tone={nextBooking.trip_status === 'IN_PROGRESS' ? 'green' : 'cardinal'} live={nextBooking.trip_status === 'IN_PROGRESS'}>
+                    {nextBooking.trip_status === 'IN_PROGRESS' ? 'Live Now' : 'Reserved Seat'}
+                  </Pill>
                   <TicketBadge color={nextBooking.ticket_color} />
                 </div>
 
                 <div>
-                  <h3 className="font-display text-xl font-bold leading-snug tracking-[-0.025em] text-[#FDFCF9] dark:text-[#EDE8E0]">
+                  <h3 className="hig-title-3 text-hig-label">
                     {nextBooking.trip_direction === 'FROM_CAMPUS'
                       ? `Mapúa Intramuros → ${nextBooking.pickup_label}`
                       : `${nextBooking.pickup_label} → Mapúa Intramuros`}
                   </h3>
-                  <p className="mt-1.5 text-xs text-[#FDFCF9]/80 dark:text-[#B8AFA6]">
+                  <p className="mt-1 text-[13px] text-slate-500">
                     Driver {nextBooking.driver_name}
                     {nextBooking.vehicle_plate_number ? (
                       <>
                         {' · '}
-                        <span className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[11px] text-[#FDFCF9]">
+                        <span className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[12px] text-hig-label">
                           {nextBooking.vehicle_plate_number}
                         </span>
                       </>
@@ -401,81 +404,61 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {(() => {
                     const dep = formatDepartureCountdown(nextBooking.departure_time, nextBooking.trip_status);
                     return (
-                      <div className="mt-2.5 inline-flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-display text-sm font-bold tabular-nums text-[#FDFCF9]">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[13px]">
+                        <span className="font-display text-[15px] font-bold tabular-nums text-hig-label">
                           {dep.timeLabel}
                         </span>
-                        <span className="text-[#FDFCF9]/80">· {dep.dateLabel}</span>
-                        {dep.countdownLabel && (
-                          <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FDE68A]">
-                            {dep.countdownLabel}
-                          </span>
-                        )}
+                        <span className="text-slate-500">· {dep.dateLabel}</span>
+                        {dep.countdownLabel && <Pill tone={dep.tone}>{dep.countdownLabel}</Pill>}
                       </div>
                     );
                   })()}
                 </div>
               </div>
 
-              <div className="relative mt-6 flex flex-wrap items-center justify-between gap-2.5 border-t border-white/15 pt-4">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--hig-separator)] pt-4">
                 {nextBooking.completion_pin ? (
-                  <div className="inline-flex items-center gap-2 rounded-full border border-[#F5B841]/45 bg-black/25 px-3 py-1.5 text-xs backdrop-blur-md">
-                    <KeyRound className="h-3.5 w-3.5 text-[#F5B841]" />
-                    <span className="text-[#FDFCF9]/75">PIN</span>
-                    <span className="font-mono font-bold tracking-[0.2em] text-[#FDE68A]">
+                  <div className="inline-flex items-center gap-2 rounded-full bg-surface-2 px-3 py-1.5 text-[12px]">
+                    <KeyRound className="h-3.5 w-3.5 text-hig-gold" />
+                    <span className="text-slate-500">PIN</span>
+                    <span className="font-mono font-bold tracking-[0.18em] text-hig-label">
                       {nextBooking.completion_pin}
                     </span>
                   </div>
                 ) : (
-                  <span className="text-xs text-[#FDFCF9]/80">Ready for pick-up</span>
+                  <span className="text-[13px] text-slate-500">Ready for pick-up</span>
                 )}
 
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={() => onOpenChat(nextBooking.trip_id)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-3 py-2 text-xs font-semibold text-[#FDFCF9] backdrop-blur-md transition hover:bg-white/20"
+                    className={btn('secondary', 'sm')}
                   >
                     <MessageSquare className="h-3.5 w-3.5" />
-                    Chat
+                    Message
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenTripWorkspace(nextBooking.trip_id)}
-                    className={btn('light', 'sm')}
+                    className={btn('primary', 'sm')}
                   >
-                    <MapPin className="h-3.5 w-3.5 text-[#9E1B22]" />
-                    {nextBooking.trip_status === 'IN_PROGRESS' ? 'Track live' : 'View route'}
+                    <MapPin className="h-3.5 w-3.5" />
+                    {nextBooking.trip_status === 'IN_PROGRESS' ? 'Track Live' : 'View Route'}
                   </button>
                 </div>
               </div>
             </div>
           ) : nextDriven ? (
-            <div className="relative flex flex-1 flex-col justify-between overflow-hidden rounded-[24px] border border-black/10 bg-[#581224] p-6 text-[#FDFCF9] shadow-lift dark:border-[#9E1B22]/35 dark:bg-[#130C0D] dark:text-[#EDE8E0]">
-              <CrimsonTrails variant="spotlight" />
-
-              <div className="relative space-y-4">
+            <div className={`${cardCls} relative flex flex-1 flex-col justify-between overflow-hidden rounded-[22px] border-[#B91C1C]/20 bg-gradient-to-br from-hig-elevated via-hig-elevated to-[#B91C1C]/[0.07] p-5 dark:border-[#E5484D]/25 dark:to-[#B91C1C]/[0.18]`}>
+              <div className="space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[11px] font-semibold text-[#FDFCF9] backdrop-blur-md">
-                    {nextDriven.status === 'IN_PROGRESS' && (
-                      <span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                    )}
-                    {nextDriven.status === 'IN_PROGRESS' ? 'Live now' : 'Scheduled'}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    {nextDriven.trip_direction === 'FROM_CAMPUS' && (
-                      <span className="rounded-full border border-sky-300/40 bg-sky-400/20 px-2.5 py-0.5 text-[11px] font-semibold text-sky-100">
-                        Going Home
-                      </span>
-                    )}
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#F5B841]/40 bg-[#F5B841]/20 px-2.5 py-0.5 text-[11px] font-semibold text-[#FEF3C7]">
-                      Driving
-                    </span>
-                  </div>
+                  <StatusPill status={nextDriven.status} />
+                  <Pill tone="amber">Driving</Pill>
                 </div>
 
                 <div>
-                  <h3 className="font-display text-xl font-bold leading-snug tracking-[-0.025em] text-[#FDFCF9] dark:text-[#EDE8E0]">
+                  <h3 className="hig-title-3 text-hig-label">
                     {nextDriven.trip_direction === 'FROM_CAMPUS'
                       ? `Mapúa Intramuros → ${nextDriven.destination_name}`
                       : `${nextDriven.origin_name} → Mapúa Intramuros`}
@@ -483,22 +466,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {(() => {
                     const dep = formatDepartureCountdown(nextDriven.departure_time, nextDriven.status);
                     return (
-                      <div className="mt-2 inline-flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-display text-sm font-bold tabular-nums text-[#FDFCF9]">
+                      <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
+                        <span className="font-display text-[15px] font-bold tabular-nums text-hig-label">
                           {dep.timeLabel}
                         </span>
-                        <span className="text-[#FDFCF9]/80">· {dep.dateLabel}</span>
-                        {dep.countdownLabel && (
-                          <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FDE68A]">
-                            {dep.countdownLabel}
-                          </span>
-                        )}
+                        <span className="text-slate-500">· {dep.dateLabel}</span>
+                        {dep.countdownLabel && <Pill tone={dep.tone}>{dep.countdownLabel}</Pill>}
                       </div>
                     );
                   })()}
                 </div>
 
-                {/* Seat fill dots */}
                 <div className="flex items-center gap-2.5">
                   <div className="flex items-center gap-1.5" aria-hidden>
                     {Array.from({ length: nextDriven.total_seats }).map((_, i) => {
@@ -507,63 +485,54 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <span
                           key={i}
                           className={`h-2.5 w-2.5 rounded-full ${
-                            filled ? 'bg-[#F5B841]' : 'border border-white/45 bg-transparent'
+                            filled ? 'bg-hig-accent-fill' : 'border border-slate-400 bg-transparent'
                           }`}
                         />
                       );
                     })}
                   </div>
-                  <span className="text-xs font-medium tabular-nums text-[#FDFCF9]/85">
-                    {nextDriven.total_seats - nextDriven.available_seats} of {nextDriven.total_seats} seats booked
+                  <span className="text-[13px] font-medium tabular-nums text-slate-500">
+                    {nextDriven.total_seats - nextDriven.available_seats} of {nextDriven.total_seats} seats reserved
                   </span>
                 </div>
               </div>
 
-              <div className="relative mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-4">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hig-separator)] pt-4">
                 <button
                   type="button"
                   onClick={() => onOpenChat(nextDriven.id)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-3 py-2 text-xs font-semibold text-[#FDFCF9] backdrop-blur-md transition hover:bg-white/20"
+                  className={btn('secondary', 'sm')}
                 >
                   <MessageSquare className="h-3.5 w-3.5" />
-                  Trip chat
+                  Messages
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenTripWorkspace(nextDriven.id)}
-                  className={btn('light', 'sm')}
+                  className={btn('primary', 'sm')}
                 >
-                  <MapPin className="h-3.5 w-3.5 text-[#9E1B22]" />
-                  Open live workspace
+                  <MapPin className="h-3.5 w-3.5" />
+                  Open Live View
                 </button>
               </div>
             </div>
           ) : (
-            <div className="relative flex flex-1 flex-col justify-between overflow-hidden rounded-[24px] border border-black/10 bg-[#581224] p-6 text-[#FDFCF9] shadow-lift dark:border-[#9E1B22]/35 dark:bg-[#130C0D] dark:text-[#EDE8E0]">
-              <CrimsonTrails variant="spotlight" />
-              <div className="relative space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-display text-lg font-bold tracking-[-0.02em] text-[#FDFCF9]">
-                    No upcoming ride yet
-                  </h3>
-                  <span className="rounded-full border border-white/25 bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold">
-                    12h rule
-                  </span>
+            <div className={`${cardCls} relative flex flex-1 flex-col justify-between overflow-hidden rounded-[22px] border-[#B91C1C]/20 bg-gradient-to-br from-hig-elevated via-hig-elevated to-[#B91C1C]/[0.07] p-5 dark:border-[#E5484D]/25 dark:to-[#B91C1C]/[0.18]`}>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="hig-headline text-hig-label">No Upcoming Rides</h3>
+                  <Pill tone="cardinal">12h Window</Pill>
                 </div>
-                <p className="text-xs leading-relaxed text-[#FDFCF9]/85 dark:text-[#B8AFA6]">
-                  Reserve a seat along any Manila corridor to Mapúa Intramuros, or switch to Driver mode to share empty seats and collect tickets.
+                <p className="text-[14px] leading-relaxed text-slate-500">
+                  Reserve a seat on a route to Mapúa Intramuros, or switch to Driver mode to share open seats.
                 </p>
               </div>
-              <div className="relative mt-5 flex flex-wrap gap-2 border-t border-white/15 pt-4">
-                <button type="button" onClick={() => onNavigate('explore')} className={btn('light', 'sm')}>
-                  Browse rides
+              <div className="mt-5 flex flex-wrap gap-2 border-t border-[var(--hig-separator)] pt-4">
+                <button type="button" onClick={() => onNavigate('explore')} className={btn('primary', 'sm')}>
+                  Explore Rides
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('about')}
-                  className="inline-flex items-center justify-center rounded-full border border-white/25 bg-white/10 px-3.5 py-2 text-[13px] font-semibold text-[#FDFCF9] backdrop-blur-md transition hover:bg-white/20"
-                >
-                  How it works
+                <button type="button" onClick={() => onNavigate('about')} className={btn('secondary', 'sm')}>
+                  How It Works
                 </button>
               </div>
             </div>
@@ -571,43 +540,40 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </section>
       </div>
 
-      {/* Row 3: Leaving Soon for Mapúa Intramuros */}
+      {/* Row 3: Leaving Soon */}
       <section aria-labelledby="home-upcoming-heading" className="space-y-3.5">
         <div className="flex items-center justify-between gap-3">
-          <h2
-            id="home-upcoming-heading"
-            className="font-display text-lg font-bold tracking-[-0.025em] text-slate-900"
-          >
-            Leaving soon for Mapúa Intramuros
+          <h2 id="home-upcoming-heading" className="hig-headline text-hig-label">
+            Leaving Soon
           </h2>
           <button
             type="button"
             onClick={() => onNavigate('explore')}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-accent transition hover:underline"
+            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 text-[14px] font-semibold text-hig-accent transition hover:underline"
           >
-            See all rides
-            <ArrowRight className="h-3.5 w-3.5" />
+            See All
+            <ArrowRight className="h-4 w-4" />
           </button>
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <Skeleton className="h-44 rounded-[20px]" />
-            <Skeleton className="h-44 rounded-[20px]" />
-            <Skeleton className="h-44 rounded-[20px]" />
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+            <Skeleton className="h-44 rounded-[16px]" />
+            <Skeleton className="h-44 rounded-[16px]" />
+            <Skeleton className="h-44 rounded-[16px]" />
           </div>
         ) : upcomingOpenTrips.length === 0 ? (
           <div className={`${cardCls} flex flex-wrap items-center justify-between gap-4 p-5`}>
-            <p className="text-sm text-slate-500">
-              No scheduled rides to Intramuros right now. Post the first corridor!
+            <p className="text-[14px] text-slate-500">
+              No rides scheduled right now. Post the first route to Intramuros.
             </p>
             <button type="button" onClick={onPostTrip} className={btn('primary', 'sm')}>
               <Plus className="h-4 w-4" />
-              Post a trip
+              Post a Trip
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
             {upcomingOpenTrips.map((trip) => {
               const dep = formatDepartureCountdown(trip.departure_time, trip.status);
               const headline = getTripHeadline(trip);
@@ -622,47 +588,41 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       headline.isGoingHome ? 'FROM_CAMPUS' : 'TO_CAMPUS'
                     )
                   }
-                  className={`${cardCls} group relative flex cursor-pointer flex-col justify-between gap-4 overflow-hidden p-5 transition duration-200 hover:border-[#9E1B22]/35 hover:shadow-lift`}
+                  className={`${cardCls} hig-card-interactive group relative flex cursor-pointer flex-col justify-between gap-4 overflow-hidden p-4 transition duration-150 active:scale-[0.99]`}
                 >
                   <div
                     aria-hidden
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#F5B841]/[0.08] via-transparent to-[#9E1B22]/[0.05] dark:from-[#9E1B22]/[0.14] dark:via-transparent dark:to-[#F5B841]/[0.04]"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#F59E0B]/[0.05] via-transparent to-[#B91C1C]/[0.04] dark:from-[#B91C1C]/[0.12] dark:via-transparent dark:to-[#FFD60A]/[0.04]"
                   />
-
                   <div className="relative space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <StatusPill status={trip.status} />
-                        {headline.isGoingHome && <Pill tone="sky">Going Home</Pill>}
-                      </div>
+                      <StatusPill status={trip.status} />
                       <TicketBadge color={tier.color} />
                     </div>
                     <div>
-                      <h3 className="truncate font-display text-base font-bold tracking-[-0.02em] text-slate-900 group-hover:text-accent">
+                      <h3 className="truncate font-display text-[17px] font-semibold tracking-[-0.01em] text-hig-label group-hover:text-hig-accent">
                         {headline.primary}
                       </h3>
-                      <p className="text-[11px] text-slate-500">{headline.secondary}</p>
+                      <p className="text-[13px] text-slate-500">{headline.secondary}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold tabular-nums text-slate-900">
-                        <CalendarClock className="h-3.5 w-3.5 text-accent" />
+                      <span className="inline-flex items-center gap-1.5 font-display text-[15px] font-semibold tabular-nums text-hig-label">
+                        <CalendarClock className="h-3.5 w-3.5 text-hig-accent" />
                         {dep.timeLabel}
                       </span>
-                      <span className="text-xs text-slate-500">{dep.dateLabel}</span>
-                      {dep.countdownLabel && (
-                        <Pill tone={dep.tone}>{dep.countdownLabel}</Pill>
-                      )}
+                      <span className="text-[13px] text-slate-500">{dep.dateLabel}</span>
+                      {dep.countdownLabel && <Pill tone={dep.tone}>{dep.countdownLabel}</Pill>}
                     </div>
                   </div>
 
-                  <div className="relative flex items-center justify-between border-t border-slate-200/80 pt-3 text-xs">
-                    <span className="inline-flex items-center gap-1.5 truncate font-semibold text-slate-900">
+                  <div className="relative flex items-center justify-between border-t border-[var(--hig-separator)] pt-3 text-[13px]">
+                    <span className="inline-flex items-center gap-1.5 truncate font-medium text-hig-label">
                       <span className="truncate">{trip.driver_name}</span>
                       {trip.driver_verified && (
                         <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                       )}
                       {trip.driver_avg_rating != null && (
-                        <span className="inline-flex items-center gap-0.5 text-amber-700 dark:text-amber-300">
+                        <span className="inline-flex items-center gap-0.5 tabular-nums text-amber-700 dark:text-amber-300">
                           <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
                           {trip.driver_avg_rating.toFixed(1)}
                         </span>
@@ -674,12 +634,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           <span
                             key={i}
                             className={`h-2 w-2 rounded-full ${
-                              i < seatsTaken ? 'bg-[#9E1B22]' : 'border border-slate-400 bg-transparent'
+                              i < seatsTaken ? 'bg-hig-accent-fill' : 'border border-slate-400 bg-transparent'
                             }`}
                           />
                         ))}
                       </span>
-                      <span className="tabular-nums font-semibold text-slate-600">
+                      <span className="font-mono text-[13px] font-semibold tabular-nums text-slate-500">
                         {trip.available_seats}/{trip.total_seats}
                       </span>
                     </div>

@@ -172,17 +172,17 @@ export default function App() {
       if (payload.status === 'IN_PROGRESS') {
         setBanner({
           type: 'success',
-          text: `${payload.originName || 'Your carpool'} just went live! Open Live popup or Activity to track.`,
+          text: `${payload.originName || 'Your trip'} is now live. Open Activity to follow the route.`,
         });
       } else if (payload.status === 'COMPLETED') {
         setBanner({
           type: 'success',
-          text: `${payload.originName || 'Trip'} arrived at Mapúa Intramuros and completed!`,
+          text: `${payload.originName || 'Trip'} arrived at Mapúa Intramuros.`,
         });
       } else if (payload.status === 'CANCELLED') {
         setBanner({
           type: 'error',
-          text: `${payload.originName || 'A scheduled trip'} was cancelled. Any held tickets were refunded.`,
+          text: `${payload.originName || 'A scheduled trip'} was cancelled. Held tickets have been refunded.`,
         });
       }
     };
@@ -234,8 +234,8 @@ export default function App() {
         type: payload.status === 'VERIFIED' ? 'success' : 'error',
         text:
           payload.status === 'VERIFIED'
-            ? `Your ${payload.verificationType === 'DRIVER_LICENSE' ? 'Driver License' : 'Mapúa ID'} verification was approved!`
-            : `Your ${payload.verificationType === 'DRIVER_LICENSE' ? 'Driver License' : 'Mapúa ID'} verification was rejected. Check Profile for details.`,
+            ? `Your ${payload.verificationType === 'DRIVER_LICENSE' ? "Driver's License" : 'Mapúa ID'} is now verified.`
+            : `Your ${payload.verificationType === 'DRIVER_LICENSE' ? "Driver's License" : 'Mapúa ID'} could not be verified. Check Profile for details.`,
       });
     };
 
@@ -347,7 +347,7 @@ export default function App() {
     setBanner(null);
     try {
       await apiRequest(`/trips/${tripId}/start`, { method: 'POST' });
-      setBanner({ type: 'success', text: 'Trip started! Riders can now track your GPS live.' });
+      setBanner({ type: 'success', text: 'Trip is now live. Riders can follow your route.' });
       setSelectedTripId(tripId);
       setActivitySubTab('live');
       setActiveTab('activity');
@@ -451,7 +451,6 @@ export default function App() {
     (liveBooking && trips.find((t) => t.id === liveBooking.trip_id)) || liveDriven || null;
   const liveRideCount = (liveBooking ? 1 : 0) + (liveDriven && liveDriven.id !== liveBooking?.trip_id ? 1 : 0);
 
-
   const totalUnreadChats = Object.values(unreadChatByTrip).reduce((sum, n) => sum + n, 0);
 
   const handleSelectTopTab = (tab: ActiveTab) => {
@@ -480,7 +479,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-paper">
+    <div className="flex min-h-dvh flex-col bg-paper">
       <Navbar
         activeTab={activeTab}
         liveRideCount={liveRideCount}
@@ -516,13 +515,14 @@ export default function App() {
             selectedTripId === livePopupTrip.id
           }
           onOpenInActivity={openTripWorkspace}
+          onOpenChat={(tripId) => handleOpenChatDrawer(tripId)}
           onTripUpdated={async () => {
             await Promise.all([loadTripsAndBookings(), refreshUser()]);
           }}
         />
       )}
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 sm:px-6 md:pb-16 lg:px-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-32 pt-5 sm:px-6 sm:pt-6 md:pb-20 lg:px-8">
         <div key={activeTab} className="animate-fade-in">
           {activeTab === 'home' && (
             <HomeView
@@ -658,6 +658,10 @@ export default function App() {
           key={banner.text}
           type={banner.type}
           text={banner.text}
+          raised={Boolean(
+            livePopupTrip &&
+              !(activeTab === 'activity' && activitySubTab === 'live' && selectedTripId === livePopupTrip.id)
+          )}
           onClose={() => setBanner(null)}
         />
       )}

@@ -169,11 +169,11 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-[28px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[32px]">
+          <h1 className="hig-large-title text-[28px] text-hig-label sm:text-[34px]">
             Activity
           </h1>
-          <p className="mt-1 text-[14px] text-slate-500">
-            Track active pickups in real time, manage upcoming rides, and review past trips &amp; ratings.
+          <p className="mt-1 text-[15px] text-slate-500">
+            Follow live pickups, manage upcoming rides, and view past trips.
           </p>
         </div>
 
@@ -181,7 +181,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
           {(user.can_drive || user.active_mode === 'DRIVER') && (
             <button type="button" onClick={onPostTrip} className={btn('primary', 'sm')}>
               <Plus className="h-4 w-4" />
-              Post a trip
+              Post a Trip
             </button>
           )}
         </div>

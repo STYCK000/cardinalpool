@@ -417,20 +417,20 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
           <div className="mb-6">
             <h2 className="text-[28px] font-bold tracking-[-0.03em] text-slate-900">
               {isVerify
-                ? 'Verify your Mapúa email'
+                ? 'Verify Your Mapúa Email'
                 : isReset
-                  ? 'Create a new password'
+                  ? 'Reset Password'
                   : isRegister
-                    ? 'Create your Mapúa account'
-                    : 'Welcome back'}
+                    ? 'Create Your Account'
+                    : 'Welcome Back'}
             </h2>
             <p className="mt-1.5 text-[14px] leading-relaxed text-slate-500">
               {isVerify
-                ? `Enter the 6-digit code sent to ${email || 'your Mapúa email'}, or skip for now during prototype testing.`
+                ? `Enter the 6-digit code sent to ${email || 'your Mapúa email'}, or verify later from Profile.`
                 : isReset
-                  ? 'Enter your Mapúa email and choose a new password directly.'
+                  ? 'Enter your Mapúa email to set a new password.'
                   : isRegister
-                    ? 'New accounts start with 100 free distance tickets.'
+                    ? 'New accounts include 100 starting tickets.'
                     : 'Sign in with your Mapúa email to find or post a ride.'}
             </p>
           </div>
@@ -765,8 +765,8 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
                   : isReset
                     ? 'Update password'
                     : isRegister
-                      ? 'Create account'
-                      : 'Sign in'}
+                      ? 'Create Account'
+                      : 'Sign In'}
             </button>
 
             {isVerify && (
@@ -774,10 +774,10 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
                 type="button"
                 disabled={skipping || !email || !password}
                 onClick={handleSkipVerification}
-                className={`${btn('secondary')} w-full py-2.5 text-xs`}
+                className={`${btn('secondary')} w-full py-2.5 text-[13px]`}
               >
                 {skipping && <Spinner className="h-3.5 w-3.5" />}
-                Skip for now (Prototype testing)
+                Verify Later
               </button>
             )}
 

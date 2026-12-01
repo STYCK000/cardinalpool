@@ -155,9 +155,9 @@ export const ChatDrawer: React.FC<ChatDrawerProps> = ({
             <span className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-surface-2 text-slate-400">
               <Car className="h-5 w-5" />
             </span>
-            <p className="font-display text-sm font-bold text-slate-900">No active trip chats yet</p>
-            <p className="text-xs leading-relaxed text-slate-500">
-              Once you book a seat or post a carpool trip, your private driver–rider group chat will appear right here.
+            <p className="font-display text-[15px] font-semibold text-hig-label">No Conversations Yet</p>
+            <p className="text-[13px] leading-relaxed text-slate-500">
+              Reserve a seat or post a trip to start messaging your driver or riders.
             </p>
           </div>
         ) : (

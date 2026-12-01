@@ -361,12 +361,12 @@ export const AdminDispensingView: React.FC = () => {
       <section className={`${cardCls} space-y-4 p-5 sm:p-6`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="flex items-center gap-2 text-base font-bold tracking-[-0.02em] text-slate-900">
-              <Coins className="h-5 w-5 text-gold-400" />
-              Grant or Adjust User Tickets
+            <h3 className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.01em] text-hig-label">
+              <Coins className="h-5 w-5 text-hig-gold" />
+              Grant or Adjust Tickets
             </h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Top up rider or driver balances for prototype testing or balance corrections (logged as an Admin Adjustment).
+            <p className="mt-0.5 text-[13px] text-slate-500">
+              Credit or adjust a member&apos;s ticket balance. Changes appear in their ledger.
             </p>
           </div>
           <div className="relative w-full sm:w-64">
@@ -449,7 +449,7 @@ export const AdminDispensingView: React.FC = () => {
               maxLength={240}
               value={grantReason}
               onChange={(e) => setGrantReason(e.target.value)}
-              placeholder="Prototype top-up"
+              placeholder="Reason (optional)"
               className={`${inputCls} py-2 text-xs sm:text-xs`}
             />
           </div>

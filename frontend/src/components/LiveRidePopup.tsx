@@ -1,9 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { Car, ChevronDown, ChevronUp, KeyRound, MapPin, Maximize2, Navigation, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Car,
+  KeyRound,
+  MapPin,
+  Maximize2,
+  MessageSquare,
+  Navigation,
+  X,
+} from 'lucide-react';
 import { LiveEtaSummary, Trip, TripBookingItem } from '../types';
 import { getTrackingSocket } from '../services/socket';
 import { LiveTripMap } from './LiveTripMap';
-import { Pill, btn, cardCls } from './ui';
+import { SheetHandle, btn } from './ui';
 
 interface LiveRidePopupProps {
   liveTrip: Trip;
@@ -11,6 +19,7 @@ interface LiveRidePopupProps {
   isDriver: boolean;
   hideFloatingCard: boolean;
   onOpenInActivity: (tripId: string) => void;
+  onOpenChat?: (tripId: string) => void;
   onTripUpdated: () => Promise<void>;
 }
 
@@ -20,12 +29,14 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
   isDriver,
   hideFloatingCard,
   onOpenInActivity,
+  onOpenChat,
   onTripUpdated,
 }) => {
-  const [minimized, setMinimized] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [etaSummary, setEtaSummary] = useState<LiveEtaSummary | null>(null);
   const [pickupEtaMin, setPickupEtaMin] = useState<number | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const socket = getTrackingSocket();
@@ -51,6 +62,25 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
     };
   }, [liveTrip.id, booking?.pickup_point_id]);
 
+  // Collapse widened panel on outside click or Escape
+  useEffect(() => {
+    if (!expanded) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
+        setExpanded(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExpanded(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [expanded]);
+
   useEffect(() => {
     if (!modalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -65,117 +95,157 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
     ? 'Live trip in progress'
     : isBoarded
       ? 'Heading to Mapúa Intramuros'
-      : `Driver moving to ${booking?.pickup_label || 'your pickup stop'}`;
+      : `Heading to ${booking?.pickup_label || 'your pickup stop'}`;
 
-  const etaText = isBoarded || isDriver
-    ? etaSummary?.driverToCampusMinutes != null
-      ? `${etaSummary.driverToCampusMinutes} min to campus`
-      : 'Live GPS active'
-    : pickupEtaMin != null
-      ? `${pickupEtaMin} min away`
-      : 'En route now';
+  const etaShort =
+    isBoarded || isDriver
+      ? etaSummary?.driverToCampusMinutes != null
+        ? `${etaSummary.driverToCampusMinutes}m`
+        : 'Live'
+      : pickupEtaMin != null
+        ? `${pickupEtaMin}m`
+        : 'Live';
+
+  const etaText =
+    isBoarded || isDriver
+      ? etaSummary?.driverToCampusMinutes != null
+        ? `${etaSummary.driverToCampusMinutes} min to campus`
+        : 'Live GPS'
+      : pickupEtaMin != null
+        ? `${pickupEtaMin} min away`
+        : 'En route';
 
   return (
     <>
-      {/* Persistent Non-Occluding Live Ride Dock */}
+      {/* Morphing Liquid Glass Live Activity Trigger (starts as a compact button above Wallet, widens smoothly on tap) */}
       {!hideFloatingCard && !modalOpen && (
-        <div className="mx-auto w-full max-w-7xl px-4 pt-3 sm:px-6 lg:px-8 animate-fade-in">
-          {minimized ? (
-            <div className="flex items-center justify-between gap-3 rounded-full border border-emerald-500/35 bg-surface px-4 py-2 text-xs text-slate-900 shadow-card">
-              <button
-                type="button"
-                onClick={() => setMinimized(false)}
-                className="inline-flex min-w-0 items-center gap-2 font-semibold text-slate-900 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
-              >
-                <span className="live-dot h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
-                <span className="truncate">{statusHeadline}</span>
-                <span className="hidden font-mono text-[11px] text-amber-700 dark:text-[#F5B841] sm:inline">
-                  · {etaText}
-                </span>
-              </button>
-              <div className="flex shrink-0 items-center gap-1.5">
+        <aside
+          aria-label="Ongoing trip live activity"
+          className="pointer-events-none fixed inset-x-0 bottom-[calc(86px+env(safe-area-inset-bottom))] z-[38] px-3.5 md:inset-x-auto md:bottom-6 md:right-6 md:z-40 md:px-0"
+        >
+          <div className="mx-auto flex max-w-md justify-end md:max-w-none">
+            <div
+              ref={panelRef}
+              className={`hig-glass-sub pointer-events-auto overflow-hidden rounded-[24px] transition-[width,box-shadow] duration-300 ease-hig-spring ${
+                expanded
+                  ? 'w-full max-w-[420px] md:w-[392px]'
+                  : 'w-[94px]'
+              }`}
+            >
+              {!expanded ? (
+                /* Compact Liquid Glass Button perched cleanly above Wallet */
                 <button
                   type="button"
-                  onClick={() => setModalOpen(true)}
-                  className={btn('primary', 'sm')}
+                  onClick={() => setExpanded(true)}
+                  aria-expanded={false}
+                  aria-label={`Open ongoing trip: ${statusHeadline}`}
+                  className="flex h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-full pl-1.5 pr-3 transition duration-150 active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
-                  <Maximize2 className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Live popup</span>
+                  <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#34C759] to-[#0D9488] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.38),0_4px_12px_rgba(16,185,129,0.34)]">
+                    <Car className="h-4 w-4" strokeWidth={2.2} />
+                    <span className="live-dot absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#30D158] ring-2 ring-white dark:ring-[#1C1C1E]" />
+                  </span>
+                  <span className="font-display text-[12.5px] font-bold tracking-[-0.01em] tabular-nums text-emerald-800 dark:text-[#30D158]">
+                    {etaShort}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setMinimized(false)}
-                  aria-label="Expand live ride bar"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900"
-                >
-                  <ChevronDown className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className={`${cardCls} border-emerald-500/35 px-4 py-3`}>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Pill tone="green" live>
-                      Live ride
-                    </Pill>
-                    <span className="font-mono text-[11px] font-semibold text-amber-700 dark:text-[#F5B841] tabular-nums">
-                      {etaText}
+              ) : (
+                /* Widened Liquid Glass Live Activity Card */
+                <div className="animate-fade-in">
+                  <div className="flex items-center gap-2.5 px-3.5 pb-2.5 pt-3">
+                    <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#34C759] to-[#0D9488] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.38),0_4px_12px_rgba(16,185,129,0.3)]">
+                      <Car className="h-4 w-4" strokeWidth={2.2} />
+                      <span className="live-dot absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#30D158] ring-2 ring-white dark:ring-[#1C1C1E]" />
                     </span>
-                    <span className="hidden text-slate-300 sm:inline">·</span>
-                    <span className="w-full truncate font-display text-sm font-bold text-slate-900 sm:w-auto">
-                      {statusHeadline}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    <span className="inline-flex items-center gap-1">
-                      <Car className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-[#F5B841]" />
-                      {liveTrip.driver_name}
-                      {liveTrip.vehicle_plate_number ? ` · ${liveTrip.vehicle_plate_number}` : ''}
-                    </span>
-                    {booking?.completion_pin && (
-                      <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-800 dark:bg-[#F5B841]/10 dark:text-[#F5B841]">
-                        <KeyRound className="h-3 w-3" />
-                        PIN {booking.completion_pin}
-                      </span>
-                    )}
-                  </div>
-                </div>
 
-                <div className="flex shrink-0 items-center gap-2 border-t border-slate-200 pt-2.5 sm:border-t-0 sm:pt-0">
-                  <button
-                    type="button"
-                    onClick={() => setModalOpen(true)}
-                    className={`${btn('primary', 'sm')} flex-1 sm:flex-none`}
-                  >
-                    <Maximize2 className="h-3.5 w-3.5" />
-                    Live popup
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onOpenInActivity(liveTrip.id)}
-                    className={btn('secondary', 'sm')}
-                  >
-                    <Navigation className="h-3.5 w-3.5 text-accent" />
-                    Activity
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMinimized(true)}
-                    aria-label="Minimize live ride card"
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900"
-                  >
-                    <ChevronUp className="h-4 w-4" />
-                  </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 whitespace-nowrap text-[11px] leading-tight">
+                        <span className="font-semibold text-emerald-700 dark:text-[#30D158]">Live Trip</span>
+                        <span className="text-slate-400">·</span>
+                        <span className="font-mono font-semibold tabular-nums text-amber-700 dark:text-[#FFD60A]">
+                          {etaText}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 truncate text-[14px] font-semibold tracking-[-0.01em] text-hig-label">
+                        {statusHeadline}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setExpanded(false)}
+                      aria-label="Collapse live trip card"
+                      className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-black/5 hover:text-hig-label active:scale-95 dark:text-white/75 dark:hover:bg-white/10 dark:hover:text-white"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 border-t border-[var(--hig-separator)] bg-white/30 px-3.5 pb-3.5 pt-3 dark:bg-black/20">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-slate-600 dark:text-[#AEAEB2]">
+                      <span className="inline-flex items-center gap-1.5 truncate">
+                        <Car className="h-3.5 w-3.5 shrink-0 text-hig-gold" />
+                        <span className="font-semibold text-hig-label">{liveTrip.driver_name}</span>
+                        {liveTrip.vehicle_plate_number ? (
+                          <span className="rounded bg-black/5 px-1.5 py-0.5 font-mono text-[11px] text-hig-label dark:bg-white/10">
+                            {liveTrip.vehicle_plate_number}
+                          </span>
+                        ) : null}
+                      </span>
+                      {booking?.completion_pin && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-hig-gold-tint px-2.5 py-0.5 font-mono text-[11px] font-bold text-hig-gold">
+                          <KeyRound className="h-3 w-3" />
+                          PIN {booking.completion_pin}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExpanded(false);
+                          setModalOpen(true);
+                        }}
+                        className="inline-flex min-h-[38px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-b from-[#C82626] to-[#991B1B] px-3.5 py-1.5 text-[12.5px] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition active:scale-[0.97]"
+                      >
+                        <Maximize2 className="h-3.5 w-3.5" />
+                        Live View
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setExpanded(false);
+                          onOpenInActivity(liveTrip.id);
+                        }}
+                        className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--hig-separator)] bg-white/75 px-3.5 py-1.5 text-[12.5px] font-semibold text-hig-label shadow-sm transition hover:bg-white active:scale-[0.97] dark:bg-white/10 dark:hover:bg-white/15"
+                      >
+                        <Navigation className="h-3.5 w-3.5 text-hig-accent" />
+                        Activity
+                      </button>
+                      {onOpenChat && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExpanded(false);
+                            onOpenChat(liveTrip.id);
+                          }}
+                          aria-label="Message trip chat"
+                          className="inline-flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--hig-separator)] bg-white/75 text-hig-label shadow-sm transition hover:bg-white active:scale-[0.97] dark:bg-white/10 dark:hover:bg-white/15"
+                        >
+                          <MessageSquare className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
-          )}
-        </div>
+          </div>
+        </aside>
       )}
 
-      {/* Expanded Grab-Style Live Pickup Popup Window */}
+      {/* Expanded Live Map Sheet */}
       {modalOpen && (
         <div
           className="fixed inset-0 z-[70] overflow-y-auto bg-black/70 backdrop-blur-md animate-overlay-in"
@@ -187,12 +257,13 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
           }}
         >
           <div className="flex min-h-full items-end justify-center sm:items-center sm:p-6">
-            <div className="w-full max-w-5xl overflow-hidden rounded-t-[26px] border border-slate-200 bg-paper shadow-lift animate-sheet-in sm:rounded-[26px]">
-              <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-surface px-5 py-3.5 text-slate-900">
+            <div className="w-full max-w-5xl overflow-hidden rounded-t-[28px] border border-[var(--hig-separator)] bg-paper shadow-hig-sheet animate-sheet-in sm:rounded-[22px]">
+              <SheetHandle />
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--hig-separator)] bg-hig-elevated px-5 py-3.5 text-hig-label">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <MapPin className="h-4 w-4 shrink-0 text-[#9E1B22]" />
+                  <MapPin className="h-4 w-4 shrink-0 text-hig-accent" />
                   <div className="min-w-0">
-                    <h2 id="live-popup-title" className="truncate font-display text-base font-bold text-slate-900">
+                    <h2 id="live-popup-title" className="truncate font-display text-base font-bold text-hig-label">
                       {liveTrip.origin_name} → Mapúa Intramuros
                     </h2>
                     <p className="truncate text-xs text-slate-500">{statusHeadline}</p>
@@ -207,13 +278,13 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
                     }}
                     className={`${btn('secondary', 'sm')} hidden sm:inline-flex`}
                   >
-                    Open full Activity
+                    Open Full Activity
                   </button>
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
-                    aria-label="Close live ride popup"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900"
+                    aria-label="Close"
+                    className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-hig-label"
                   >
                     <X className="h-5 w-5" />
                   </button>

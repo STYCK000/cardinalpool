@@ -168,11 +168,11 @@ export const WalletDashboard: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="max-w-2xl">
-          <h1 className="text-[28px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[32px]">
-            Ticket wallet
+          <h1 className="hig-large-title text-[28px] text-hig-label sm:text-[34px]">
+            Ticket Wallet
           </h1>
-          <p className="mt-1.5 text-[14px] leading-relaxed text-slate-500">
-            Track your incoming, outgoing, and held tickets. Distance-based color-coded tickets determine exact cash payouts when drivers turn in collected tickets.
+          <p className="mt-1.5 text-[15px] leading-relaxed text-slate-500">
+            View your balance, held tickets, and trip history.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -350,7 +350,7 @@ export const WalletDashboard: React.FC = () => {
                     className={btn('success', 'sm')}
                   >
                     {submittingPayout ? <Spinner className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                    Confirm turn-in
+                    Confirm Turn-In
                   </button>
                   <button
                     type="button"
@@ -369,7 +369,7 @@ export const WalletDashboard: React.FC = () => {
                   className={btn('success', 'sm')}
                 >
                   <Banknote className="h-3.5 w-3.5" />
-                  Request Payout / Turn In Tickets
+                  Request Payout
                 </button>
               )}
             </div>
