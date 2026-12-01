@@ -9,6 +9,7 @@ import { RideExploreView } from './components/RideExploreView';
 import { ActivitySubTab, ActivityView } from './components/ActivityView';
 import { LiveRidePopup } from './components/LiveRidePopup';
 import { CreateTripModal } from './components/CreateTripModal';
+import { EditTripModal } from './components/EditTripModal';
 import { RatingModal } from './components/RatingModal';
 import { WalletDashboard } from './components/WalletDashboard';
 import { AdminDispensingView } from './components/AdminDispensingView';
@@ -65,6 +66,7 @@ export default function App() {
     tripSummary: string;
   } | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
   const [banner, setBanner] = useState<Banner>(null);
 
   // Sync route state to URL hash so page refresh & browser Back/Forward work
@@ -180,9 +182,45 @@ export default function App() {
       }
     };
 
-    const onBookingUpdated = () => {
+    const onTripUpdated = (payload: {
+      originName?: string;
+      scheduleUpdated?: boolean;
+      refundedByStopRemoval?: boolean;
+    }) => {
       void loadTripsAndBookings();
       void refreshUser();
+      if (payload.refundedByStopRemoval) {
+        setBanner({
+          type: 'error',
+          text: `Your driver removed your pick-up stop on ${payload.originName || 'a scheduled trip'}. 100% of your tickets were refunded.`,
+        });
+      } else if (payload.scheduleUpdated) {
+        setBanner({
+          type: 'success',
+          text: `${payload.originName || 'Your scheduled trip'} was updated by the driver. You now have a 100% free opt-out if the new schedule doesn't fit.`,
+        });
+      }
+    };
+
+    const onBookingUpdated = (payload?: {
+      cancelledByRider?: boolean;
+      riderName?: string;
+      originName?: string;
+      driverCompensationTickets?: number;
+      reason?: string | null;
+    }) => {
+      void loadTripsAndBookings();
+      void refreshUser();
+      if (payload?.cancelledByRider && payload.riderName) {
+        const compText = payload.driverCompensationTickets
+          ? ` (+${payload.driverCompensationTickets} compensation tickets credited)`
+          : '';
+        const reasonText = payload.reason ? ` — "${payload.reason}"` : '';
+        setBanner({
+          type: 'success',
+          text: `${payload.riderName} cancelled their seat on ${payload.originName || 'your trip'}${compText}${reasonText}`,
+        });
+      }
     };
 
     const onUserVerified = (payload: { verificationType?: string; status?: string }) => {
@@ -197,10 +235,12 @@ export default function App() {
     };
 
     socket.on('trip:status', onTripStatus);
+    socket.on('trip:updated', onTripUpdated);
     socket.on('booking:updated', onBookingUpdated);
     socket.on('user:verified', onUserVerified);
     return () => {
       socket.off('trip:status', onTripStatus);
+      socket.off('trip:updated', onTripUpdated);
       socket.off('booking:updated', onBookingUpdated);
       socket.off('user:verified', onUserVerified);
     };
@@ -332,11 +372,12 @@ export default function App() {
     }
   };
 
-  const handleCancelBooking = async (bookingId: string) => {
+  const handleCancelBooking = async (bookingId: string, reason?: string) => {
     setBanner(null);
     try {
       const res = await apiRequest<{ message: string }>(`/bookings/${bookingId}/cancel`, {
         method: 'POST',
+        body: JSON.stringify(reason ? { reason } : {}),
       });
       setBanner({ type: 'success', text: res.message });
       await Promise.all([loadTripsAndBookings(), refreshUser()]);
@@ -487,6 +528,7 @@ export default function App() {
                 await Promise.all([loadTripsAndBookings(), refreshUser()]);
               }}
               onBook={handleBookSeat}
+              onEditTrip={(trip) => setEditingTrip(trip)}
               onStartTrip={handleStartTrip}
               onCompleteTrip={handleCompleteTrip}
               onCancelTrip={handleCancelTrip}
@@ -541,6 +583,17 @@ export default function App() {
         <CreateTripModal
           onClose={() => setShowCreateModal(false)}
           onCreated={loadTripsAndBookings}
+        />
+      )}
+
+      {editingTrip && (
+        <EditTripModal
+          trip={editingTrip}
+          onClose={() => setEditingTrip(null)}
+          onSaved={async (msg) => {
+            setBanner({ type: 'success', text: msg });
+            await Promise.all([loadTripsAndBookings(), refreshUser()]);
+          }}
         />
       )}
 

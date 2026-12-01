@@ -19,7 +19,7 @@ interface LocationSearchFieldProps {
   value: string;
   onChange: (next: string) => void;
   onSelect: (place: GeoPlace) => void;
-  onPinOnMap: () => void;
+  onPinOnMap?: () => void;
   placeholder: string;
   required?: boolean;
   /** Anchor coordinates used to compute distance labels (defaults to Mapúa Intramuros). */
@@ -252,17 +252,19 @@ export const LocationSearchField: React.FC<LocationSearchFieldProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              onPinOnMap();
-            }}
-            className="flex w-full items-center justify-center gap-2 border-t border-slate-200 bg-surface-2/70 px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
-          >
-            <Crosshair className="h-3.5 w-3.5 text-[#9E1B22] dark:text-[#E06C75]" />
-            Choose directly on map
-          </button>
+          {onPinOnMap && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onPinOnMap();
+              }}
+              className="flex w-full items-center justify-center gap-2 border-t border-slate-200 bg-surface-2/70 px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-surface-2 hover:text-slate-900"
+            >
+              <Crosshair className="h-3.5 w-3.5 text-[#9E1B22] dark:text-[#E06C75]" />
+              Choose directly on map
+            </button>
+          )}
         </div>
       )}
     </div>

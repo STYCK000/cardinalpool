@@ -22,11 +22,12 @@ interface ActivityViewProps {
   onGoExplore: () => void;
   onRefresh: () => Promise<void>;
   onBook: (tripId: string, pickupPointId: string, seatsBooked?: number) => Promise<void>;
+  onEditTrip: (trip: Trip) => void;
   onStartTrip: (tripId: string) => Promise<void>;
   onCompleteTrip: (tripId: string, pins?: Record<string, string>) => Promise<void>;
   onCancelTrip: (tripId: string) => Promise<void>;
   onMarkBoarded: (bookingId: string) => Promise<void>;
-  onCancelBooking: (bookingId: string) => Promise<void>;
+  onCancelBooking: (bookingId: string, reason?: string) => Promise<void>;
   onConfirmArrival: (bookingId: string) => Promise<void>;
   onRateRider: (booking: TripBookingItem, originName: string) => void;
   onRateDriver: (booking: TripBookingItem) => void;
@@ -46,6 +47,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
   onGoExplore,
   onRefresh,
   onBook,
+  onEditTrip,
   onStartTrip,
   onCompleteTrip,
   onCancelTrip,
@@ -363,6 +365,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                           onSelectTrip(tripId);
                           onSubTabChange('live');
                         }}
+                        onEditTrip={onEditTrip}
                         onStartTrip={onStartTrip}
                         onCompleteTrip={onCompleteTrip}
                         onCancelTrip={onCancelTrip}

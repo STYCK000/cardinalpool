@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { ArrowRight, CheckCircle2, KeyRound, MapPin, Star, Ticket } from 'lucide-react';
 import { TripBookingItem } from '../types';
+import { evaluateClientCancellationPolicy } from '../config/tripPolicies';
+import { CancelBookingModal } from './CancelBookingModal';
 import { TicketBadge } from './TicketBadge';
 import { Pill, Spinner, StatusPill, btn, cardCls } from './ui';
 
 interface BookingCardProps {
   booking: TripBookingItem;
   onTrack: (tripId: string) => void;
-  onCancel: (bookingId: string) => Promise<void>;
+  onCancel: (bookingId: string, reason?: string) => Promise<void>;
   onConfirmArrival?: (bookingId: string) => Promise<void>;
   onRateDriver?: (booking: TripBookingItem) => void;
 }
@@ -19,19 +21,17 @@ export const BookingCard: React.FC<BookingCardProps> = ({
   onConfirmArrival,
   onRateDriver,
 }) => {
-  const [cancelling, setCancelling] = useState(false);
-  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
-  const handleCancel = async () => {
-    setCancelling(true);
-    try {
-      await onCancel(b.id);
-      setConfirmCancel(false);
-    } finally {
-      setCancelling(false);
-    }
-  };
+  const cancelPolicy = evaluateClientCancellationPolicy({
+    departureTime: b.departure_time,
+    bookedAt: b.booked_at,
+    scheduleUpdatedAt: b.schedule_updated_at,
+    ticketsEscrowed: b.tickets_escrowed,
+    tripStatus: b.trip_status,
+    bookingStatus: b.status,
+  });
 
   const handleConfirm = async () => {
     if (!onConfirmArrival) return;
@@ -60,6 +60,9 @@ export const BookingCard: React.FC<BookingCardProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill status={b.status} />
           <TicketBadge color={b.ticket_color} />
+          {!isEnded && b.status === 'CONFIRMED' && cancelPolicy.allowed && (
+            <Pill tone={cancelPolicy.badgeTone}>{cancelPolicy.badgeLabel}</Pill>
+          )}
           {b.distance_km != null && b.distance_km > 0 && (
             <span className="text-xs font-medium tabular-nums text-slate-500">
               {Number(b.distance_km).toFixed(1)} km
@@ -119,6 +122,23 @@ export const BookingCard: React.FC<BookingCardProps> = ({
             {b.rider_confirmed && <Pill tone="green">Arrival confirmed</Pill>}
           </div>
         )}
+
+        {(b.status === 'CANCELLED' || b.status === 'REFUNDED') &&
+          (b.cancellation_reason || b.refunded_tickets != null) && (
+            <div className="rounded-xl border border-slate-200/80 bg-surface-2 px-3 py-2 text-xs text-slate-600">
+              {b.refunded_tickets != null && (
+                <div className="font-semibold text-slate-800">
+                  Refunded {b.refunded_tickets} of {b.tickets_escrowed} tickets
+                  {b.driver_compensation_tickets
+                    ? ` · ${b.driver_compensation_tickets} compensated to driver`
+                    : ''}
+                </div>
+              )}
+              {b.cancellation_reason && (
+                <div className="mt-0.5 text-slate-500">Reason: {b.cancellation_reason}</div>
+              )}
+            </div>
+          )}
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -151,38 +171,24 @@ export const BookingCard: React.FC<BookingCardProps> = ({
             Rated {b.rider_rating_stars}/5
           </span>
         )}
-        {b.status === 'CONFIRMED' &&
-          (confirmCancel ? (
-            <div className="inline-flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleCancel}
-                disabled={cancelling}
-                className={btn('danger', 'sm')}
-              >
-                {cancelling && <Spinner className="h-3.5 w-3.5" />}
-                Confirm cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmCancel(false)}
-                disabled={cancelling}
-                className={btn('secondary', 'sm')}
-              >
-                Keep seat
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmCancel(true)}
-              disabled={cancelling}
-              className={btn('danger', 'sm')}
-            >
-              Cancel and release
-            </button>
-          ))}
+        {b.status === 'CONFIRMED' && cancelPolicy.allowed && (
+          <button
+            type="button"
+            onClick={() => setShowCancelModal(true)}
+            className={btn('danger', 'sm')}
+          >
+            Cancel booking
+          </button>
+        )}
       </div>
+
+      {showCancelModal && (
+        <CancelBookingModal
+          booking={b}
+          onClose={() => setShowCancelModal(false)}
+          onConfirm={onCancel}
+        />
+      )}
     </div>
   );
 };

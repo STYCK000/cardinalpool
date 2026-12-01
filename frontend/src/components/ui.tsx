@@ -37,7 +37,7 @@ export const cardCls = 'rounded-[20px] border border-slate-200/90 bg-surface sha
 
 /* ---------- Atmospheric Hero & Auth Backdrops ---------- */
 
-export const CrimsonTrails: React.FC<{ variant?: 'auth' | 'hero'; className?: string }> = ({
+export const CrimsonTrails: React.FC<{ variant?: 'auth' | 'hero' | 'spotlight'; className?: string }> = ({
   variant = 'hero',
   className = '',
 }) => {
@@ -51,9 +51,24 @@ export const CrimsonTrails: React.FC<{ variant?: 'auth' | 'hero'; className?: st
           background:
             variant === 'auth'
               ? 'radial-gradient(circle at 28% 58%, rgba(196, 46, 36, 0.92) 0%, rgba(140, 26, 34, 0.96) 44%, #5B1427 86%)'
-              : 'radial-gradient(circle at 78% 36%, rgba(226, 86, 42, 0.94) 0%, rgba(164, 30, 32, 0.97) 52%, #5B1427 100%)',
+              : variant === 'spotlight'
+                ? 'radial-gradient(circle at 86% 22%, rgba(226, 86, 42, 0.9) 0%, rgba(158, 27, 34, 0.96) 50%, #581224 100%)'
+                : 'radial-gradient(circle at 78% 36%, rgba(226, 86, 42, 0.94) 0%, rgba(164, 30, 32, 0.97) 52%, #5B1427 100%)',
         }}
       />
+
+      {/* Dark-mode velvety crimson-ember wash for spotlight & hero depth */}
+      {variant !== 'auth' && (
+        <div
+          className="absolute inset-0 opacity-0 transition-opacity duration-300 dark:opacity-100"
+          style={{
+            background:
+              variant === 'spotlight'
+                ? 'radial-gradient(circle at 86% 20%, rgba(181, 37, 45, 0.36) 0%, rgba(62, 16, 20, 0.58) 48%, #130C0D 100%)'
+                : 'radial-gradient(circle at 80% 28%, rgba(181, 37, 45, 0.28) 0%, rgba(44, 13, 16, 0.45) 48%, #0E0B0B 100%)',
+          }}
+        />
+      )}
 
       {/* Diffused atmospheric glows — same spatial placement in both Dark and Light */}
       <div

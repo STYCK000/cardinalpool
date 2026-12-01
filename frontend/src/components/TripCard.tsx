@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   KeyRound,
   MapPin,
+  Pencil,
   Route,
   ShieldCheck,
   Star,
@@ -27,6 +28,7 @@ interface TripCardProps {
   riderTicketBalance?: number;
   onBook: (tripId: string, pickupPointId: string, seatsBooked?: number) => Promise<void>;
   onOpenMap: (tripId: string) => void;
+  onEditTrip?: (trip: Trip) => void;
   onStartTrip?: (tripId: string) => Promise<void>;
   onCompleteTrip?: (tripId: string, pins?: Record<string, string>) => Promise<void>;
   onCancelTrip?: (tripId: string) => Promise<void>;
@@ -40,6 +42,7 @@ export const TripCard: React.FC<TripCardProps> = ({
   riderTicketBalance = 0,
   onBook,
   onOpenMap,
+  onEditTrip,
   onStartTrip,
   onCompleteTrip,
   onCancelTrip,
@@ -135,6 +138,9 @@ export const TripCard: React.FC<TripCardProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill status={trip.status} />
               <TicketBadge color={tripHeaderTier.color} />
+              {trip.schedule_updated_at && trip.status === 'SCHEDULED' && (
+                <Pill tone="sky">Schedule updated</Pill>
+              )}
               <span className="text-xs text-slate-500">
                 {trip.driver_role === 'FACULTY' ? 'Faculty driver' : 'Student driver'}
               </span>
@@ -589,6 +595,17 @@ export const TripCard: React.FC<TripCardProps> = ({
             className={`ml-auto ${btn('primary', 'sm')}`}
           >
             View live ride
+          </button>
+        )}
+
+        {isOwnTrip && trip.status === 'SCHEDULED' && onEditTrip && !confirmCancel && (
+          <button
+            type="button"
+            onClick={() => onEditTrip(trip)}
+            className={btn('secondary', 'sm')}
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Edit trip
           </button>
         )}
 

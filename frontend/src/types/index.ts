@@ -95,6 +95,11 @@ export interface TripBookingItem {
   payout_status?: PayoutRequestStatus | null;
   status: string;
   booked_at: string;
+  schedule_updated_at?: string | null;
+  cancellation_reason?: string | null;
+  cancelled_at?: string | null;
+  refunded_tickets?: number | null;
+  driver_compensation_tickets?: number | null;
   origin_name?: string;
   destination_name?: string;
   departure_time?: string;
@@ -133,6 +138,8 @@ export interface Trip {
   payout_php?: number;
   status: TripStatus;
   notes?: string | null;
+  schedule_updated_at?: string | null;
+  updated_at?: string | null;
   route_geojson?: {
     type: 'LineString';
     coordinates: [number, number][];

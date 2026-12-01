@@ -5,7 +5,7 @@ import { MAPUA_INTRAMUROS_DESTINATION, MIN_ADVANCE_BOOKING_HOURS } from '../conf
 import { generateCompletionPin, getTicketTierByDistance } from '../config/ticketTiers';
 import { requireAuth } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
-import { validateAdvanceBookingWindow } from '../services/bookingRules';
+import { evaluateCancellationPolicy, validateAdvanceBookingWindow } from '../services/bookingRules';
 import { computeDrivingRoute } from '../services/etaService';
 import { applyTicketDelta } from '../services/ticketService';
 import { getIo } from '../sockets/trackingSocket';
@@ -171,7 +171,7 @@ router.get('/me', requireAuth, async (req, res, next) => {
     const result = await query(
       `SELECT b.*,
               t.origin_name, t.destination_name, t.departure_time, t.status AS trip_status,
-              t.ticket_cost,
+              t.ticket_cost, t.schedule_updated_at,
               u.full_name AS driver_name, u.vehicle_make, u.vehicle_model, u.vehicle_color, u.vehicle_plate_number,
               (SELECT ROUND(AVG(r.stars)::numeric, 1)::float FROM trip_ratings r WHERE r.ratee_id = t.driver_id) AS driver_avg_rating,
               (SELECT COUNT(*)::int FROM trip_ratings r WHERE r.ratee_id = t.driver_id) AS driver_rating_count,
@@ -269,68 +269,143 @@ router.post('/:id/confirm-completion', requireAuth, async (req, res, next) => {
   }
 });
 
+const cancelBookingSchema = z.object({
+  reason: z.string().trim().max(200).optional(),
+});
+
 router.post('/:id/cancel', requireAuth, async (req, res, next) => {
   try {
+    const body = cancelBookingSchema.parse(req.body || {});
+    const cleanReason = body.reason?.trim() || null;
+
     const outcome = await withTransaction(async (client) => {
       const bookingRes = await client.query(
-        `SELECT b.*, t.departure_time, t.driver_id
+        `SELECT b.*, t.departure_time, t.driver_id, t.status AS trip_status,
+                t.schedule_updated_at, t.origin_name, u.full_name AS rider_name
          FROM bookings b
          JOIN trips t ON t.id = b.trip_id
-         WHERE b.id = $1 AND b.rider_id = $2 AND b.status = 'CONFIRMED'
+         JOIN users u ON u.id = b.rider_id
+         WHERE b.id = $1 AND b.rider_id = $2
          FOR UPDATE OF b`,
         [req.params.id, req.user!.id]
       );
 
       if (bookingRes.rowCount === 0) {
-        throw new AppError(404, 'BOOKING_NOT_FOUND', 'Confirmed booking not found.');
+        throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found.');
       }
 
       const booking = bookingRes.rows[0];
-      const windowCheck = validateAdvanceBookingWindow(booking.departure_time);
-      if (!windowCheck.allowed) {
-        throw new AppError(
-          400,
-          'CANCELLATION_WINDOW_CLOSED',
-          `Bookings cannot be cancelled within ${MIN_ADVANCE_BOOKING_HOURS} hours of scheduled departure.`
-        );
+      const policy = evaluateCancellationPolicy({
+        departureTime: booking.departure_time,
+        bookedAt: booking.booked_at,
+        scheduleUpdatedAt: booking.schedule_updated_at,
+        ticketsEscrowed: Number(booking.tickets_escrowed || 0),
+        tripStatus: booking.trip_status,
+        bookingStatus: booking.status,
+      });
+
+      if (!policy.allowed) {
+        throw new AppError(400, 'CANCELLATION_LOCKED', policy.reason);
       }
 
-      await client.query(`UPDATE bookings SET status = 'REFUNDED' WHERE id = $1`, [booking.id]);
+      const nextStatus = policy.refundPercent === 100 ? 'REFUNDED' : 'CANCELLED';
+
+      await client.query(
+        `UPDATE bookings
+         SET status = $2,
+             cancellation_reason = $3,
+             cancelled_at = NOW(),
+             refunded_tickets = $4,
+             driver_compensation_tickets = $5
+         WHERE id = $1`,
+        [
+          booking.id,
+          nextStatus,
+          cleanReason,
+          policy.refundTickets,
+          policy.driverCompensationTickets,
+        ]
+      );
+
       await client.query(
         'UPDATE trips SET available_seats = available_seats + $1 WHERE id = $2',
         [booking.seats_booked, booking.trip_id]
       );
 
-      const wallet = await applyTicketDelta(client, {
-        userId: req.user!.id,
-        counterpartyId: booking.driver_id,
-        tripId: booking.trip_id,
-        bookingId: booking.id,
-        txType: 'BOOKING_REFUND',
-        ticketColor: booking.ticket_color,
-        delta: booking.tickets_escrowed,
-        description: `Released ${booking.tickets_escrowed} held Cardinal Tickets for cancelled carpool booking`,
-      });
+      let riderBalanceAfter: number | null = null;
+      if (policy.refundTickets > 0) {
+        const wallet = await applyTicketDelta(client, {
+          userId: req.user!.id,
+          counterpartyId: booking.driver_id,
+          tripId: booking.trip_id,
+          bookingId: booking.id,
+          txType: 'BOOKING_REFUND',
+          ticketColor: booking.ticket_color,
+          delta: policy.refundTickets,
+          description: `Refunded ${policy.refundTickets} held Cardinal Tickets (${policy.refundPercent}%) for cancelled booking`,
+        });
+        riderBalanceAfter = wallet.balanceAfter;
+      }
+
+      if (policy.driverCompensationTickets > 0) {
+        await applyTicketDelta(client, {
+          userId: booking.driver_id,
+          counterpartyId: req.user!.id,
+          tripId: booking.trip_id,
+          bookingId: booking.id,
+          txType: 'TRIP_PAYOUT',
+          ticketColor: booking.ticket_color,
+          delta: policy.driverCompensationTickets,
+          description: `Late-cancel compensation (${100 - policy.refundPercent}%) from ${booking.rider_name} on ${booking.origin_name}`,
+        });
+      }
 
       return {
-        refundedTickets: booking.tickets_escrowed,
-        ticketBalance: wallet.balanceAfter,
+        status: nextStatus,
+        tier: policy.tier,
+        refundPercent: policy.refundPercent,
+        refundedTickets: policy.refundTickets,
+        driverCompensationTickets: policy.driverCompensationTickets,
+        ticketBalance: riderBalanceAfter,
         tripId: booking.trip_id,
         bookingId: booking.id,
         driverId: booking.driver_id,
+        riderName: booking.rider_name,
+        originName: booking.origin_name,
+        reason: cleanReason,
       };
     });
 
     const io = getIo();
     if (io) {
-      const payload = { tripId: outcome.tripId, bookingId: outcome.bookingId, status: 'REFUNDED' };
+      const payload = {
+        tripId: outcome.tripId,
+        bookingId: outcome.bookingId,
+        status: outcome.status,
+        cancelledByRider: true,
+        riderName: outcome.riderName,
+        originName: outcome.originName,
+        reason: outcome.reason,
+        refundPercent: outcome.refundPercent,
+        driverCompensationTickets: outcome.driverCompensationTickets,
+      };
       io.to(`trip:${outcome.tripId}`).emit('booking:updated', payload);
       io.to(`user:${outcome.driverId}`).emit('booking:updated', payload);
     }
 
+    const message =
+      outcome.refundPercent === 100
+        ? `Booking cancelled (${outcome.tier === 'DRIVER_MODIFIED_OPT_OUT' ? 'free opt-out' : '100% refund'}). ${outcome.refundedTickets} Cardinal Tickets returned to your wallet.`
+        : outcome.refundedTickets > 0
+          ? `Booking cancelled and seat released. ${outcome.refundedTickets} tickets (${outcome.refundPercent}%) refunded to your wallet; ${outcome.driverCompensationTickets} tickets compensated to the driver.`
+          : `Seat released for the driver (0% refund under 1h). ${outcome.driverCompensationTickets} held tickets compensated to the driver.`;
+
     res.json({
-      message: `Booking cancelled and ${outcome.refundedTickets} held Cardinal Tickets released back to your wallet.`,
+      message,
+      tier: outcome.tier,
+      refundPercent: outcome.refundPercent,
       refundedTickets: outcome.refundedTickets,
+      driverCompensationTickets: outcome.driverCompensationTickets,
       ticketBalance: outcome.ticketBalance,
     });
   } catch (err) {

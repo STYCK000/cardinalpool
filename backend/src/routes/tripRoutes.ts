@@ -5,7 +5,7 @@ import { MAPUA_INTRAMUROS_DESTINATION, MIN_ADVANCE_BOOKING_HOURS } from '../conf
 import { getTicketTierByDistance } from '../config/ticketTiers';
 import { requireAuth, requireDriverCapability } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
-import { validateAdvanceBookingWindow } from '../services/bookingRules';
+import { evaluateTripEditWindow, validateAdvanceBookingWindow } from '../services/bookingRules';
 import { computeDrivingRoute, calculateDynamicEta } from '../services/etaService';
 import { suggestPickupPointsForRoute } from '../services/autoPickupService';
 import { applyTicketDelta } from '../services/ticketService';
@@ -39,10 +39,18 @@ const completeTripSchema = z.object({
   pins: z.record(z.string(), z.string().trim()).optional(),
 });
 
+const editPickupPointSchema = pickupPointSchema.extend({
+  id: z.string().uuid().optional(),
+});
+
 const updateTripSchema = z.object({
+  originName: z.string().min(2).max(200).optional(),
+  originLat: z.number().min(-90).max(90).optional(),
+  originLng: z.number().min(-180).max(180).optional(),
   totalSeats: z.number().int().min(1).max(8).optional(),
   notes: z.string().max(500).optional(),
   departureTime: z.string().datetime({ offset: true }).optional(),
+  pickupPoints: z.array(editPickupPointSchema).min(1).max(10).optional(),
 });
 
 const suggestPickupsSchema = z.object({
@@ -405,7 +413,7 @@ router.post('/:id/start', requireAuth, async (req, res, next) => {
 router.patch('/:id', requireAuth, async (req, res, next) => {
   try {
     const body = updateTripSchema.parse(req.body || {});
-    const updated = await withTransaction(async (client) => {
+    const outcome = await withTransaction(async (client) => {
       const tripRes = await client.query(
         `SELECT * FROM trips WHERE id = $1 AND driver_id = $2 FOR UPDATE`,
         [req.params.id, req.user!.id]
@@ -418,51 +426,317 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
         throw new AppError(400, 'TRIP_LOCKED', 'Only scheduled trips can be edited.');
       }
 
-      const bookedSeats = Number(trip.total_seats) - Number(trip.available_seats);
-      const nextTotalSeats = body.totalSeats ?? trip.total_seats;
-      if (nextTotalSeats < bookedSeats) {
-        throw new AppError(
-          400,
-          'SEATS_BELOW_BOOKED',
-          `Cannot reduce seats below ${bookedSeats} already booked.`
-        );
-      }
+      const editWindow = evaluateTripEditWindow(trip.departure_time);
 
-      let nextDeparture = trip.departure_time;
-      if (body.departureTime) {
-        if (bookedSeats > 0) {
+      const existingStopsRes = await client.query<{
+        id: string;
+        label: string;
+        address: string;
+        lat: number;
+        lng: number;
+        sequence_order: number;
+        estimated_offset_minutes: number;
+      }>(`SELECT * FROM pickup_points WHERE trip_id = $1 ORDER BY sequence_order ASC`, [trip.id]);
+      const existingStops = existingStopsRes.rows;
+
+      const activeBookingsRes = await client.query<{
+        id: string;
+        rider_id: string;
+        pickup_point_id: string;
+        seats_booked: number;
+        tickets_escrowed: number;
+        ticket_color: string;
+      }>(
+        `SELECT id, rider_id, pickup_point_id, seats_booked, tickets_escrowed, ticket_color
+         FROM bookings
+         WHERE trip_id = $1 AND status IN ('CONFIRMED', 'BOARDED')
+         FOR UPDATE`,
+        [trip.id]
+      );
+      const activeBookings = activeBookingsRes.rows;
+      const bookedStopIds = new Set(activeBookings.map((b) => b.pickup_point_id));
+
+      const originChanged =
+        (body.originName !== undefined && body.originName.trim() !== trip.origin_name) ||
+        (body.originLat !== undefined && Math.abs(body.originLat - Number(trip.origin_lat)) > 1e-5) ||
+        (body.originLng !== undefined && Math.abs(body.originLng - Number(trip.origin_lng)) > 1e-5);
+
+      const oldDepMs = new Date(trip.departure_time).getTime();
+      const nextDepDate = body.departureTime ? new Date(body.departureTime) : new Date(trip.departure_time);
+      const departureChanged =
+        body.departureTime !== undefined && Math.abs(nextDepDate.getTime() - oldDepMs) >= 60 * 1000;
+
+      const stopsChanged = body.pickupPoints !== undefined;
+
+      if (editWindow.phase === 'PRE_DEPARTURE_LOCK') {
+        if (originChanged || departureChanged || stopsChanged) {
           throw new AppError(
             400,
-            'DEPARTURE_LOCKED',
-            'Cannot change departure time once riders have already booked.'
+            'PRE_DEPARTURE_LOCKED',
+            'Within 2 hours of departure, route, pickup stops, and departure time are locked. You can still update trip notes or close unsold seats.'
           );
         }
-        const depDate = new Date(body.departureTime);
-        const check = validateAdvanceBookingWindow(depDate);
-        if (!check.allowed) {
+        if (body.totalSeats !== undefined && body.totalSeats > Number(trip.total_seats)) {
+          throw new AppError(
+            400,
+            'SEATS_INCREASE_LOCKED',
+            'Within 2 hours of departure, you can only close unsold seats or update notes.'
+          );
+        }
+      }
+
+      if (editWindow.phase === 'PROTECTED_ADJUSTMENTS') {
+        if (originChanged) {
+          throw new AppError(
+            400,
+            'ORIGIN_LOCKED',
+            'Origin cannot be changed within 8 hours of departure.'
+          );
+        }
+        if (departureChanged) {
+          const diffMinutes = Math.abs(nextDepDate.getTime() - oldDepMs) / (1000 * 60);
+          if (diffMinutes > editWindow.maxShiftMinutes) {
+            throw new AppError(
+              400,
+              'DEPARTURE_SHIFT_TOO_LARGE',
+              `Within 8 hours of departure, you can shift departure time by at most ±${editWindow.maxShiftMinutes} minutes.`
+            );
+          }
+          if (nextDepDate.getTime() <= Date.now() + 30 * 60 * 1000) {
+            throw new AppError(400, 'DEPARTURE_TOO_SOON', 'New departure time must be at least 30 minutes from now.');
+          }
+        }
+      } else if (editWindow.phase === 'FULL_EDIT' && departureChanged) {
+        if (nextDepDate.getTime() <= Date.now() + 2 * 60 * 60 * 1000) {
           throw new AppError(
             400,
             'DEPARTURE_TOO_SOON',
-            `Trips must be scheduled at least ${MIN_ADVANCE_BOOKING_HOURS} hours in advance.`
+            'Updated departure time must be at least 2 hours in the future.'
           );
         }
-        nextDeparture = depDate.toISOString();
       }
 
-      const nextAvailable = nextTotalSeats - bookedSeats;
+      let refundedBookingsCount = 0;
+      const refundedRiderIds: string[] = [];
+      let nextStopsForRoute = existingStops.map((s) => ({ lat: Number(s.lat), lng: Number(s.lng) }));
+
+      if (body.pickupPoints) {
+        const incomingById = new Map(
+          body.pickupPoints.filter((p) => p.id).map((p) => [p.id as string, p])
+        );
+
+        const removedStops = existingStops.filter((s) => !incomingById.has(s.id));
+        for (const removed of removedStops) {
+          if (bookedStopIds.has(removed.id)) {
+            if (editWindow.phase !== 'FULL_EDIT') {
+              throw new AppError(
+                400,
+                'BOOKED_STOP_LOCKED',
+                `Cannot remove "${removed.label}" within 8 hours of departure because a rider is booked there.`
+              );
+            }
+            // FULL_EDIT (>= 8h): auto-refund riders at the removed stop 100%
+            const affected = activeBookings.filter((b) => b.pickup_point_id === removed.id);
+            for (const b of affected) {
+              await client.query(
+                `UPDATE bookings
+                 SET status = 'REFUNDED',
+                     cancellation_reason = $2,
+                     cancelled_at = NOW(),
+                     refunded_tickets = $3,
+                     driver_compensation_tickets = 0
+                 WHERE id = $1`,
+                [b.id, `Driver removed pick-up stop "${removed.label}" while editing the trip`, b.tickets_escrowed]
+              );
+              await applyTicketDelta(client, {
+                userId: b.rider_id,
+                counterpartyId: req.user!.id,
+                tripId: trip.id,
+                bookingId: b.id,
+                txType: 'BOOKING_REFUND',
+                ticketColor: b.ticket_color as 'GREEN' | 'BLUE' | 'GOLD',
+                delta: b.tickets_escrowed,
+                description: `100% automatic refund — driver removed stop "${removed.label}" during trip edit`,
+              });
+              refundedBookingsCount += 1;
+              refundedRiderIds.push(b.rider_id);
+            }
+          }
+          await client.query(`DELETE FROM pickup_points WHERE id = $1 AND trip_id = $2`, [removed.id, trip.id]);
+        }
+
+        // Check booked stops weren't moved during PROTECTED_ADJUSTMENTS
+        if (editWindow.phase !== 'FULL_EDIT') {
+          for (const existing of existingStops) {
+            if (!bookedStopIds.has(existing.id)) continue;
+            const incoming = incomingById.get(existing.id);
+            if (!incoming) continue;
+            const moved =
+              incoming.label.trim() !== existing.label ||
+              Math.abs(incoming.lat - Number(existing.lat)) > 1e-4 ||
+              Math.abs(incoming.lng - Number(existing.lng)) > 1e-4;
+            if (moved) {
+              throw new AppError(
+                400,
+                'BOOKED_STOP_LOCKED',
+                `Cannot move or rename "${existing.label}" within 8 hours of departure because a rider is booked there.`
+              );
+            }
+          }
+        }
+
+        // Upsert remaining / new stops with updated sequence_order
+        nextStopsForRoute = [];
+        for (let i = 0; i < body.pickupPoints.length; i++) {
+          const stop = body.pickupPoints[i];
+          const offset = stop.estimatedOffsetMinutes ?? (i + 1) * 10;
+          if (stop.id && existingStops.some((e) => e.id === stop.id)) {
+            await client.query(
+              `UPDATE pickup_points
+               SET label = $1, address = $2, lat = $3, lng = $4, sequence_order = $5, estimated_offset_minutes = $6
+               WHERE id = $7 AND trip_id = $8`,
+              [stop.label.trim(), stop.address.trim(), stop.lat, stop.lng, i + 1, offset, stop.id, trip.id]
+            );
+          } else {
+            await client.query(
+              `INSERT INTO pickup_points (
+                 trip_id, label, address, lat, lng, sequence_order, estimated_offset_minutes
+               ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+              [trip.id, stop.label.trim(), stop.address.trim(), stop.lat, stop.lng, i + 1, offset]
+            );
+          }
+          nextStopsForRoute.push({ lat: stop.lat, lng: stop.lng });
+        }
+      }
+
+      // Recalculate remaining booked seats after any removed-stop auto-refunds
+      const remainingBookingsRes = await client.query<{ seats_booked: number }>(
+        `SELECT COALESCE(SUM(seats_booked), 0)::int AS seats_booked
+         FROM bookings
+         WHERE trip_id = $1 AND status IN ('CONFIRMED', 'BOARDED')`,
+        [trip.id]
+      );
+      const remainingBookedSeats = Number(remainingBookingsRes.rows[0]?.seats_booked ?? 0);
+
+      const nextTotalSeats = body.totalSeats ?? Number(trip.total_seats);
+      if (nextTotalSeats < remainingBookedSeats) {
+        throw new AppError(
+          400,
+          'SEATS_BELOW_BOOKED',
+          `Cannot reduce seats below ${remainingBookedSeats} already booked.`
+        );
+      }
+
+      const nextOriginName = body.originName?.trim() ?? trip.origin_name;
+      const nextOriginLat = body.originLat ?? Number(trip.origin_lat);
+      const nextOriginLng = body.originLng ?? Number(trip.origin_lng);
+      const nextAvailable = nextTotalSeats - remainingBookedSeats;
       const nextNotes = body.notes !== undefined ? body.notes.trim() || null : trip.notes;
+      const nextDepartureIso = departureChanged ? nextDepDate.toISOString() : trip.departure_time;
+
+      let nextDistanceKm = Number(trip.distance_km || 0);
+      let nextRouteGeojson = trip.route_geojson;
+      let nextTicketColor = trip.ticket_color;
+      let nextTicketCost = trip.ticket_cost;
+      let nextPayoutPhp = trip.payout_php;
+
+      if (originChanged || stopsChanged) {
+        const waypoints = [
+          { lat: nextOriginLat, lng: nextOriginLng },
+          ...nextStopsForRoute,
+          { lat: MAPUA_INTRAMUROS_DESTINATION.lat, lng: MAPUA_INTRAMUROS_DESTINATION.lng },
+        ];
+        const route = await computeDrivingRoute(waypoints);
+        nextDistanceKm = Number((route.distanceMeters / 1000).toFixed(2));
+        nextRouteGeojson = route.geojson;
+        if (remainingBookedSeats === 0) {
+          const tier = getTicketTierByDistance(nextDistanceKm);
+          nextTicketColor = tier.color;
+          nextTicketCost = tier.ticketCost;
+          nextPayoutPhp = tier.payoutPhp;
+        }
+      }
+
+      const materialChangeForRiders =
+        remainingBookedSeats > 0 && (originChanged || departureChanged || stopsChanged);
 
       const saveRes = await client.query(
         `UPDATE trips
-         SET total_seats = $1, available_seats = $2, departure_time = $3, notes = $4
-         WHERE id = $5
+         SET origin_name = $1,
+             origin_lat = $2,
+             origin_lng = $3,
+             total_seats = $4,
+             available_seats = $5,
+             departure_time = $6,
+             notes = $7,
+             distance_km = $8,
+             ticket_color = $9,
+             ticket_cost = $10,
+             payout_php = $11,
+             route_geojson = $12::jsonb,
+             schedule_updated_at = CASE WHEN $13 THEN NOW() ELSE schedule_updated_at END,
+             updated_at = NOW()
+         WHERE id = $14
          RETURNING *`,
-        [nextTotalSeats, nextAvailable, nextDeparture, nextNotes, trip.id]
+        [
+          nextOriginName,
+          nextOriginLat,
+          nextOriginLng,
+          nextTotalSeats,
+          nextAvailable,
+          nextDepartureIso,
+          nextNotes,
+          nextDistanceKm,
+          nextTicketColor,
+          nextTicketCost,
+          nextPayoutPhp,
+          JSON.stringify(nextRouteGeojson),
+          materialChangeForRiders,
+          trip.id,
+        ]
       );
-      return saveRes.rows[0];
+
+      return {
+        trip: saveRes.rows[0],
+        materialChangeForRiders,
+        refundedBookingsCount,
+        refundedRiderIds,
+        phase: editWindow.phase,
+      };
     });
 
-    res.json({ message: 'Trip details updated.', trip: updated });
+    await notifyTripParticipants(outcome.trip.id, outcome.trip.driver_id, 'trip:updated', {
+      tripId: outcome.trip.id,
+      originName: outcome.trip.origin_name,
+      departureTime: outcome.trip.departure_time,
+      scheduleUpdated: outcome.materialChangeForRiders,
+      refundedCount: outcome.refundedBookingsCount,
+    });
+
+    const io = getIo();
+    if (io) {
+      for (const riderId of outcome.refundedRiderIds) {
+        io.to(`user:${riderId}`).emit('trip:updated', {
+          tripId: outcome.trip.id,
+          originName: outcome.trip.origin_name,
+          refundedByStopRemoval: true,
+        });
+      }
+    }
+
+    const extraMsg =
+      outcome.refundedBookingsCount > 0
+        ? ` ${outcome.refundedBookingsCount} affected booking(s) were automatically refunded 100%.`
+        : outcome.materialChangeForRiders
+          ? ' Booked riders were notified and unlocked a 100% free opt-out.'
+          : '';
+
+    res.json({
+      message: `Trip details updated.${extraMsg}`,
+      trip: outcome.trip,
+      phase: outcome.phase,
+      refundedBookingsCount: outcome.refundedBookingsCount,
+    });
   } catch (err) {
     next(err);
   }

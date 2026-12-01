@@ -52,3 +52,151 @@ export function validateAdvanceBookingWindow(
     requiredHours: MIN_ADVANCE_BOOKING_HOURS,
   };
 }
+
+export type CancellationTier =
+  | 'DRIVER_MODIFIED_OPT_OUT'
+  | 'FREE_6H'
+  | 'MODERATE_50'
+  | 'LATE_25'
+  | 'LAST_MINUTE_0'
+  | 'LOCKED';
+
+export interface CancellationPolicyEvaluation {
+  allowed: boolean;
+  tier: CancellationTier;
+  refundPercent: number;
+  refundTickets: number;
+  driverCompensationTickets: number;
+  hoursUntilDeparture: number;
+  reason: string;
+}
+
+export function evaluateCancellationPolicy(params: {
+  departureTime: Date | string;
+  bookedAt?: Date | string | null;
+  scheduleUpdatedAt?: Date | string | null;
+  ticketsEscrowed: number;
+  tripStatus: string;
+  bookingStatus: string;
+  now?: Date;
+}): CancellationPolicyEvaluation {
+  const now = params.now ?? new Date();
+  const dep = params.departureTime instanceof Date ? params.departureTime : new Date(params.departureTime);
+  const tickets = Math.max(0, Math.floor(Number(params.ticketsEscrowed || 0)));
+  const hoursUntilDeparture = Number.isNaN(dep.getTime())
+    ? 0
+    : (dep.getTime() - now.getTime()) / (1000 * 60 * 60);
+
+  if (params.tripStatus !== 'SCHEDULED' || params.bookingStatus !== 'CONFIRMED') {
+    return {
+      allowed: false,
+      tier: 'LOCKED',
+      refundPercent: 0,
+      refundTickets: 0,
+      driverCompensationTickets: 0,
+      hoursUntilDeparture,
+      reason: 'Cancellation is locked once the trip has started or you have been picked up.',
+    };
+  }
+
+  const bookedAtMs = params.bookedAt ? new Date(params.bookedAt).getTime() : 0;
+  const scheduleUpdatedMs = params.scheduleUpdatedAt ? new Date(params.scheduleUpdatedAt).getTime() : 0;
+
+  if (scheduleUpdatedMs > 0 && scheduleUpdatedMs > bookedAtMs) {
+    return {
+      allowed: true,
+      tier: 'DRIVER_MODIFIED_OPT_OUT',
+      refundPercent: 100,
+      refundTickets: tickets,
+      driverCompensationTickets: 0,
+      hoursUntilDeparture,
+      reason: 'Driver updated the trip after you booked — 100% penalty-free opt-out unlocked.',
+    };
+  }
+
+  if (hoursUntilDeparture >= 6) {
+    return {
+      allowed: true,
+      tier: 'FREE_6H',
+      refundPercent: 100,
+      refundTickets: tickets,
+      driverCompensationTickets: 0,
+      hoursUntilDeparture,
+      reason: 'Cancelled 6+ hours before departure — 100% ticket refund.',
+    };
+  }
+
+  if (hoursUntilDeparture >= 2) {
+    const refundTickets = Math.floor(tickets * 0.5);
+    return {
+      allowed: true,
+      tier: 'MODERATE_50',
+      refundPercent: 50,
+      refundTickets,
+      driverCompensationTickets: tickets - refundTickets,
+      hoursUntilDeparture,
+      reason: 'Cancelled 2–6 hours before departure — 50% refunded, 50% compensated to driver.',
+    };
+  }
+
+  if (hoursUntilDeparture >= 1) {
+    const refundTickets = Math.floor(tickets * 0.25);
+    return {
+      allowed: true,
+      tier: 'LATE_25',
+      refundPercent: 25,
+      refundTickets,
+      driverCompensationTickets: tickets - refundTickets,
+      hoursUntilDeparture,
+      reason: 'Cancelled 1–2 hours before departure — 25% refunded, 75% compensated to driver.',
+    };
+  }
+
+  return {
+    allowed: true,
+    tier: 'LAST_MINUTE_0',
+    refundPercent: 0,
+    refundTickets: 0,
+    driverCompensationTickets: tickets,
+    hoursUntilDeparture,
+    reason: 'Cancelled under 1 hour before departure — seat released with 0% refund (100% to driver).',
+  };
+}
+
+export type TripEditPhase = 'FULL_EDIT' | 'PROTECTED_ADJUSTMENTS' | 'PRE_DEPARTURE_LOCK';
+
+export interface TripEditWindowEvaluation {
+  phase: TripEditPhase;
+  hoursUntilDeparture: number;
+  maxShiftMinutes: number;
+}
+
+export function evaluateTripEditWindow(
+  departureTime: Date | string,
+  now: Date = new Date()
+): TripEditWindowEvaluation {
+  const dep = departureTime instanceof Date ? departureTime : new Date(departureTime);
+  const hoursUntilDeparture = Number.isNaN(dep.getTime())
+    ? 0
+    : (dep.getTime() - now.getTime()) / (1000 * 60 * 60);
+
+  if (hoursUntilDeparture >= 8) {
+    return {
+      phase: 'FULL_EDIT',
+      hoursUntilDeparture,
+      maxShiftMinutes: Infinity,
+    };
+  }
+  if (hoursUntilDeparture >= 2) {
+    return {
+      phase: 'PROTECTED_ADJUSTMENTS',
+      hoursUntilDeparture,
+      maxShiftMinutes: 60,
+    };
+  }
+  return {
+    phase: 'PRE_DEPARTURE_LOCK',
+    hoursUntilDeparture,
+    maxShiftMinutes: 0,
+  };
+}
