@@ -8,6 +8,7 @@ import { ModeSwitchOverlay } from './components/ModeSwitchOverlay';
 import { RideExploreView } from './components/RideExploreView';
 import { ActivitySubTab, ActivityView } from './components/ActivityView';
 import { LiveRidePopup } from './components/LiveRidePopup';
+import { ChatDrawer } from './components/ChatDrawer';
 import { CreateTripModal } from './components/CreateTripModal';
 import { EditTripModal } from './components/EditTripModal';
 import { RatingModal } from './components/RatingModal';
@@ -15,7 +16,7 @@ import { WalletDashboard } from './components/WalletDashboard';
 import { AdminDispensingView } from './components/AdminDispensingView';
 import { ProfileSettings } from './components/ProfileSettings';
 import { BrandMark, Toast } from './components/ui';
-import { Trip, TripBookingItem, UserMode } from './types';
+import { Trip, TripBookingItem, TripDirection, UserMode } from './types';
 import { apiRequest } from './services/api';
 import { getTrackingSocket } from './services/socket';
 
@@ -57,6 +58,10 @@ export default function App() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [switchingMode, setSwitchingMode] = useState<UserMode | null>(null);
   const [exploreSearchSeed, setExploreSearchSeed] = useState('');
+  const [exploreDirectionSeed, setExploreDirectionSeed] = useState<'ALL' | TripDirection>('ALL');
+  const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
+  const [chatDrawerTripId, setChatDrawerTripId] = useState<string | null>(null);
+  const [unreadChatByTrip, setUnreadChatByTrip] = useState<Record<string, number>>({});
   const [myBookings, setMyBookings] = useState<TripBookingItem[]>([]);
   const lastRefreshAtRef = useRef<number>(0);
   const [ratingTarget, setRatingTarget] = useState<{
@@ -234,17 +239,28 @@ export default function App() {
       });
     };
 
+    const onChatMessage = (msg: { trip_id?: string; sender_id?: string; sender_name?: string; message?: string }) => {
+      if (!msg?.trip_id || msg.sender_id === user.id) return;
+      if (chatDrawerOpen && chatDrawerTripId === msg.trip_id) return;
+      setUnreadChatByTrip((prev) => ({
+        ...prev,
+        [msg.trip_id!]: (prev[msg.trip_id!] || 0) + 1,
+      }));
+    };
+
     socket.on('trip:status', onTripStatus);
     socket.on('trip:updated', onTripUpdated);
     socket.on('booking:updated', onBookingUpdated);
     socket.on('user:verified', onUserVerified);
+    socket.on('chat:message', onChatMessage);
     return () => {
       socket.off('trip:status', onTripStatus);
       socket.off('trip:updated', onTripUpdated);
       socket.off('booking:updated', onBookingUpdated);
       socket.off('user:verified', onUserVerified);
+      socket.off('chat:message', onChatMessage);
     };
-  }, [user, loadTripsAndBookings, refreshUser]);
+  }, [user, loadTripsAndBookings, refreshUser, chatDrawerOpen, chatDrawerTripId]);
 
   useEffect(() => {
     if (!banner) return;
@@ -413,9 +429,34 @@ export default function App() {
     (liveBooking && trips.find((t) => t.id === liveBooking.trip_id)) || liveDriven || null;
   const liveRideCount = (liveBooking ? 1 : 0) + (liveDriven && liveDriven.id !== liveBooking?.trip_id ? 1 : 0);
 
+  const handleOpenChatDrawer = useCallback((tripId?: string | null) => {
+    setChatDrawerTripId(tripId ?? null);
+    setChatDrawerOpen(true);
+    if (tripId) {
+      setUnreadChatByTrip((prev) => {
+        if (!prev[tripId]) return prev;
+        const copy = { ...prev };
+        delete copy[tripId];
+        return copy;
+      });
+    }
+  }, []);
+
+  const handleMarkTripRead = useCallback((tripId: string) => {
+    setUnreadChatByTrip((prev) => {
+      if (!prev[tripId]) return prev;
+      const copy = { ...prev };
+      delete copy[tripId];
+      return copy;
+    });
+  }, []);
+
+  const totalUnreadChats = Object.values(unreadChatByTrip).reduce((sum, n) => sum + n, 0);
+
   const handleSelectTopTab = (tab: ActiveTab) => {
     if (tab === 'explore') {
       setExploreSearchSeed('');
+      setExploreDirectionSeed('ALL');
     }
     if (tab === 'activity') {
       // Auto-land on Live tracker when user has an active IN_PROGRESS ride
@@ -443,8 +484,10 @@ export default function App() {
         activeTab={activeTab}
         liveRideCount={liveRideCount}
         upcomingCount={upcomingCount}
+        unreadChatCount={totalUnreadChats}
         isRefreshing={isRefreshing}
         onSelectTab={handleSelectTopTab}
+        onOpenChat={() => handleOpenChatDrawer(null)}
         onCenterAction={() => {
           if (user.can_drive || user.active_mode === 'DRIVER') {
             setShowCreateModal(true);
@@ -487,12 +530,14 @@ export default function App() {
               myDrivenTrips={myDrivenTripsList}
               myBookings={myBookings}
               loading={tripsLoading}
-              onSearchCorridor={(q) => {
+              onSearchCorridor={(q, dir) => {
                 setExploreSearchSeed(q);
+                setExploreDirectionSeed(dir ?? 'ALL');
                 setActiveTab('explore');
               }}
               onNavigate={handleSelectTopTab}
               onOpenTripWorkspace={openTripWorkspace}
+              onOpenChat={(tripId) => handleOpenChatDrawer(tripId)}
               onPostTrip={handleOpenPostTrip}
             />
           )}
@@ -505,6 +550,7 @@ export default function App() {
               riderTicketBalance={user.ticket_balance}
               isDriverMode={isDriverMode}
               initialSearchQuery={exploreSearchSeed}
+              initialDirectionFilter={exploreDirectionSeed}
               onPostTrip={() => setShowCreateModal(true)}
               onBook={handleBookSeat}
               onOpenTripWorkspace={openTripWorkspace}
@@ -528,6 +574,7 @@ export default function App() {
                 await Promise.all([loadTripsAndBookings(), refreshUser()]);
               }}
               onBook={handleBookSeat}
+              onOpenChat={(tripId) => handleOpenChatDrawer(tripId)}
               onEditTrip={(trip) => setEditingTrip(trip)}
               onStartTrip={handleStartTrip}
               onCompleteTrip={handleCompleteTrip}
@@ -596,6 +643,14 @@ export default function App() {
           }}
         />
       )}
+
+      <ChatDrawer
+        open={chatDrawerOpen}
+        initialTripId={chatDrawerTripId}
+        unreadByTrip={unreadChatByTrip}
+        onClose={() => setChatDrawerOpen(false)}
+        onMarkTripRead={handleMarkTripRead}
+      />
 
       {banner && (
         <Toast

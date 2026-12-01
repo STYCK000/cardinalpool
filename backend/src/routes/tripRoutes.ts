@@ -22,17 +22,21 @@ const pickupPointSchema = z.object({
 });
 
 const createTripSchema = z.object({
-  originName: z.string().min(2).max(200),
-  originLat: z.number().min(-90).max(90),
-  originLng: z.number().min(-180).max(180),
+  tripDirection: z.enum(['TO_CAMPUS', 'FROM_CAMPUS']).default('TO_CAMPUS'),
+  originName: z.string().min(2).max(200).optional(),
+  originLat: z.number().min(-90).max(90).optional(),
+  originLng: z.number().min(-180).max(180).optional(),
+  destinationName: z.string().min(2).max(200).optional(),
+  destinationLat: z.number().min(-90).max(90).optional(),
+  destinationLng: z.number().min(-180).max(180).optional(),
   departureTime: z.string().datetime({ offset: true }),
   totalSeats: z.number().int().min(1).max(8),
   ticketCost: z.number().int().min(1).max(500).optional(),
   notes: z.string().max(500).optional(),
   pickupPoints: z
     .array(pickupPointSchema)
-    .min(1, 'Please add at least one along-the-way pick-up point.')
-    .max(10),
+    .max(10)
+    .default([]),
 });
 
 const completeTripSchema = z.object({
@@ -47,6 +51,9 @@ const updateTripSchema = z.object({
   originName: z.string().min(2).max(200).optional(),
   originLat: z.number().min(-90).max(90).optional(),
   originLng: z.number().min(-180).max(180).optional(),
+  destinationName: z.string().min(2).max(200).optional(),
+  destinationLat: z.number().min(-90).max(90).optional(),
+  destinationLng: z.number().min(-180).max(180).optional(),
   totalSeats: z.number().int().min(1).max(8).optional(),
   notes: z.string().max(500).optional(),
   departureTime: z.string().datetime({ offset: true }).optional(),
@@ -54,8 +61,11 @@ const updateTripSchema = z.object({
 });
 
 const suggestPickupsSchema = z.object({
-  originLat: z.number().min(-90).max(90),
-  originLng: z.number().min(-180).max(180),
+  tripDirection: z.enum(['TO_CAMPUS', 'FROM_CAMPUS']).default('TO_CAMPUS'),
+  originLat: z.number().min(-90).max(90).optional(),
+  originLng: z.number().min(-180).max(180).optional(),
+  destinationLat: z.number().min(-90).max(90).optional(),
+  destinationLng: z.number().min(-180).max(180).optional(),
   totalSeats: z.number().int().min(1).max(8).default(3),
 });
 
@@ -77,7 +87,15 @@ router.post('/suggest-pickups', requireAuth, async (req, res, next) => {
   try {
     const body = suggestPickupsSchema.parse(req.body);
     const outcome = await suggestPickupPointsForRoute({
-      origin: { lat: body.originLat, lng: body.originLng },
+      tripDirection: body.tripDirection,
+      origin:
+        body.originLat != null && body.originLng != null
+          ? { lat: body.originLat, lng: body.originLng }
+          : undefined,
+      destination:
+        body.destinationLat != null && body.destinationLng != null
+          ? { lat: body.destinationLat, lng: body.destinationLng }
+          : undefined,
       totalSeats: body.totalSeats,
       driverId: req.user!.id,
     });
@@ -91,6 +109,7 @@ router.post('/', requireAuth, requireDriverCapability, async (req, res, next) =>
   try {
     const body = createTripSchema.parse(req.body);
     const departureDate = new Date(body.departureTime);
+    const isFromCampus = body.tripDirection === 'FROM_CAMPUS';
 
     const windowCheck = validateAdvanceBookingWindow(departureDate);
     if (!windowCheck.allowed) {
@@ -101,10 +120,59 @@ router.post('/', requireAuth, requireDriverCapability, async (req, res, next) =>
       );
     }
 
+    let originName: string;
+    let originLat: number;
+    let originLng: number;
+    let destinationName: string;
+    let destinationLat: number;
+    let destinationLng: number;
+
+    if (isFromCampus) {
+      if (!body.destinationName || body.destinationLat == null || body.destinationLng == null) {
+        throw new AppError(400, 'DESTINATION_REQUIRED', 'Please choose your destination when posting a Going Home trip.');
+      }
+      originName = MAPUA_INTRAMUROS_DESTINATION.shortName;
+      originLat = MAPUA_INTRAMUROS_DESTINATION.lat;
+      originLng = MAPUA_INTRAMUROS_DESTINATION.lng;
+      destinationName = body.destinationName.trim();
+      destinationLat = body.destinationLat;
+      destinationLng = body.destinationLng;
+    } else {
+      if (!body.originName || body.originLat == null || body.originLng == null) {
+        throw new AppError(400, 'ORIGIN_REQUIRED', 'Please choose your starting point.');
+      }
+      if (body.pickupPoints.length === 0) {
+        throw new AppError(400, 'PICKUPS_REQUIRED', 'Please add at least one along-the-way pick-up point.');
+      }
+      originName = body.originName.trim();
+      originLat = body.originLat;
+      originLng = body.originLng;
+      destinationName = MAPUA_INTRAMUROS_DESTINATION.name;
+      destinationLat = MAPUA_INTRAMUROS_DESTINATION.lat;
+      destinationLng = MAPUA_INTRAMUROS_DESTINATION.lng;
+    }
+
+    // For FROM_CAMPUS ("Going Home"), automatically include the final destination as a bookable drop-off stop if not already listed
+    const finalStops = [...body.pickupPoints];
+    if (isFromCampus) {
+      const alreadyHasDest = finalStops.some(
+        (s) => Math.abs(s.lat - destinationLat) < 0.002 && Math.abs(s.lng - destinationLng) < 0.002
+      );
+      if (!alreadyHasDest && finalStops.length < 10) {
+        finalStops.push({
+          label: destinationName,
+          address: `Final drop-off · ${destinationName}`,
+          lat: destinationLat,
+          lng: destinationLng,
+          estimatedOffsetMinutes: (finalStops.length + 1) * 15,
+        });
+      }
+    }
+
     const waypoints = [
-      { lat: body.originLat, lng: body.originLng },
-      ...body.pickupPoints.map((p) => ({ lat: p.lat, lng: p.lng })),
-      { lat: MAPUA_INTRAMUROS_DESTINATION.lat, lng: MAPUA_INTRAMUROS_DESTINATION.lng },
+      { lat: originLat, lng: originLng },
+      ...finalStops.map((p) => ({ lat: p.lat, lng: p.lng })),
+      { lat: destinationLat, lng: destinationLng },
     ];
     const route = await computeDrivingRoute(waypoints);
     const distanceKm = Number((route.distanceMeters / 1000).toFixed(2));
@@ -113,27 +181,28 @@ router.post('/', requireAuth, requireDriverCapability, async (req, res, next) =>
     const created = await withTransaction(async (client) => {
       const tripRes = await client.query(
         `INSERT INTO trips (
-           driver_id, origin_name, origin_lat, origin_lng,
+           driver_id, trip_direction, origin_name, origin_lat, origin_lng,
            destination_name, destination_lat, destination_lng,
            departure_time, total_seats, available_seats,
            distance_km, ticket_color, ticket_cost, payout_php,
            status, route_geojson, notes
          ) VALUES (
-           $1, $2, $3, $4,
-           $5, $6, $7,
-           $8, $9, $9,
-           $10, $11, $12, $13,
-           'SCHEDULED', $14::jsonb, $15
+           $1, $2, $3, $4, $5,
+           $6, $7, $8,
+           $9, $10, $10,
+           $11, $12, $13, $14,
+           'SCHEDULED', $15::jsonb, $16
          )
          RETURNING *`,
         [
           req.user!.id,
-          body.originName.trim(),
-          body.originLat,
-          body.originLng,
-          MAPUA_INTRAMUROS_DESTINATION.name,
-          MAPUA_INTRAMUROS_DESTINATION.lat,
-          MAPUA_INTRAMUROS_DESTINATION.lng,
+          body.tripDirection,
+          originName,
+          originLat,
+          originLng,
+          destinationName,
+          destinationLat,
+          destinationLng,
           departureDate.toISOString(),
           body.totalSeats,
           distanceKm,
@@ -148,8 +217,8 @@ router.post('/', requireAuth, requireDriverCapability, async (req, res, next) =>
       const trip = tripRes.rows[0];
       const insertedPickups = [];
 
-      for (let i = 0; i < body.pickupPoints.length; i++) {
-        const stop = body.pickupPoints[i];
+      for (let i = 0; i < finalStops.length; i++) {
+        const stop = finalStops[i];
         const stopRes = await client.query(
           `INSERT INTO pickup_points (
              trip_id, label, address, lat, lng, sequence_order, estimated_offset_minutes
@@ -365,6 +434,7 @@ router.get('/:id', requireAuth, async (req, res, next) => {
     const eta = await calculateDynamicEta({
       driverPos,
       pickupPos,
+      destinationPos: { lat: Number(trip.destination_lat), lng: Number(trip.destination_lng) },
       currentSpeedKmh: driverLoc?.speed_kmh ?? null,
     });
 
@@ -456,10 +526,18 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
       const activeBookings = activeBookingsRes.rows;
       const bookedStopIds = new Set(activeBookings.map((b) => b.pickup_point_id));
 
+      const isFromCampus = trip.trip_direction === 'FROM_CAMPUS';
       const originChanged =
-        (body.originName !== undefined && body.originName.trim() !== trip.origin_name) ||
-        (body.originLat !== undefined && Math.abs(body.originLat - Number(trip.origin_lat)) > 1e-5) ||
-        (body.originLng !== undefined && Math.abs(body.originLng - Number(trip.origin_lng)) > 1e-5);
+        !isFromCampus &&
+        ((body.originName !== undefined && body.originName.trim() !== trip.origin_name) ||
+          (body.originLat !== undefined && Math.abs(body.originLat - Number(trip.origin_lat)) > 1e-5) ||
+          (body.originLng !== undefined && Math.abs(body.originLng - Number(trip.origin_lng)) > 1e-5));
+      const destinationChanged =
+        isFromCampus &&
+        ((body.destinationName !== undefined && body.destinationName.trim() !== trip.destination_name) ||
+          (body.destinationLat !== undefined && Math.abs(body.destinationLat - Number(trip.destination_lat)) > 1e-5) ||
+          (body.destinationLng !== undefined && Math.abs(body.destinationLng - Number(trip.destination_lng)) > 1e-5));
+      const endpointChanged = originChanged || destinationChanged;
 
       const oldDepMs = new Date(trip.departure_time).getTime();
       const nextDepDate = body.departureTime ? new Date(body.departureTime) : new Date(trip.departure_time);
@@ -469,11 +547,11 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
       const stopsChanged = body.pickupPoints !== undefined;
 
       if (editWindow.phase === 'PRE_DEPARTURE_LOCK') {
-        if (originChanged || departureChanged || stopsChanged) {
+        if (endpointChanged || departureChanged || stopsChanged) {
           throw new AppError(
             400,
             'PRE_DEPARTURE_LOCKED',
-            'Within 2 hours of departure, route, pickup stops, and departure time are locked. You can still update trip notes or close unsold seats.'
+            'Within 2 hours of departure, route, stops, and departure time are locked. You can still update trip notes or close unsold seats.'
           );
         }
         if (body.totalSeats !== undefined && body.totalSeats > Number(trip.total_seats)) {
@@ -486,11 +564,11 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
       }
 
       if (editWindow.phase === 'PROTECTED_ADJUSTMENTS') {
-        if (originChanged) {
+        if (endpointChanged) {
           throw new AppError(
             400,
             'ORIGIN_LOCKED',
-            'Origin cannot be changed within 8 hours of departure.'
+            `${isFromCampus ? 'Destination' : 'Origin'} cannot be changed within 8 hours of departure.`
           );
         }
         if (departureChanged) {
@@ -627,9 +705,12 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
         );
       }
 
-      const nextOriginName = body.originName?.trim() ?? trip.origin_name;
-      const nextOriginLat = body.originLat ?? Number(trip.origin_lat);
-      const nextOriginLng = body.originLng ?? Number(trip.origin_lng);
+      const nextOriginName = isFromCampus ? trip.origin_name : (body.originName?.trim() ?? trip.origin_name);
+      const nextOriginLat = isFromCampus ? Number(trip.origin_lat) : (body.originLat ?? Number(trip.origin_lat));
+      const nextOriginLng = isFromCampus ? Number(trip.origin_lng) : (body.originLng ?? Number(trip.origin_lng));
+      const nextDestName = isFromCampus ? (body.destinationName?.trim() ?? trip.destination_name) : trip.destination_name;
+      const nextDestLat = isFromCampus ? (body.destinationLat ?? Number(trip.destination_lat)) : Number(trip.destination_lat);
+      const nextDestLng = isFromCampus ? (body.destinationLng ?? Number(trip.destination_lng)) : Number(trip.destination_lng);
       const nextAvailable = nextTotalSeats - remainingBookedSeats;
       const nextNotes = body.notes !== undefined ? body.notes.trim() || null : trip.notes;
       const nextDepartureIso = departureChanged ? nextDepDate.toISOString() : trip.departure_time;
@@ -640,11 +721,11 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
       let nextTicketCost = trip.ticket_cost;
       let nextPayoutPhp = trip.payout_php;
 
-      if (originChanged || stopsChanged) {
+      if (endpointChanged || stopsChanged) {
         const waypoints = [
           { lat: nextOriginLat, lng: nextOriginLng },
           ...nextStopsForRoute,
-          { lat: MAPUA_INTRAMUROS_DESTINATION.lat, lng: MAPUA_INTRAMUROS_DESTINATION.lng },
+          { lat: nextDestLat, lng: nextDestLng },
         ];
         const route = await computeDrivingRoute(waypoints);
         nextDistanceKm = Number((route.distanceMeters / 1000).toFixed(2));
@@ -658,30 +739,36 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
       }
 
       const materialChangeForRiders =
-        remainingBookedSeats > 0 && (originChanged || departureChanged || stopsChanged);
+        remainingBookedSeats > 0 && (endpointChanged || departureChanged || stopsChanged);
 
       const saveRes = await client.query(
         `UPDATE trips
          SET origin_name = $1,
              origin_lat = $2,
              origin_lng = $3,
-             total_seats = $4,
-             available_seats = $5,
-             departure_time = $6,
-             notes = $7,
-             distance_km = $8,
-             ticket_color = $9,
-             ticket_cost = $10,
-             payout_php = $11,
-             route_geojson = $12::jsonb,
-             schedule_updated_at = CASE WHEN $13 THEN NOW() ELSE schedule_updated_at END,
+             destination_name = $4,
+             destination_lat = $5,
+             destination_lng = $6,
+             total_seats = $7,
+             available_seats = $8,
+             departure_time = $9,
+             notes = $10,
+             distance_km = $11,
+             ticket_color = $12,
+             ticket_cost = $13,
+             payout_php = $14,
+             route_geojson = $15::jsonb,
+             schedule_updated_at = CASE WHEN $16 THEN NOW() ELSE schedule_updated_at END,
              updated_at = NOW()
-         WHERE id = $14
+         WHERE id = $17
          RETURNING *`,
         [
           nextOriginName,
           nextOriginLat,
           nextOriginLng,
+          nextDestName,
+          nextDestLat,
+          nextDestLng,
           nextTotalSeats,
           nextAvailable,
           nextDepartureIso,

@@ -71,7 +71,8 @@ async function syncDatabaseRuntimeRules() {
     await query(
       `ALTER TABLE trips
          ADD COLUMN IF NOT EXISTS schedule_updated_at TIMESTAMPTZ,
-         ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+         ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+         ADD COLUMN IF NOT EXISTS trip_direction VARCHAR(20) NOT NULL DEFAULT 'TO_CAMPUS'`
     );
 
     await query(

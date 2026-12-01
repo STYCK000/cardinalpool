@@ -7,6 +7,7 @@ import {
   Compass,
   KeyRound,
   MapPin,
+  MessageSquare,
   Plus,
   Radio,
   Search,
@@ -15,11 +16,12 @@ import {
   Ticket,
   Wallet,
 } from 'lucide-react';
-import { Trip, TripBookingItem, UserProfile } from '../types';
+import { Trip, TripBookingItem, TripDirection, UserProfile } from '../types';
 import { getTicketTierByColor } from '../config/ticketTiers';
+import { formatDepartureCountdown, getTripHeadline } from '../config/tripPolicies';
 import { ActiveTab } from './Navbar';
 import { TicketBadge } from './TicketBadge';
-import { CrimsonTrails, Skeleton, StatusPill, btn, cardCls } from './ui';
+import { CrimsonTrails, Pill, Skeleton, StatusPill, btn, cardCls } from './ui';
 
 interface HomeViewProps {
   user: UserProfile;
@@ -27,9 +29,10 @@ interface HomeViewProps {
   myDrivenTrips: Trip[];
   myBookings: TripBookingItem[];
   loading: boolean;
-  onSearchCorridor: (query: string) => void;
+  onSearchCorridor: (query: string, direction?: 'ALL' | TripDirection) => void;
   onNavigate: (tab: ActiveTab) => void;
   onOpenTripWorkspace: (tripId: string) => void;
+  onOpenChat: (tripId: string) => void;
   onPostTrip: () => void;
 }
 
@@ -55,9 +58,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onSearchCorridor,
   onNavigate,
   onOpenTripWorkspace,
+  onOpenChat,
   onPostTrip,
 }) => {
   const [query, setQuery] = useState('');
+  const [heroDirection, setHeroDirection] = useState<TripDirection>('TO_CAMPUS');
   const firstName = user.full_name.trim().split(/\s+/)[0] || 'Mapúan';
   const greeting = getTimeGreeting();
 
@@ -116,7 +121,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSearchCorridor(query.trim());
+    onSearchCorridor(query.trim(), heroDirection);
   };
 
   const quickActions = [
@@ -170,13 +175,42 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="relative grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
           {/* Left Wing: Greeting, Search Bar, and 1-Click Corridor Glass Chips */}
           <div className="space-y-5 lg:col-span-7">
-            <div>
-              <h1 className="font-display text-[30px] font-bold leading-[1.04] tracking-[-0.035em] text-[#FDFCF9] dark:text-[#EDE8E0] sm:text-[40px]">
-                {greeting}, {firstName}
-              </h1>
-              <p className="mt-1.5 text-[14px] text-[#FDFCF9]/85 dark:text-[#B8AFA6]">
-                Heading to Mapúa University Intramuros? Reserve a seat at least 12 hours ahead.
-              </p>
+            <div className="space-y-3">
+              <div className="inline-flex rounded-full border border-white/25 bg-black/20 p-1 text-xs font-semibold backdrop-blur-md dark:border-[#EDE8E0]/15">
+                <button
+                  type="button"
+                  onClick={() => setHeroDirection('TO_CAMPUS')}
+                  className={`rounded-full px-3.5 py-1 transition ${
+                    heroDirection === 'TO_CAMPUS'
+                      ? 'bg-[#EDE8E0] text-[#0A0909] shadow-sm'
+                      : 'text-[#FDFCF9]/80 hover:text-white'
+                  }`}
+                >
+                  To Mapúa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHeroDirection('FROM_CAMPUS')}
+                  className={`rounded-full px-3.5 py-1 transition ${
+                    heroDirection === 'FROM_CAMPUS'
+                      ? 'bg-[#EDE8E0] text-[#0A0909] shadow-sm'
+                      : 'text-[#FDFCF9]/80 hover:text-white'
+                  }`}
+                >
+                  Going Home
+                </button>
+              </div>
+
+              <div>
+                <h1 className="font-display text-[30px] font-bold leading-[1.04] tracking-[-0.035em] text-[#FDFCF9] dark:text-[#EDE8E0] sm:text-[40px]">
+                  {greeting}, {firstName}
+                </h1>
+                <p className="mt-1.5 text-[14px] text-[#FDFCF9]/85 dark:text-[#B8AFA6]">
+                  {heroDirection === 'FROM_CAMPUS'
+                    ? 'Leaving Mapúa University Intramuros? Find a carpool heading toward your home corridor.'
+                    : 'Heading to Mapúa University Intramuros? Reserve a seat at least 12 hours ahead.'}
+                </p>
+              </div>
             </div>
 
             <form onSubmit={handleSearchSubmit} className="relative flex items-center gap-2">
@@ -186,8 +220,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Where are you coming from? (e.g. Quezon Ave, Taft)"
-                  aria-label="Search pick-up area or corridor to Mapúa Intramuros"
+                  placeholder={
+                    heroDirection === 'FROM_CAMPUS'
+                      ? 'Where are you heading home to? (e.g. SM North, Taft, Alabang)'
+                      : 'Where are you coming from? (e.g. Quezon Ave, Taft)'
+                  }
+                  aria-label="Search pick-up area or corridor"
                   className="w-full rounded-full border border-white/25 bg-black/25 py-3 pl-11 pr-4 text-sm text-[#FDFCF9] placeholder:text-[#FDFCF9]/70 backdrop-blur-md transition focus:border-[#F5B841] focus:outline-none focus:ring-2 focus:ring-[#F5B841]/30 dark:border-[#EDE8E0]/15 dark:bg-[#191616]/90 dark:text-[#EDE8E0] dark:placeholder:text-[#A8A097]"
                 />
               </div>
@@ -206,7 +244,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <button
                   key={item.label}
                   type="button"
-                  onClick={() => onSearchCorridor(item.query)}
+                  onClick={() => onSearchCorridor(item.query, heroDirection)}
                   className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-[#FDFCF9] backdrop-blur-md transition hover:border-white/40 hover:bg-white/20 dark:border-[#EDE8E0]/12 dark:bg-white/[0.06] dark:text-[#EDE8E0] dark:hover:bg-white/[0.12]"
                 >
                   <MapPin className="h-3 w-3 text-[#F5B841]" />
@@ -345,7 +383,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                 <div>
                   <h3 className="font-display text-xl font-bold leading-snug tracking-[-0.025em] text-[#FDFCF9] dark:text-[#EDE8E0]">
-                    {nextBooking.pickup_label} → Mapúa Intramuros
+                    {nextBooking.trip_direction === 'FROM_CAMPUS'
+                      ? `Mapúa Intramuros → ${nextBooking.pickup_label}`
+                      : `${nextBooking.pickup_label} → Mapúa Intramuros`}
                   </h3>
                   <p className="mt-1.5 text-xs text-[#FDFCF9]/80 dark:text-[#B8AFA6]">
                     Driver {nextBooking.driver_name}
@@ -358,10 +398,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       </>
                     ) : null}
                   </p>
+                  {(() => {
+                    const dep = formatDepartureCountdown(nextBooking.departure_time, nextBooking.trip_status);
+                    return (
+                      <div className="mt-2.5 inline-flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-display text-sm font-bold tabular-nums text-[#FDFCF9]">
+                          {dep.timeLabel}
+                        </span>
+                        <span className="text-[#FDFCF9]/80">· {dep.dateLabel}</span>
+                        {dep.countdownLabel && (
+                          <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FDE68A]">
+                            {dep.countdownLabel}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
-              <div className="relative mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-4">
+              <div className="relative mt-6 flex flex-wrap items-center justify-between gap-2.5 border-t border-white/15 pt-4">
                 {nextBooking.completion_pin ? (
                   <div className="inline-flex items-center gap-2 rounded-full border border-[#F5B841]/45 bg-black/25 px-3 py-1.5 text-xs backdrop-blur-md">
                     <KeyRound className="h-3.5 w-3.5 text-[#F5B841]" />
@@ -374,14 +430,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <span className="text-xs text-[#FDFCF9]/80">Ready for pick-up</span>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => onOpenTripWorkspace(nextBooking.trip_id)}
-                  className={btn('light', 'sm')}
-                >
-                  <MapPin className="h-3.5 w-3.5 text-[#9E1B22]" />
-                  {nextBooking.trip_status === 'IN_PROGRESS' ? 'Track live' : 'View route'}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenChat(nextBooking.trip_id)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-3 py-2 text-xs font-semibold text-[#FDFCF9] backdrop-blur-md transition hover:bg-white/20"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    Chat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenTripWorkspace(nextBooking.trip_id)}
+                    className={btn('light', 'sm')}
+                  >
+                    <MapPin className="h-3.5 w-3.5 text-[#9E1B22]" />
+                    {nextBooking.trip_status === 'IN_PROGRESS' ? 'Track live' : 'View route'}
+                  </button>
+                </div>
               </div>
             </div>
           ) : nextDriven ? (
@@ -396,24 +462,40 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     )}
                     {nextDriven.status === 'IN_PROGRESS' ? 'Live now' : 'Scheduled'}
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#F5B841]/40 bg-[#F5B841]/20 px-2.5 py-0.5 text-[11px] font-semibold text-[#FEF3C7]">
-                    Driving
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {nextDriven.trip_direction === 'FROM_CAMPUS' && (
+                      <span className="rounded-full border border-sky-300/40 bg-sky-400/20 px-2.5 py-0.5 text-[11px] font-semibold text-sky-100">
+                        Going Home
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#F5B841]/40 bg-[#F5B841]/20 px-2.5 py-0.5 text-[11px] font-semibold text-[#FEF3C7]">
+                      Driving
+                    </span>
+                  </div>
                 </div>
 
                 <div>
                   <h3 className="font-display text-xl font-bold leading-snug tracking-[-0.025em] text-[#FDFCF9] dark:text-[#EDE8E0]">
-                    {nextDriven.origin_name} → Mapúa Intramuros
+                    {nextDriven.trip_direction === 'FROM_CAMPUS'
+                      ? `Mapúa Intramuros → ${nextDriven.destination_name}`
+                      : `${nextDriven.origin_name} → Mapúa Intramuros`}
                   </h3>
-                  <p className="mt-1.5 text-xs tabular-nums text-[#FDFCF9]/80 dark:text-[#B8AFA6]">
-                    {new Date(nextDriven.departure_time).toLocaleString(undefined, {
-                      weekday: 'short',
-                      month: 'short',
-                      day: 'numeric',
-                      hour: 'numeric',
-                      minute: '2-digit',
-                    })}
-                  </p>
+                  {(() => {
+                    const dep = formatDepartureCountdown(nextDriven.departure_time, nextDriven.status);
+                    return (
+                      <div className="mt-2 inline-flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-display text-sm font-bold tabular-nums text-[#FDFCF9]">
+                          {dep.timeLabel}
+                        </span>
+                        <span className="text-[#FDFCF9]/80">· {dep.dateLabel}</span>
+                        {dep.countdownLabel && (
+                          <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FDE68A]">
+                            {dep.countdownLabel}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Seat fill dots */}
@@ -437,13 +519,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
               </div>
 
-              <div className="relative mt-6 flex items-center justify-between gap-2 border-t border-white/15 pt-4">
+              <div className="relative mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-4">
                 <button
                   type="button"
-                  onClick={() => onNavigate('activity')}
-                  className="text-xs font-semibold text-[#FDFCF9]/85 transition hover:text-white hover:underline"
+                  onClick={() => onOpenChat(nextDriven.id)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/12 px-3 py-2 text-xs font-semibold text-[#FDFCF9] backdrop-blur-md transition hover:bg-white/20"
                 >
-                  Manage trip
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  Trip chat
                 </button>
                 <button
                   type="button"
@@ -526,13 +609,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {upcomingOpenTrips.map((trip) => {
-              const dep = new Date(trip.departure_time);
+              const dep = formatDepartureCountdown(trip.departure_time, trip.status);
+              const headline = getTripHeadline(trip);
               const tier = getTicketTierByColor(trip.ticket_color);
               const seatsTaken = trip.total_seats - trip.available_seats;
               return (
                 <article
                   key={trip.id}
-                  onClick={() => onSearchCorridor(trip.origin_name)}
+                  onClick={() =>
+                    onSearchCorridor(
+                      headline.primary,
+                      headline.isGoingHome ? 'FROM_CAMPUS' : 'TO_CAMPUS'
+                    )
+                  }
                   className={`${cardCls} group relative flex cursor-pointer flex-col justify-between gap-4 overflow-hidden p-5 transition duration-200 hover:border-[#9E1B22]/35 hover:shadow-lift`}
                 >
                   <div
@@ -541,19 +630,28 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   />
 
                   <div className="relative space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <StatusPill status={trip.status} />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <StatusPill status={trip.status} />
+                        {headline.isGoingHome && <Pill tone="sky">Going Home</Pill>}
+                      </div>
                       <TicketBadge color={tier.color} />
                     </div>
-                    <h3 className="truncate font-display text-base font-bold tracking-[-0.02em] text-slate-900 group-hover:text-accent">
-                      {trip.origin_name}
-                    </h3>
-                    <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                      <CalendarClock className="h-3.5 w-3.5 text-accent" />
-                      <span>
-                        {dep.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })},{' '}
-                        {dep.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                    <div>
+                      <h3 className="truncate font-display text-base font-bold tracking-[-0.02em] text-slate-900 group-hover:text-accent">
+                        {headline.primary}
+                      </h3>
+                      <p className="text-[11px] text-slate-500">{headline.secondary}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold tabular-nums text-slate-900">
+                        <CalendarClock className="h-3.5 w-3.5 text-accent" />
+                        {dep.timeLabel}
                       </span>
+                      <span className="text-xs text-slate-500">{dep.dateLabel}</span>
+                      {dep.countdownLabel && (
+                        <Pill tone={dep.tone}>{dep.countdownLabel}</Pill>
+                      )}
                     </div>
                   </div>
 

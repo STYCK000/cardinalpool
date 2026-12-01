@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { ArrowRight, CheckCircle2, KeyRound, MapPin, Star, Ticket } from 'lucide-react';
+import { ArrowRight, CalendarClock, CheckCircle2, KeyRound, MapPin, MessageSquare, Star, Ticket } from 'lucide-react';
 import { TripBookingItem } from '../types';
-import { evaluateClientCancellationPolicy } from '../config/tripPolicies';
+import { evaluateClientCancellationPolicy, formatDepartureCountdown } from '../config/tripPolicies';
 import { CancelBookingModal } from './CancelBookingModal';
 import { TicketBadge } from './TicketBadge';
 import { Pill, Spinner, StatusPill, btn, cardCls } from './ui';
@@ -9,6 +9,7 @@ import { Pill, Spinner, StatusPill, btn, cardCls } from './ui';
 interface BookingCardProps {
   booking: TripBookingItem;
   onTrack: (tripId: string) => void;
+  onChat?: (tripId: string) => void;
   onCancel: (bookingId: string, reason?: string) => Promise<void>;
   onConfirmArrival?: (bookingId: string) => Promise<void>;
   onRateDriver?: (booking: TripBookingItem) => void;
@@ -17,6 +18,7 @@ interface BookingCardProps {
 export const BookingCard: React.FC<BookingCardProps> = ({
   booking: b,
   onTrack,
+  onChat,
   onCancel,
   onConfirmArrival,
   onRateDriver,
@@ -43,7 +45,8 @@ export const BookingCard: React.FC<BookingCardProps> = ({
     }
   };
 
-  const departure = b.departure_time ? new Date(b.departure_time) : null;
+  const dep = formatDepartureCountdown(b.departure_time, b.trip_status);
+  const goingHome = b.trip_direction === 'FROM_CAMPUS';
   const isEnded =
     b.status === 'COMPLETED' ||
     b.status === 'CANCELLED' ||
@@ -60,6 +63,7 @@ export const BookingCard: React.FC<BookingCardProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill status={b.status} />
           <TicketBadge color={b.ticket_color} />
+          {goingHome && <Pill tone="sky">Going Home</Pill>}
           {!isEnded && b.status === 'CONFIRMED' && cancelPolicy.allowed && (
             <Pill tone={cancelPolicy.badgeTone}>{cancelPolicy.badgeLabel}</Pill>
           )}
@@ -68,20 +72,34 @@ export const BookingCard: React.FC<BookingCardProps> = ({
               {Number(b.distance_km).toFixed(1)} km
             </span>
           )}
-          {departure && (
-            <span className="text-xs text-slate-500">
-              {departure.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
-              {', '}
-              {departure.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
-            </span>
-          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-display text-[17px] font-bold tracking-[-0.02em] text-slate-900">
-          <span>{b.pickup_label}</span>
-          <ArrowRight className="h-4 w-4 text-accent" aria-label="to" />
-          <span>Mapúa Intramuros</span>
+          {goingHome ? (
+            <>
+              <span>Mapúa Intramuros</span>
+              <ArrowRight className="h-4 w-4 text-accent" aria-label="to" />
+              <span>{b.pickup_label}</span>
+            </>
+          ) : (
+            <>
+              <span>{b.pickup_label}</span>
+              <ArrowRight className="h-4 w-4 text-accent" aria-label="to" />
+              <span>Mapúa Intramuros</span>
+            </>
+          )}
         </div>
+
+        {b.departure_time && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold tabular-nums text-slate-900">
+              <CalendarClock className="h-3.5 w-3.5 text-accent" />
+              {dep.timeLabel}
+            </span>
+            <span className="font-medium text-slate-600">{dep.dateLabel}</span>
+            {!isEnded && dep.countdownLabel && <Pill tone={dep.tone}>{dep.countdownLabel}</Pill>}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
           <span>
@@ -142,6 +160,12 @@ export const BookingCard: React.FC<BookingCardProps> = ({
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {!isEnded && onChat && (
+          <button type="button" onClick={() => onChat(b.trip_id)} className={btn('secondary', 'sm')}>
+            <MessageSquare className="h-3.5 w-3.5 text-accent" />
+            Chat
+          </button>
+        )}
         {!isEnded && (
           <button type="button" onClick={() => onTrack(b.trip_id)} className={btn('secondary', 'sm')}>
             <MapPin className="h-3.5 w-3.5 text-accent" />

@@ -3,6 +3,7 @@ import { TicketColor } from '../config/ticketTiers';
 export type { TicketColor };
 export type UniversityRole = 'STUDENT' | 'FACULTY';
 export type UserMode = 'RIDER' | 'DRIVER';
+export type TripDirection = 'TO_CAMPUS' | 'FROM_CAMPUS';
 export type TripStatus = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 export type PayoutRequestStatus = 'PENDING' | 'VERIFIED' | 'DISPENSED';
 
@@ -102,6 +103,7 @@ export interface TripBookingItem {
   driver_compensation_tickets?: number | null;
   origin_name?: string;
   destination_name?: string;
+  trip_direction?: TripDirection;
   departure_time?: string;
   trip_status?: TripStatus;
   driver_name?: string;
@@ -129,6 +131,7 @@ export interface Trip {
   destination_name: string;
   destination_lat: number;
   destination_lng: number;
+  trip_direction?: TripDirection;
   departure_time: string;
   total_seats: number;
   available_seats: number;

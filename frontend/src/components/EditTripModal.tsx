@@ -68,13 +68,16 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
     return map;
   }, [activeBookings]);
 
+  const isGoingHome = trip.trip_direction === 'FROM_CAMPUS';
   const [origin, setOrigin] = useState<GeoPlace>({
-    name: trip.origin_name,
-    address: trip.origin_name,
-    lat: Number(trip.origin_lat),
-    lng: Number(trip.origin_lng),
+    name: isGoingHome ? trip.destination_name : trip.origin_name,
+    address: isGoingHome ? trip.destination_name : trip.origin_name,
+    lat: Number(isGoingHome ? trip.destination_lat : trip.origin_lat),
+    lng: Number(isGoingHome ? trip.destination_lng : trip.origin_lng),
   });
-  const [originQuery, setOriginQuery] = useState(trip.origin_name);
+  const [originQuery, setOriginQuery] = useState(
+    isGoingHome ? trip.destination_name : trip.origin_name
+  );
   const [pickupQuery, setPickupQuery] = useState('');
   const [departureLocal, setDepartureLocal] = useState(() =>
     toLocalDatetimeValue(new Date(trip.departure_time))
@@ -166,11 +169,21 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
     try {
       const res = await apiRequest<SuggestedPickupResponse>('/trips/suggest-pickups', {
         method: 'POST',
-        body: JSON.stringify({
-          originLat: origin.lat,
-          originLng: origin.lng,
-          totalSeats: safeTotalSeats,
-        }),
+        body: JSON.stringify(
+          isGoingHome
+            ? {
+                tripDirection: 'FROM_CAMPUS',
+                destinationLat: origin.lat,
+                destinationLng: origin.lng,
+                totalSeats: safeTotalSeats,
+              }
+            : {
+                tripDirection: 'TO_CAMPUS',
+                originLat: origin.lat,
+                originLng: origin.lng,
+                totalSeats: safeTotalSeats,
+              }
+        ),
       });
       if (res.suggestions.length > 0) {
         setPickups(
@@ -222,9 +235,15 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
     }
 
     if (isFullEdit) {
-      payload.originName = origin.name;
-      payload.originLat = origin.lat;
-      payload.originLng = origin.lng;
+      if (isGoingHome) {
+        payload.destinationName = origin.name;
+        payload.destinationLat = origin.lat;
+        payload.destinationLng = origin.lng;
+      } else {
+        payload.originName = origin.name;
+        payload.originLat = origin.lat;
+        payload.originLng = origin.lng;
+      }
     }
 
     setSubmitting(true);
@@ -271,7 +290,9 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
               Edit scheduled trip
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              {trip.origin_name} → Mapúa Intramuros
+              {isGoingHome
+                ? `Mapúa Intramuros → ${trip.destination_name}`
+                : `${trip.origin_name} → Mapúa Intramuros`}
             </p>
           </div>
           <button
@@ -308,7 +329,9 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
           {/* Origin (Full Edit only) */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className={labelCls}>Starting point</label>
+              <label className={labelCls}>
+                {isGoingHome ? 'Final destination' : 'Starting point'}
+              </label>
               {!isFullEdit && (
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
                   <Lock className="h-3 w-3" />
@@ -402,7 +425,9 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-semibold text-slate-700">
-                Pick-up stops along your route ({pickups.length})
+                {isGoingHome
+                  ? `Drop-off stops along your way home (${pickups.length})`
+                  : `Pick-up stops along your route (${pickups.length})`}
               </div>
               {isFullEdit && activeBookings.length === 0 && (
                 <button

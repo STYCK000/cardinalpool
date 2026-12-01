@@ -91,11 +91,18 @@ router.post('/', requireAuth, async (req, res, next) => {
       }
 
       const pickupPoint = pickupRes.rows[0];
+      const isFromCampus = trip.trip_direction === 'FROM_CAMPUS';
 
-      const routeToCampus = await computeDrivingRoute([
-        { lat: pickupPoint.lat, lng: pickupPoint.lng },
-        { lat: MAPUA_INTRAMUROS_DESTINATION.lat, lng: MAPUA_INTRAMUROS_DESTINATION.lng },
-      ]);
+      const legWaypoints = isFromCampus
+        ? [
+            { lat: MAPUA_INTRAMUROS_DESTINATION.lat, lng: MAPUA_INTRAMUROS_DESTINATION.lng },
+            { lat: pickupPoint.lat, lng: pickupPoint.lng },
+          ]
+        : [
+            { lat: pickupPoint.lat, lng: pickupPoint.lng },
+            { lat: MAPUA_INTRAMUROS_DESTINATION.lat, lng: MAPUA_INTRAMUROS_DESTINATION.lng },
+          ];
+      const routeToCampus = await computeDrivingRoute(legWaypoints);
       const distanceKm = Number((routeToCampus.distanceMeters / 1000).toFixed(2));
       const tier = getTicketTierByDistance(distanceKm);
       const totalTicketCost = tier.ticketCost * body.seatsBooked;
@@ -123,6 +130,10 @@ router.post('/', requireAuth, async (req, res, next) => {
       );
       const booking = bookingRes.rows[0];
 
+      const legDescription = isFromCampus
+        ? `from Mapúa Intramuros to ${pickupPoint.label}`
+        : `from ${pickupPoint.label} to Mapúa Intramuros`;
+
       const walletUpdate = await applyTicketDelta(client, {
         userId: req.user!.id,
         counterpartyId: trip.driver_id,
@@ -131,7 +142,7 @@ router.post('/', requireAuth, async (req, res, next) => {
         txType: 'BOOKING_ESCROW',
         ticketColor: tier.color,
         delta: -totalTicketCost,
-        description: `Held ${totalTicketCost} ${tier.name}s (${tier.label}, ${distanceKm} km) for ${body.seatsBooked} seat(s) from ${pickupPoint.label} to Mapúa Intramuros (Driver: ${trip.driver_name})`,
+        description: `Held ${totalTicketCost} ${tier.name}s (${tier.label}, ${distanceKm} km) for ${body.seatsBooked} seat(s) ${legDescription} (Driver: ${trip.driver_name})`,
       });
 
       await client.query(
@@ -170,7 +181,7 @@ router.get('/me', requireAuth, async (req, res, next) => {
   try {
     const result = await query(
       `SELECT b.*,
-              t.origin_name, t.destination_name, t.departure_time, t.status AS trip_status,
+              t.origin_name, t.destination_name, t.trip_direction, t.departure_time, t.status AS trip_status,
               t.ticket_cost, t.schedule_updated_at,
               u.full_name AS driver_name, u.vehicle_make, u.vehicle_model, u.vehicle_color, u.vehicle_plate_number,
               (SELECT ROUND(AVG(r.stars)::numeric, 1)::float FROM trip_ratings r WHERE r.ratee_id = t.driver_id) AS driver_avg_rating,

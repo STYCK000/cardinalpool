@@ -139,7 +139,9 @@ function projectPointToPolyline(
 }
 
 export async function suggestPickupPointsForRoute(params: {
-  origin: LatLng;
+  origin?: LatLng;
+  destination?: LatLng;
+  tripDirection?: 'TO_CAMPUS' | 'FROM_CAMPUS';
   totalSeats: number;
   driverId: string;
 }): Promise<{
@@ -153,7 +155,11 @@ export async function suggestPickupPointsForRoute(params: {
     lng: MAPUA_INTRAMUROS_DESTINATION.lng,
   };
 
-  const baseline = await computeDrivingRoute([params.origin, campus]);
+  const isFromCampus = params.tripDirection === 'FROM_CAMPUS';
+  const startPoint: LatLng = isFromCampus ? campus : (params.origin ?? campus);
+  const endPoint: LatLng = isFromCampus ? (params.destination ?? campus) : campus;
+
+  const baseline = await computeDrivingRoute([startPoint, endPoint]);
   const routeDistanceKm = Number((baseline.distanceMeters / 1000).toFixed(2));
   const routeDurationMinutes = Math.max(5, Math.round(baseline.durationSeconds / 60));
   const targetStops = computeTargetStopCount(params.totalSeats, routeDistanceKm);
@@ -225,11 +231,11 @@ export async function suggestPickupPointsForRoute(params: {
   const scored = candidates
     .map((c) => {
       const proj = projectPointToPolyline({ lat: c.lat, lng: c.lng }, baseline.geojson.coordinates);
-      const distFromOrigin = haversineDistanceKm(params.origin, { lat: c.lat, lng: c.lng });
-      const distToCampus = haversineDistanceKm({ lat: c.lat, lng: c.lng }, campus);
+      const distFromStart = haversineDistanceKm(startPoint, { lat: c.lat, lng: c.lng });
+      const distToEnd = haversineDistanceKm({ lat: c.lat, lng: c.lng }, endPoint);
 
       if (proj.detourKm > maxDetourKm) return null;
-      if (distFromOrigin < 0.45 || distToCampus < 0.55) return null;
+      if (distFromStart < 0.45 || distToEnd < 0.55) return null;
       if (proj.progressRatio < 0.08 || proj.progressRatio > 0.92) return null;
 
       const demandScore = c.isTransitHub

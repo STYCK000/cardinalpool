@@ -183,3 +183,11 @@ test('3-Phase Driver Trip Edit Window: 8h+ Full Edit, 2-8h Protected (+/-60m), <
   assert.deepEqual(evaluateTripEditWindow(h(5), now), { phase: 'PROTECTED_ADJUSTMENTS', maxShiftMinutes: 60 });
   assert.deepEqual(evaluateTripEditWindow(h(1.2), now), { phase: 'PRE_DEPARTURE_LOCK', maxShiftMinutes: 0 });
 });
+
+test('Bidirectional Going Home (FROM_CAMPUS) leg distance matches TO_CAMPUS symmetry', () => {
+  const smNorth = { lat: 14.6565, lng: 121.0305 };
+  const toCampusKm = haversineKm(smNorth, MAPUA_INTRAMUROS);
+  const fromCampusKm = haversineKm(MAPUA_INTRAMUROS, smNorth);
+  assert.equal(Number(toCampusKm.toFixed(4)), Number(fromCampusKm.toFixed(4)));
+  assert.equal(getTicketTierByDistance(fromCampusKm * 1.28).color, 'BLUE');
+});

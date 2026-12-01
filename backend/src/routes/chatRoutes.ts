@@ -39,6 +39,57 @@ async function resolveTripParticipantRole(
 }
 
 /**
+ * GET /api/chat/threads
+ * Returns all trip chat threads the current user participates in (as driver or active/completed rider),
+ * ordered by most recent message or upcoming departure.
+ */
+router.get('/threads', requireAuth, async (req, res, next) => {
+  try {
+    const result = await query(
+      `SELECT t.id AS trip_id,
+              t.origin_name,
+              t.destination_name,
+              t.trip_direction,
+              t.departure_time,
+              t.status AS trip_status,
+              CASE WHEN t.driver_id = $1 THEN 'DRIVER' ELSE 'RIDER' END AS my_role,
+              du.full_name AS driver_name,
+              (SELECT COUNT(*)::int FROM bookings b2
+               WHERE b2.trip_id = t.id AND b2.status IN ('CONFIRMED', 'BOARDED', 'COMPLETED')) AS rider_count,
+              lm.message AS last_message,
+              lm.created_at AS last_message_at,
+              lu.full_name AS last_sender_name,
+              lm.sender_id AS last_sender_id
+       FROM trips t
+       JOIN users du ON du.id = t.driver_id
+       LEFT JOIN LATERAL (
+         SELECT m.message, m.created_at, m.sender_id
+         FROM trip_messages m
+         WHERE m.trip_id = t.id
+         ORDER BY m.created_at DESC
+         LIMIT 1
+       ) lm ON TRUE
+       LEFT JOIN users lu ON lu.id = lm.sender_id
+       WHERE t.status IN ('SCHEDULED', 'IN_PROGRESS', 'COMPLETED')
+         AND (
+           t.driver_id = $1
+           OR EXISTS (
+             SELECT 1 FROM bookings b
+             WHERE b.trip_id = t.id AND b.rider_id = $1 AND b.status IN ('CONFIRMED', 'BOARDED', 'COMPLETED')
+           )
+         )
+       ORDER BY COALESCE(lm.created_at, t.departure_time) DESC
+       LIMIT 30`,
+      [req.user!.id]
+    );
+
+    res.json({ threads: result.rows });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * GET /api/chat/:tripId
  * Returns chat history for a trip (accessible only to the trip's driver and booked riders).
  */
@@ -105,6 +156,15 @@ router.post('/:tripId', requireAuth, async (req, res, next) => {
     const io = getIo();
     if (io) {
       io.to(`trip:${tripId}`).emit('chat:message', saved);
+      const participantsRes = await query<{ user_id: string }>(
+        `SELECT driver_id AS user_id FROM trips WHERE id = $1
+         UNION
+         SELECT rider_id AS user_id FROM bookings WHERE trip_id = $1 AND status IN ('CONFIRMED', 'BOARDED', 'COMPLETED')`,
+        [tripId]
+      );
+      for (const row of participantsRes.rows) {
+        io.to(`user:${row.user_id}`).emit('chat:message', saved);
+      }
     }
 
     res.status(201).json({ message: saved });

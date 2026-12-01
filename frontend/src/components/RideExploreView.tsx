@@ -17,7 +17,7 @@ import {
   Ticket,
   X,
 } from 'lucide-react';
-import { MAPUA_INTRAMUROS_COORDS, Trip } from '../types';
+import { MAPUA_INTRAMUROS_COORDS, Trip, TripDirection } from '../types';
 import {
   TicketColor,
   TICKET_TIERS,
@@ -25,6 +25,7 @@ import {
   getTicketTierByColor,
   getTicketTierByDistance,
 } from '../config/ticketTiers';
+import { formatDepartureCountdown, getTripHeadline } from '../config/tripPolicies';
 import { fetchRoadRoute } from '../services/geo';
 import { BaseTiles, campusIcon, routeStyles, startIcon, stopIcon } from './MapKit';
 import { TicketBadge, TicketTierLegend } from './TicketBadge';
@@ -37,6 +38,7 @@ interface RideExploreViewProps {
   riderTicketBalance: number;
   isDriverMode: boolean;
   initialSearchQuery?: string;
+  initialDirectionFilter?: 'ALL' | TripDirection;
   onPostTrip: () => void;
   onBook: (tripId: string, pickupPointId: string, seatsBooked: number) => Promise<void>;
   onOpenTripWorkspace: (tripId: string) => void;
@@ -61,15 +63,21 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
   riderTicketBalance,
   isDriverMode,
   initialSearchQuery = '',
+  initialDirectionFilter = 'ALL',
   onPostTrip,
   onBook,
   onOpenTripWorkspace,
 }) => {
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
+  const [directionFilter, setDirectionFilter] = useState<'ALL' | TripDirection>(initialDirectionFilter);
 
   useEffect(() => {
     setSearchQuery(initialSearchQuery);
   }, [initialSearchQuery]);
+
+  useEffect(() => {
+    setDirectionFilter(initialDirectionFilter);
+  }, [initialDirectionFilter]);
   const [tierFilter, setTierFilter] = useState<'ALL' | TicketColor>('ALL');
   const [openOnly, setOpenOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortBy>('soonest');
@@ -88,11 +96,14 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
   const filteredTrips = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = activeTrips.filter((t) => {
+      const dir: TripDirection = t.trip_direction === 'FROM_CAMPUS' ? 'FROM_CAMPUS' : 'TO_CAMPUS';
+      if (directionFilter !== 'ALL' && dir !== directionFilter) return false;
       if (tierFilter !== 'ALL' && t.ticket_color !== tierFilter) return false;
       if (openOnly && !t.booking_eligible) return false;
       if (!q) return true;
       const haystack = [
         t.origin_name,
+        t.destination_name,
         t.driver_name,
         t.driver_department,
         ...t.pickup_points.map((p) => `${p.label} ${p.address}`),
@@ -107,7 +118,7 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
       if (sortBy === 'seats') return b.available_seats - a.available_seats;
       return new Date(a.departure_time).getTime() - new Date(b.departure_time).getTime();
     });
-  }, [activeTrips, searchQuery, tierFilter, openOnly, sortBy]);
+  }, [activeTrips, searchQuery, directionFilter, tierFilter, openOnly, sortBy]);
 
   const selectedTrip = useMemo(() => {
     if (filteredTrips.length === 0) return null;
@@ -141,7 +152,7 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
     const waypoints = [
       { lat: selectedTrip.origin_lat, lng: selectedTrip.origin_lng },
       ...selectedTrip.pickup_points.map((p) => ({ lat: p.lat, lng: p.lng })),
-      { lat: MAPUA_INTRAMUROS_COORDS[0], lng: MAPUA_INTRAMUROS_COORDS[1] },
+      { lat: selectedTrip.destination_lat, lng: selectedTrip.destination_lng },
     ];
     fetchRoadRoute(waypoints).then((res) => {
       if (active) setRouteCoords(res.coordinates);
@@ -218,11 +229,27 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
               <div className="flex flex-wrap items-center gap-1.5">
                 <StatusPill status={trip.status} />
                 <TicketBadge color={trip.ticket_color} />
+                {trip.trip_direction === 'FROM_CAMPUS' && <Pill tone="sky">Going Home</Pill>}
               </div>
               <h3 className="mt-2 font-display text-lg font-bold tracking-[-0.02em] text-slate-900">
-                {trip.origin_name} → Mapúa Intramuros
+                {trip.trip_direction === 'FROM_CAMPUS'
+                  ? `Mapúa Intramuros → ${trip.destination_name}`
+                  : `${trip.origin_name} → Mapúa Intramuros`}
               </h3>
-              <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
+              {(() => {
+                const dep = formatDepartureCountdown(trip.departure_time, trip.status);
+                return (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-display text-base font-bold tabular-nums text-slate-900">
+                      <CalendarClock className="h-4 w-4 text-accent" />
+                      {dep.timeLabel}
+                    </span>
+                    <span className="text-xs font-medium text-slate-600">{dep.dateLabel}</span>
+                    {dep.countdownLabel && <Pill tone={dep.tone}>{dep.countdownLabel}</Pill>}
+                  </div>
+                );
+              })()}
+              <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-slate-500">
                 <span>{trip.driver_name}</span>
                 {trip.driver_avg_rating != null && (
                   <span className="inline-flex items-center gap-0.5 font-semibold text-amber-700">
@@ -253,10 +280,18 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
             </p>
           )}
 
-          {/* Pickup stop selector */}
+          {/* Pickup / drop-off stop selector */}
           <fieldset className="min-w-0">
             <legend className="mb-2 flex w-full items-center justify-between text-xs font-semibold text-slate-600">
-              <span>{isOwnTrip ? 'Your pick-up stops' : 'Choose where you get picked up'}</span>
+              <span>
+                {trip.trip_direction === 'FROM_CAMPUS'
+                  ? isOwnTrip
+                    ? 'Your drop-off stops'
+                    : 'Choose your drop-off stop'
+                  : isOwnTrip
+                    ? 'Your pick-up stops'
+                    : 'Choose where you get picked up'}
+              </span>
               <TicketTierLegend compact />
             </legend>
             <div className="space-y-1.5">
@@ -493,6 +528,29 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
               );
             })}
 
+            <div className="inline-flex rounded-full border border-slate-200 bg-surface-2 p-0.5 text-xs font-semibold">
+              {(
+                [
+                  { id: 'ALL', label: 'All rides' },
+                  { id: 'TO_CAMPUS', label: 'To Mapúa' },
+                  { id: 'FROM_CAMPUS', label: 'Going Home' },
+                ] as const
+              ).map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => setDirectionFilter(d.id)}
+                  className={`rounded-full px-3 py-1 transition ${
+                    directionFilter === d.id
+                      ? 'bg-thumb text-slate-900 shadow-thumb'
+                      : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
               aria-pressed={openOnly}
@@ -577,7 +635,8 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
               const isSelected = selectedTrip?.id === trip.id;
               const isOwn = trip.driver_id === currentUserId;
               const alreadyBooked = Boolean(trip.my_booking_id);
-              const dep = new Date(trip.departure_time);
+              const dep = formatDepartureCountdown(trip.departure_time, trip.status);
+              const headline = getTripHeadline(trip);
               const seatsTaken = trip.total_seats - trip.available_seats;
               const tier = getTicketTierByColor(trip.ticket_color);
 
@@ -597,25 +656,33 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <StatusPill status={trip.status} />
                         <TicketBadge color={tier.color} />
+                        {headline.isGoingHome && <Pill tone="sky">Going Home</Pill>}
                         {alreadyBooked && <Pill tone="green">Booked</Pill>}
                         {isOwn && <Pill tone="cardinal">Your trip</Pill>}
                       </div>
 
-                      <h3 className="truncate font-display text-[17px] font-bold tracking-[-0.02em] text-slate-900">
-                        {trip.origin_name}
-                      </h3>
+                      <div>
+                        <h3 className="truncate font-display text-[17px] font-bold tracking-[-0.02em] text-slate-900">
+                          {headline.primary}
+                        </h3>
+                        <p className="text-[11px] text-slate-500">{headline.secondary}</p>
+                      </div>
 
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                        <span className="inline-flex items-center gap-1 font-medium text-slate-700">
-                          <CalendarClock className="h-3.5 w-3.5 text-accent" />
-                          {dep.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })},{' '}
-                          {dep.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                      {/* Prominent Departure Time + Live Hours-Before-Departure Countdown */}
+                      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-surface-2 px-3 py-2">
+                        <CalendarClock className="h-4 w-4 shrink-0 text-accent" />
+                        <span className="font-display text-[15px] font-bold tabular-nums text-slate-900">
+                          {dep.timeLabel}
                         </span>
-                        <span className="inline-flex items-center gap-1">
+                        <span className="text-xs font-medium text-slate-600">{dep.dateLabel}</span>
+                        {dep.countdownLabel && (
+                          <Pill tone={dep.tone}>{dep.countdownLabel}</Pill>
+                        )}
+                        <span className="ml-auto inline-flex items-center gap-1 text-xs text-slate-500">
                           <Route className="h-3.5 w-3.5 text-gold-400" />
                           {trip.pickup_points.length} stop{trip.pickup_points.length > 1 ? 's' : ''}
                         </span>

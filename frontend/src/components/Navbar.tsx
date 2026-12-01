@@ -7,6 +7,7 @@ import {
   Home,
   Info,
   LogOut,
+  MessageSquare,
   Moon,
   Plus,
   Radio,
@@ -26,8 +27,10 @@ interface NavbarProps {
   activeTab: ActiveTab;
   liveRideCount?: number;
   upcomingCount?: number;
+  unreadChatCount?: number;
   isRefreshing?: boolean;
   onSelectTab: (tab: ActiveTab) => void;
+  onOpenChat: () => void;
   onCenterAction: () => void;
   onSwitchMode: (mode: UserMode) => Promise<void>;
 }
@@ -38,8 +41,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeTab,
   liveRideCount = 0,
   upcomingCount = 0,
+  unreadChatCount = 0,
   isRefreshing = false,
   onSelectTab,
+  onOpenChat,
   onCenterAction,
   onSwitchMode,
 }) => {
@@ -174,6 +179,21 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Right Utility Controls */}
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={onOpenChat}
+              aria-label={`Trip messages${unreadChatCount > 0 ? ` (${unreadChatCount} unread)` : ''}`}
+              title="Trip messages"
+              className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-surface-2 text-slate-700 transition duration-200 hover:bg-surface-3 hover:text-slate-900 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
+            >
+              <MessageSquare className="h-4 w-4" strokeWidth={2} />
+              {unreadChatCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#9E1B22] px-1 text-[10px] font-bold leading-none text-white ring-2 ring-paper">
+                  {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                </span>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => onSelectTab('wallet')}

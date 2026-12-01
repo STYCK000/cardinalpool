@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   KeyRound,
   MapPin,
+  MessageSquare,
   Pencil,
   Route,
   ShieldCheck,
@@ -19,6 +20,7 @@ import {
   getTicketTierByColor,
   getTicketTierByDistance,
 } from '../config/ticketTiers';
+import { formatDepartureCountdown, getTripHeadline } from '../config/tripPolicies';
 import { TicketBadge, TicketTierLegend } from './TicketBadge';
 import { Pill, SelectMenu, Spinner, StatusPill, btn, cardCls } from './ui';
 
@@ -28,6 +30,7 @@ interface TripCardProps {
   riderTicketBalance?: number;
   onBook: (tripId: string, pickupPointId: string, seatsBooked?: number) => Promise<void>;
   onOpenMap: (tripId: string) => void;
+  onChat?: (tripId: string) => void;
   onEditTrip?: (trip: Trip) => void;
   onStartTrip?: (tripId: string) => Promise<void>;
   onCompleteTrip?: (tripId: string, pins?: Record<string, string>) => Promise<void>;
@@ -42,6 +45,7 @@ export const TripCard: React.FC<TripCardProps> = ({
   riderTicketBalance = 0,
   onBook,
   onOpenMap,
+  onChat,
   onEditTrip,
   onStartTrip,
   onCompleteTrip,
@@ -100,16 +104,10 @@ export const TripCard: React.FC<TripCardProps> = ({
     }
   };
 
-  const departure = new Date(trip.departure_time);
-  const dayLabel = departure.toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
-  const timeLabel = departure.toLocaleTimeString(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+  const dep = formatDepartureCountdown(trip.departure_time, trip.status);
+  const headline = getTripHeadline(trip);
+  const dayLabel = dep.dateLabel;
+  const timeLabel = dep.timeLabel;
 
   const bookedRiders = trip.bookings || [];
   const activeRiders = bookedRiders.filter((b) => b.status === 'CONFIRMED' || b.status === 'BOARDED');
@@ -138,6 +136,7 @@ export const TripCard: React.FC<TripCardProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill status={trip.status} />
               <TicketBadge color={tripHeaderTier.color} />
+              {headline.isGoingHome && <Pill tone="sky">Going Home</Pill>}
               {trip.schedule_updated_at && trip.status === 'SCHEDULED' && (
                 <Pill tone="sky">Schedule updated</Pill>
               )}
@@ -146,10 +145,10 @@ export const TripCard: React.FC<TripCardProps> = ({
               </span>
             </div>
             <h3 className="mt-2.5 text-[19px] font-bold leading-snug tracking-[-0.025em] text-slate-900">
-              {trip.origin_name}
+              {headline.primary}
             </h3>
             <p className="mt-0.5 text-[13px] text-slate-500">
-              to Mapúa Intramuros
+              {headline.secondary}
               {trip.distance_km ? ` · ${Number(trip.distance_km).toFixed(1)} km route` : ''}
             </p>
           </div>
@@ -167,8 +166,13 @@ export const TripCard: React.FC<TripCardProps> = ({
           <div className="flex items-start gap-2.5">
             <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
             <div>
-              <div className="font-semibold leading-tight text-slate-900">{dayLabel}</div>
-              <div className="mt-0.5 text-xs tabular-nums text-slate-500">{timeLabel}</div>
+              <div className="font-display text-base font-bold leading-tight tabular-nums text-slate-900">
+                {timeLabel}
+              </div>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                <span>{dayLabel}</span>
+                {dep.countdownLabel && <Pill tone={dep.tone}>{dep.countdownLabel}</Pill>}
+              </div>
             </div>
           </div>
 
@@ -560,10 +564,18 @@ export const TripCard: React.FC<TripCardProps> = ({
 
       <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-slate-200/80 bg-surface-2/60 px-5 py-3.5 sm:px-6">
         {!isEnded ? (
-          <button type="button" onClick={() => onOpenMap(trip.id)} className={btn('secondary', 'sm')}>
-            <MapPin className="h-3.5 w-3.5 text-accent" />
-            Live route and ETA
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => onOpenMap(trip.id)} className={btn('secondary', 'sm')}>
+              <MapPin className="h-3.5 w-3.5 text-accent" />
+              Live route and ETA
+            </button>
+            {(isOwnTrip || alreadyBooked) && onChat && (
+              <button type="button" onClick={() => onChat(trip.id)} className={btn('secondary', 'sm')}>
+                <MessageSquare className="h-3.5 w-3.5 text-accent" />
+                Chat
+              </button>
+            )}
+          </div>
         ) : (
           <span className="text-xs font-medium text-slate-500">
             {trip.status === 'COMPLETED' ? 'Trip completed' : 'Trip cancelled'}

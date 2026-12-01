@@ -161,3 +161,111 @@ export function evaluateClientTripEditWindow(departureTime: string): TripEditPha
       'Under 2 hours before departure — route, pickup stops, and departure time are locked so riders en route are not blindsided. You can still update trip notes or close unsold seats.',
   };
 }
+
+export interface DepartureCountdownDisplay {
+  timeLabel: string;
+  dateLabel: string;
+  countdownLabel: string;
+  hoursRemaining: number;
+  tone: 'green' | 'amber' | 'rose' | 'neutral';
+}
+
+export function formatDepartureCountdown(
+  departureTime?: string | null,
+  status?: string,
+  now: Date = new Date()
+): DepartureCountdownDisplay {
+  if (!departureTime) {
+    return {
+      timeLabel: '—',
+      dateLabel: '',
+      countdownLabel: '',
+      hoursRemaining: 0,
+      tone: 'neutral',
+    };
+  }
+
+  const dep = new Date(departureTime);
+  if (Number.isNaN(dep.getTime())) {
+    return {
+      timeLabel: '—',
+      dateLabel: '',
+      countdownLabel: '',
+      hoursRemaining: 0,
+      tone: 'neutral',
+    };
+  }
+
+  const timeLabel = dep.toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+
+  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const dateLabel = sameDay(dep, now)
+    ? 'Today'
+    : sameDay(dep, tomorrow)
+      ? 'Tomorrow'
+      : dep.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+
+  if (status === 'IN_PROGRESS') {
+    return { timeLabel, dateLabel, countdownLabel: 'Live now', hoursRemaining: 0, tone: 'green' };
+  }
+  if (status === 'COMPLETED' || status === 'CANCELLED') {
+    return { timeLabel, dateLabel, countdownLabel: '', hoursRemaining: 0, tone: 'neutral' };
+  }
+
+  const diffMs = dep.getTime() - now.getTime();
+  const hoursRemaining = diffMs / (1000 * 60 * 60);
+
+  if (diffMs <= 0) {
+    return { timeLabel, dateLabel, countdownLabel: 'Departing now', hoursRemaining: 0, tone: 'rose' };
+  }
+
+  const totalMinutes = Math.round(diffMs / 60000);
+  const wholeHours = Math.floor(totalMinutes / 60);
+  const remMinutes = totalMinutes % 60;
+
+  let countdownLabel: string;
+  if (wholeHours >= 24) {
+    countdownLabel = `In ${wholeHours}h`;
+  } else if (wholeHours >= 1) {
+    countdownLabel = remMinutes > 0 ? `In ${wholeHours}h ${remMinutes}m` : `In ${wholeHours}h`;
+  } else {
+    countdownLabel = `In ${Math.max(1, remMinutes)}m`;
+  }
+
+  const tone: DepartureCountdownDisplay['tone'] =
+    hoursRemaining >= 12 ? 'green' : hoursRemaining >= 2 ? 'amber' : 'rose';
+
+  return { timeLabel, dateLabel, countdownLabel, hoursRemaining, tone };
+}
+
+export function isGoingHomeTrip(trip?: { trip_direction?: string | null } | null): boolean {
+  return trip?.trip_direction === 'FROM_CAMPUS';
+}
+
+export function getTripHeadline(trip: {
+  origin_name?: string;
+  destination_name?: string;
+  trip_direction?: string | null;
+}): { primary: string; secondary: string; isGoingHome: boolean } {
+  const goingHome = trip.trip_direction === 'FROM_CAMPUS';
+  if (goingHome) {
+    return {
+      primary: trip.destination_name || 'Destination',
+      secondary: 'from Mapúa Intramuros',
+      isGoingHome: true,
+    };
+  }
+  return {
+    primary: trip.origin_name || 'Origin',
+    secondary: 'to Mapúa Intramuros',
+    isGoingHome: false,
+  };
+}

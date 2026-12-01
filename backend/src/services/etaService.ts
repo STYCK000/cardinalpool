@@ -112,11 +112,12 @@ export async function computeDrivingRoute(waypoints: LatLng[]): Promise<RouteRes
 export async function calculateDynamicEta(params: {
   driverPos: LatLng;
   pickupPos?: LatLng | null;
+  destinationPos?: LatLng | null;
   currentSpeedKmh?: number | null;
   now?: Date;
 }): Promise<LiveEtaSummary> {
   const now = params.now ?? new Date();
-  const campusPos: LatLng = {
+  const campusPos: LatLng = params.destinationPos ?? {
     lat: MAPUA_INTRAMUROS_DESTINATION.lat,
     lng: MAPUA_INTRAMUROS_DESTINATION.lng,
   };

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, Polyline, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { ArrowDown, ArrowUp, Clock, Crosshair, Loader2, MapPin, Navigation, Route, Trash2, X } from 'lucide-react';
-import { MAPUA_INTRAMUROS_COORDS } from '../types';
+import { MAPUA_INTRAMUROS_COORDS, TripDirection } from '../types';
 import { apiRequest } from '../services/api';
 import { fetchRoadRoute, GeoPlace, reverseGeocode } from '../services/geo';
 import { BaseTiles, campusIcon, routeStyles, startIcon, stopIcon } from './MapKit';
@@ -68,6 +68,8 @@ function toLocalDatetimeValue(date: Date): string {
 
 export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCreated }) => {
   const defaultDeparture = toLocalDatetimeValue(new Date(Date.now() + 15 * 60 * 60 * 1000));
+  const [tripDirection, setTripDirection] = useState<TripDirection>('TO_CAMPUS');
+  const isGoingHome = tripDirection === 'FROM_CAMPUS';
 
   const [origin, setOrigin] = useState<GeoPlace>({
     name: 'SM City North EDSA',
@@ -116,11 +118,21 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
     try {
       const res = await apiRequest<SuggestedPickupResponse>('/trips/suggest-pickups', {
         method: 'POST',
-        body: JSON.stringify({
-          originLat: origin.lat,
-          originLng: origin.lng,
-          totalSeats: Number(totalSeats) || 1,
-        }),
+        body: JSON.stringify(
+          isGoingHome
+            ? {
+                tripDirection: 'FROM_CAMPUS',
+                destinationLat: origin.lat,
+                destinationLng: origin.lng,
+                totalSeats: Number(totalSeats) || 1,
+              }
+            : {
+                tripDirection: 'TO_CAMPUS',
+                originLat: origin.lat,
+                originLng: origin.lng,
+                totalSeats: Number(totalSeats) || 1,
+              }
+        ),
       });
       if (res.suggestions.length === 0) {
         setSuggestNote('No corridor stops found automatically. Tap the map or search to pin stops.');
@@ -148,11 +160,11 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
 
   useEffect(() => {
     let active = true;
-    const waypoints = [
-      { lat: origin.lat, lng: origin.lng },
-      ...pickups.map((p) => ({ lat: p.lat, lng: p.lng })),
-      { lat: MAPUA_INTRAMUROS_COORDS[0], lng: MAPUA_INTRAMUROS_COORDS[1] },
-    ];
+    const campusPt = { lat: MAPUA_INTRAMUROS_COORDS[0], lng: MAPUA_INTRAMUROS_COORDS[1] };
+    const driverPt = { lat: origin.lat, lng: origin.lng };
+    const waypoints = isGoingHome
+      ? [campusPt, ...pickups.map((p) => ({ lat: p.lat, lng: p.lng })), driverPt]
+      : [driverPt, ...pickups.map((p) => ({ lat: p.lat, lng: p.lng })), campusPt];
 
     setLoadingRoute(true);
     fetchRoadRoute(waypoints)
@@ -178,7 +190,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
     return () => {
       active = false;
     };
-  }, [origin.lat, origin.lng, pickups.length, pickups.map((p) => `${p.lat},${p.lng}`).join('|')]);
+  }, [isGoingHome, origin.lat, origin.lng, pickups.length, pickups.map((p) => `${p.lat},${p.lng}`).join('|')]);
 
   const handleSelectOrigin = (place: GeoPlace) => {
     setOrigin(place);
@@ -252,9 +264,18 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
       await apiRequest('/trips', {
         method: 'POST',
         body: JSON.stringify({
-          originName: origin.name,
-          originLat: origin.lat,
-          originLng: origin.lng,
+          tripDirection,
+          ...(isGoingHome
+            ? {
+                destinationName: origin.name,
+                destinationLat: origin.lat,
+                destinationLng: origin.lng,
+              }
+            : {
+                originName: origin.name,
+                originLat: origin.lat,
+                originLng: origin.lng,
+              }),
           departureTime: new Date(departureLocal).toISOString(),
           totalSeats: Number(totalSeats),
           ticketCost: computedTier.ticketCost,
@@ -309,10 +330,12 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
           <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-surface px-5 py-4 text-slate-900 sm:px-6">
             <div>
               <h2 id="create-trip-title" className="font-display text-lg font-bold tracking-[-0.02em] text-slate-900">
-                Post a ride to Mapúa Intramuros
+                {isGoingHome ? 'Post a Going Home ride from Mapúa' : 'Post a ride to Mapúa Intramuros'}
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Search for a landmark or tap the map to set your start and pick-up stops.
+                {isGoingHome
+                  ? 'Depart from Mapúa Intramuros, set your final destination, and add drop-off stops along the way.'
+                  : 'Search for a landmark or tap the map to set your start and pick-up stops.'}
               </p>
             </div>
             <button
@@ -337,12 +360,56 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                 </div>
               )}
 
-              {/* Starting location */}
+              {/* Direction Toggle: Going to Mapúa vs Going Home */}
+              <div className="grid grid-cols-2 rounded-2xl border border-slate-200 bg-surface-2 p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTripDirection('TO_CAMPUS');
+                    setSuggestNote(null);
+                  }}
+                  className={`rounded-xl px-3 py-2 transition ${
+                    !isGoingHome
+                      ? 'bg-thumb text-slate-900 shadow-thumb'
+                      : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  Going to Mapúa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTripDirection('FROM_CAMPUS');
+                    setSuggestNote(null);
+                  }}
+                  className={`rounded-xl px-3 py-2 transition ${
+                    isGoingHome
+                      ? 'bg-thumb text-slate-900 shadow-thumb'
+                      : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  Going Home (from Mapúa)
+                </button>
+              </div>
+
+              {isGoingHome && (
+                <div className="flex items-center gap-2.5 rounded-xl border border-[#9E1B22]/25 bg-cardinal-50 px-3.5 py-2.5 text-xs">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#9E1B22]" />
+                  <div>
+                    <span className="font-semibold text-slate-900">Start: Mapúa University Intramuros</span>
+                    <span className="block text-[11px] text-slate-500">
+                      All riders meet &amp; board at campus; your final destination is auto-included as a drop-off.
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Starting location (TO_CAMPUS) or Final destination (FROM_CAMPUS) */}
               <div className="relative">
                 <div className="mb-1.5 flex items-center justify-between">
                   <label htmlFor="trip-origin" className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                     <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400" />
-                    Starting point
+                    {isGoingHome ? 'Final destination (going home to)' : 'Starting point'}
                   </label>
                   <button
                     type="button"
@@ -376,7 +443,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({ onClose, onCre
                 <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                   <label htmlFor="trip-stop" className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                     <span className="inline-block h-2.5 w-2.5 rounded-full bg-gold-400" />
-                    Pick-up stops ({pickups.length})
+                    {isGoingHome ? `Drop-off stops (${pickups.length})` : `Pick-up stops (${pickups.length})`}
                   </label>
                   <button
                     type="button"
