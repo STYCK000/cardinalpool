@@ -762,7 +762,7 @@ export default function App() {
       });
       return;
     }
-    setCreateModalDateSeed(initialDate ?? null);
+    setCreateModalDateSeed(initialDate instanceof Date && !Number.isNaN(initialDate.getTime()) ? initialDate : null);
     setShowCreateModal(true);
   };
 

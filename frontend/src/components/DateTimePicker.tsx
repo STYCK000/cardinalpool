@@ -73,7 +73,11 @@ interface ScrollWheelColumnProps<T extends string | number> {
   isItemDisabled?: (item: T) => boolean;
   ariaLabel: string;
   accentSelected?: boolean;
+  loop?: boolean;
 }
+
+const LOOP_COPIES = 5;
+const LOOP_MIDDLE_COPY = Math.floor(LOOP_COPIES / 2);
 
 function ScrollWheelColumn<T extends string | number>({
   items,
@@ -83,21 +87,51 @@ function ScrollWheelColumn<T extends string | number>({
   isItemDisabled,
   ariaLabel,
   accentSelected = false,
+  loop = false,
 }: ScrollWheelColumnProps<T>) {
   const listRef = useRef<HTMLDivElement>(null);
   const scrollTimerRef = useRef<number | null>(null);
   const isUserScrollingRef = useRef(false);
+  const isRecenteringRef = useRef(false);
+
+  const baseLen = items.length;
+  const shouldLoop = loop && baseLen > 1;
+  const copies = shouldLoop ? LOOP_COPIES : 1;
+  const middleOffset = shouldLoop ? LOOP_MIDDLE_COPY * baseLen : 0;
   const selectedIdx = Math.max(0, items.indexOf(value));
 
-  const findNearestValidIndex = (targetIdx: number): number => {
-    const clamped = Math.max(0, Math.min(items.length - 1, targetIdx));
+  const renderedItems = useMemo(() => {
+    if (!shouldLoop) return items.map((item, idx) => ({ item, baseIdx: idx, copy: 0 }));
+    const out: Array<{ item: T; baseIdx: number; copy: number }> = [];
+    for (let c = 0; c < copies; c++) {
+      for (let i = 0; i < baseLen; i++) {
+        out.push({ item: items[i], baseIdx: i, copy: c });
+      }
+    }
+    return out;
+  }, [items, shouldLoop, copies, baseLen]);
+
+  const modBase = (idx: number) => ((idx % baseLen) + baseLen) % baseLen;
+
+  const findNearestValidBaseIndex = (targetBaseIdx: number): number => {
+    const clamped = shouldLoop
+      ? modBase(targetBaseIdx)
+      : Math.max(0, Math.min(baseLen - 1, targetBaseIdx));
     if (!isItemDisabled || !isItemDisabled(items[clamped])) return clamped;
     // Prefer snapping forward to the earliest valid option after the cutoff
-    for (let i = clamped + 1; i < items.length; i++) {
-      if (!isItemDisabled(items[i])) return i;
+    for (let step = 1; step < baseLen; step++) {
+      const fwd = clamped + step;
+      if (shouldLoop) {
+        const idx = modBase(fwd);
+        if (!isItemDisabled(items[idx])) return idx;
+      } else if (fwd < baseLen && !isItemDisabled(items[fwd])) {
+        return fwd;
+      }
     }
-    for (let i = clamped - 1; i >= 0; i--) {
-      if (!isItemDisabled(items[i])) return i;
+    if (!shouldLoop) {
+      for (let i = clamped - 1; i >= 0; i--) {
+        if (!isItemDisabled(items[i])) return i;
+      }
     }
     return clamped;
   };
@@ -106,11 +140,15 @@ function ScrollWheelColumn<T extends string | number>({
   useEffect(() => {
     const el = listRef.current;
     if (!el || isUserScrollingRef.current) return;
-    const targetTop = selectedIdx * WHEEL_ITEM_HEIGHT;
+    const targetTop = (middleOffset + selectedIdx) * WHEEL_ITEM_HEIGHT;
     if (Math.abs(el.scrollTop - targetTop) > 2) {
+      isRecenteringRef.current = true;
       el.scrollTo({ top: targetTop, behavior: 'auto' });
+      window.requestAnimationFrame(() => {
+        isRecenteringRef.current = false;
+      });
     }
-  }, [selectedIdx]);
+  }, [selectedIdx, middleOffset]);
 
   useEffect(() => {
     return () => {
@@ -118,12 +156,48 @@ function ScrollWheelColumn<T extends string | number>({
     };
   }, []);
 
+  const recenterIntoMiddleCopy = (el: HTMLDivElement, baseIdx: number) => {
+    if (!shouldLoop) return;
+    const centeredTop = (middleOffset + baseIdx) * WHEEL_ITEM_HEIGHT;
+    if (Math.abs(el.scrollTop - centeredTop) > 2) {
+      isRecenteringRef.current = true;
+      el.scrollTop = centeredTop;
+      window.requestAnimationFrame(() => {
+        isRecenteringRef.current = false;
+      });
+    }
+  };
+
   const handleScroll = () => {
     const el = listRef.current;
-    if (!el) return;
+    if (!el || isRecenteringRef.current) return;
     isUserScrollingRef.current = true;
-    const idx = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / WHEEL_ITEM_HEIGHT)));
-    const nextItem = items[idx];
+
+    const totalLen = renderedItems.length;
+    let rawIdx = Math.max(0, Math.min(totalLen - 1, Math.round(el.scrollTop / WHEEL_ITEM_HEIGHT)));
+
+    // Seamlessly teleport back toward the middle copy before reaching either edge
+    if (shouldLoop) {
+      const oneCyclePx = baseLen * WHEEL_ITEM_HEIGHT;
+      if (rawIdx < baseLen) {
+        isRecenteringRef.current = true;
+        el.scrollTop += oneCyclePx * 2;
+        rawIdx += baseLen * 2;
+        window.requestAnimationFrame(() => {
+          isRecenteringRef.current = false;
+        });
+      } else if (rawIdx >= baseLen * (copies - 1)) {
+        isRecenteringRef.current = true;
+        el.scrollTop -= oneCyclePx * 2;
+        rawIdx -= baseLen * 2;
+        window.requestAnimationFrame(() => {
+          isRecenteringRef.current = false;
+        });
+      }
+    }
+
+    const baseIdx = shouldLoop ? modBase(rawIdx) : rawIdx;
+    const nextItem = items[baseIdx];
     const disabled = nextItem !== undefined && Boolean(isItemDisabled?.(nextItem));
 
     if (nextItem !== undefined && !disabled && nextItem !== value) {
@@ -135,51 +209,69 @@ function ScrollWheelColumn<T extends string | number>({
       isUserScrollingRef.current = false;
       const finalEl = listRef.current;
       if (!finalEl) return;
-      const rawIdx = Math.max(
+      const finalRawIdx = Math.max(
         0,
-        Math.min(items.length - 1, Math.round(finalEl.scrollTop / WHEEL_ITEM_HEIGHT))
+        Math.min(totalLen - 1, Math.round(finalEl.scrollTop / WHEEL_ITEM_HEIGHT))
       );
-      const validIdx = findNearestValidIndex(rawIdx);
-      const snapTop = validIdx * WHEEL_ITEM_HEIGHT;
-      if (Math.abs(finalEl.scrollTop - snapTop) > 1) {
-        finalEl.scrollTo({ top: snapTop, behavior: 'smooth' });
+      const finalBaseIdx = shouldLoop ? modBase(finalRawIdx) : finalRawIdx;
+      const validBaseIdx = findNearestValidBaseIndex(finalBaseIdx);
+
+      if (validBaseIdx === finalBaseIdx) {
+        const snapTop = finalRawIdx * WHEEL_ITEM_HEIGHT;
+        if (Math.abs(finalEl.scrollTop - snapTop) > 1) {
+          finalEl.scrollTo({ top: snapTop, behavior: 'smooth' });
+        }
+        recenterIntoMiddleCopy(finalEl, validBaseIdx);
+      } else {
+        const targetRawIdx = shouldLoop ? middleOffset + validBaseIdx : validBaseIdx;
+        finalEl.scrollTo({ top: targetRawIdx * WHEEL_ITEM_HEIGHT, behavior: 'smooth' });
       }
-      if (items[validIdx] !== undefined && items[validIdx] !== value) {
-        onChange(items[validIdx]);
+
+      if (items[validBaseIdx] !== undefined && items[validBaseIdx] !== value) {
+        onChange(items[validBaseIdx]);
       }
     }, 120);
   };
 
-  const scrollToIndex = (idx: number) => {
-    const validIdx = findNearestValidIndex(idx);
+  const scrollToRawIndex = (rawIdx: number) => {
+    const baseIdx = shouldLoop ? modBase(rawIdx) : rawIdx;
+    const validBaseIdx = findNearestValidBaseIndex(baseIdx);
+    const targetRawIdx = validBaseIdx === baseIdx ? rawIdx : middleOffset + validBaseIdx;
     const el = listRef.current;
     if (el) {
       isUserScrollingRef.current = true;
-      el.scrollTo({ top: validIdx * WHEEL_ITEM_HEIGHT, behavior: 'smooth' });
+      el.scrollTo({ top: targetRawIdx * WHEEL_ITEM_HEIGHT, behavior: 'smooth' });
       if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
       scrollTimerRef.current = window.setTimeout(() => {
         isUserScrollingRef.current = false;
+        if (listRef.current) {
+          recenterIntoMiddleCopy(listRef.current, validBaseIdx);
+        }
       }, 260);
     }
-    if (items[validIdx] !== undefined && items[validIdx] !== value) {
-      onChange(items[validIdx]);
+    if (items[validBaseIdx] !== undefined && items[validBaseIdx] !== value) {
+      onChange(items[validBaseIdx]);
     }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      for (let i = selectedIdx + 1; i < items.length; i++) {
-        if (!isItemDisabled?.(items[i])) {
-          scrollToIndex(i);
+      for (let step = 1; step < baseLen; step++) {
+        const nextBase = shouldLoop ? modBase(selectedIdx + step) : selectedIdx + step;
+        if (!shouldLoop && nextBase >= baseLen) break;
+        if (!isItemDisabled?.(items[nextBase])) {
+          scrollToRawIndex(middleOffset + selectedIdx + step);
           return;
         }
       }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      for (let i = selectedIdx - 1; i >= 0; i--) {
-        if (!isItemDisabled?.(items[i])) {
-          scrollToIndex(i);
+      for (let step = 1; step < baseLen; step++) {
+        const nextBase = shouldLoop ? modBase(selectedIdx - step) : selectedIdx - step;
+        if (!shouldLoop && nextBase < 0) break;
+        if (!isItemDisabled?.(items[nextBase])) {
+          scrollToRawIndex(middleOffset + selectedIdx - step);
           return;
         }
       }
@@ -199,20 +291,22 @@ function ScrollWheelColumn<T extends string | number>({
     >
       {/* Top spacer so item 0 centers inside the 200px drum */}
       <div className="h-[80px] shrink-0" aria-hidden />
-      {items.map((item, idx) => {
-        const dist = Math.abs(idx - selectedIdx);
-        const isSelected = dist === 0;
+      {renderedItems.map(({ item, baseIdx, copy }, rawIdx) => {
+        const circularDist = shouldLoop
+          ? Math.min(Math.abs(baseIdx - selectedIdx), baseLen - Math.abs(baseIdx - selectedIdx))
+          : Math.abs(baseIdx - selectedIdx);
+        const isSelected = circularDist === 0;
         const disabled = Boolean(isItemDisabled?.(item));
         return (
           <button
-            key={String(item)}
+            key={`${copy}-${String(item)}`}
             type="button"
             role="option"
             disabled={disabled}
             aria-disabled={disabled}
-            aria-selected={isSelected}
+            aria-selected={isSelected && copy === (shouldLoop ? LOOP_MIDDLE_COPY : 0)}
             onClick={() => {
-              if (!disabled) scrollToIndex(idx);
+              if (!disabled) scrollToRawIndex(rawIdx);
             }}
             className={`flex h-[40px] w-full snap-center items-center justify-center tabular-nums transition-all duration-150 ${
               disabled
@@ -221,7 +315,7 @@ function ScrollWheelColumn<T extends string | number>({
                   ? accentSelected
                     ? 'font-display text-[20px] font-bold tracking-tight text-hig-accent'
                     : 'font-display text-[24px] font-bold text-hig-label'
-                  : dist === 1
+                  : circularDist === 1
                     ? 'cursor-pointer font-display text-[17px] font-medium text-slate-500/80'
                     : 'cursor-pointer font-display text-[14px] font-normal text-slate-400/45'
             }`}
@@ -569,6 +663,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                 formatLabel={pad2}
                 isItemDisabled={isHour12Disabled}
                 ariaLabel="Departure hour"
+                loop
               />
               <span
                 aria-hidden
@@ -583,6 +678,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                 formatLabel={pad2}
                 isItemDisabled={isMinuteDisabled}
                 ariaLabel="Departure minute"
+                loop
               />
               <ScrollWheelColumn
                 items={MERIDIEMS}
