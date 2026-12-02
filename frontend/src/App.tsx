@@ -6,6 +6,10 @@ import { Navbar, ActiveTab } from './components/Navbar';
 import { AuthView } from './components/AuthView';
 import { HomeView } from './components/HomeView';
 import { ModeSwitchOverlay } from './components/ModeSwitchOverlay';
+import {
+  SignInTransitionOverlay,
+  SignInTransitionStage,
+} from './components/SignInTransitionOverlay';
 import { NetworkStatusPill } from './components/NetworkStatusPill';
 import { PullToRefresh } from './components/PullToRefresh';
 import { CommunityGuidelinesModal } from './components/CommunityGuidelinesModal';
@@ -108,6 +112,9 @@ export default function App() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [switchingMode, setSwitchingMode] = useState<UserMode | null>(null);
+  const [signInStage, setSignInStage] = useState<SignInTransitionStage>('idle');
+  const wasOnAuthScreenRef = useRef<boolean>(false);
+  const signInTimersRef = useRef<number[]>([]);
   const [driverLockInMinimized, setDriverLockInMinimized] = useState(false);
   const [demoDrawerOpen, setDemoDrawerOpen] = useState(false);
   const [completedTripSummary, setCompletedTripSummary] = useState<CompletedTripSummary | null>(null);
@@ -162,6 +169,52 @@ export default function App() {
       setActiveTab('home');
     }
   }, [user?.active_mode, activeTab]);
+
+  // Trigger the Cardinal Gradient Overflow loading animation whenever transitioning
+  // from the Login screen (AuthView) into the Main Menu (skipped on normal page refresh).
+  useEffect(() => {
+    if (loading) return;
+
+    if (!user) {
+      wasOnAuthScreenRef.current = true;
+      signInTimersRef.current.forEach((id) => window.clearTimeout(id));
+      signInTimersRef.current = [];
+      setSignInStage('idle');
+      return;
+    }
+
+    if (wasOnAuthScreenRef.current) {
+      wasOnAuthScreenRef.current = false;
+      signInTimersRef.current.forEach((id) => window.clearTimeout(id));
+
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      setActiveTab('home');
+
+      if (reducedMotion) {
+        setSignInStage('loading');
+        const tReveal = window.setTimeout(() => setSignInStage('revealing'), 220);
+        const tDone = window.setTimeout(() => setSignInStage('idle'), 460);
+        signInTimersRef.current = [tReveal, tDone];
+      } else {
+        setSignInStage('flooding');
+        // Swap AuthView -> Main Menu once the gradient fully overflows the login screen
+        const tLoad = window.setTimeout(() => setSignInStage('loading'), 520);
+        // Lift the gradient curtain to reveal the loaded Main Menu
+        const tReveal = window.setTimeout(() => setSignInStage('revealing'), 1120);
+        const tDone = window.setTimeout(() => setSignInStage('idle'), 1560);
+        signInTimersRef.current = [tLoad, tReveal, tDone];
+      }
+    }
+  }, [user, loading]);
+
+  useEffect(() => {
+    return () => {
+      signInTimersRef.current.forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
 
   const loadTripsAndBookings = useCallback(async () => {
     if (!user) return;
@@ -389,27 +442,47 @@ export default function App() {
     );
   }
 
-  if (!user) {
-    if (activeTab === 'about') {
+  const signInFirstName = user?.full_name?.trim().split(/\s+/)[0] || null;
+  const pendingSignInFlood = Boolean(
+    user && !loading && wasOnAuthScreenRef.current && signInStage === 'idle'
+  );
+  const activeSignInStage: SignInTransitionStage = pendingSignInFlood ? 'flooding' : signInStage;
+
+  // Keep AuthView visible during Phase 1 ('flooding') so the gradient visibly overflows
+  // directly across the login form before swapping to the Main Menu underneath at 520ms.
+  // Both branches share the exact same Fragment -> [div, SignInTransitionOverlay] tree so
+  // SignInTransitionOverlay never remounts between 'flooding' -> 'loading' -> 'revealing'.
+  if (!user || activeSignInStage === 'flooding') {
+    if (!user && activeTab === 'about') {
       return (
-        <div className="min-h-screen bg-paper">
-          <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-            <Suspense fallback={<LazyViewFallback />}>
-              <AboutView isAuthenticated={false} onPrimaryAction={() => setActiveTab('explore')} />
-            </Suspense>
-          </main>
-        </div>
+        <>
+          <div className="min-h-screen bg-paper">
+            <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+              <Suspense fallback={<LazyViewFallback />}>
+                <AboutView isAuthenticated={false} onPrimaryAction={() => setActiveTab('explore')} />
+              </Suspense>
+            </main>
+          </div>
+          <SignInTransitionOverlay stage="idle" />
+        </>
       );
     }
     return (
       <>
-        <AuthView
-          onOpenAbout={() => setActiveTab('about')}
-          onOpenGuidelines={() => setGuidelinesOpen(true)}
-        />
-        <CommunityGuidelinesModal
-          open={guidelinesOpen}
-          onClose={() => setGuidelinesOpen(false)}
+        <div className="min-h-dvh bg-paper">
+          <AuthView
+            onOpenAbout={() => setActiveTab('about')}
+            onOpenGuidelines={() => setGuidelinesOpen(true)}
+          />
+          <CommunityGuidelinesModal
+            open={guidelinesOpen}
+            onClose={() => setGuidelinesOpen(false)}
+          />
+        </div>
+        <SignInTransitionOverlay
+          stage={activeSignInStage}
+          firstName={signInFirstName}
+          activeMode={user?.active_mode}
         />
       </>
     );
@@ -604,6 +677,7 @@ export default function App() {
   const isDriverLockInActive = Boolean(isDriverMode && liveDriven && !driverLockInMinimized);
 
   return (
+    <>
     <div className="flex min-h-dvh flex-col bg-paper">
       {!isDriverLockInActive && (
         <Navbar
@@ -616,7 +690,6 @@ export default function App() {
           onCenterAction={handleOpenPostTrip}
           onSwitchMode={handleSwitchMode}
           onOpenDemoControls={() => setDemoDrawerOpen(true)}
-          onManualRefresh={() => void refreshAppData(true)}
         />
       )}
 
@@ -879,5 +952,11 @@ export default function App() {
         />
       )}
     </div>
+    <SignInTransitionOverlay
+      stage={activeSignInStage}
+      firstName={signInFirstName}
+      activeMode={user.active_mode}
+    />
+    </>
   );
 }

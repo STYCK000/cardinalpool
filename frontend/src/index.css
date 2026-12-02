@@ -534,6 +534,51 @@ html.no-theme-transition *::after {
   animation: hig-refresh-sweep 880ms cubic-bezier(0.32, 0.72, 0, 1) infinite;
 }
 
+/* Sign-in Cardinal Gradient Overflow -> Main Menu Reveal */
+@keyframes cr-gradient-overflow-mobile {
+  0% {
+    clip-path: inset(0 0 calc(100% - 80px) 0 round 0 0 28px 28px);
+  }
+  100% {
+    clip-path: inset(0 0 0 0 round 0);
+  }
+}
+@keyframes cr-gradient-overflow-desktop {
+  0% {
+    clip-path: inset(0 48.78% 0 0 round 0 36px 36px 0);
+  }
+  100% {
+    clip-path: inset(0 0 0 0 round 0);
+  }
+}
+@keyframes cr-signin-progress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+.cr-signin-overflow {
+  will-change: clip-path, opacity, transform;
+  animation: cr-gradient-overflow-mobile 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition:
+    opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (min-width: 1024px) {
+  .cr-signin-overflow {
+    animation-name: cr-gradient-overflow-desktop;
+  }
+}
+.cr-signin-overflow--revealing {
+  opacity: 0;
+  transform: scale(1.035);
+}
+.cr-signin-progress-fill {
+  animation: cr-signin-progress 760ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -11,7 +11,6 @@ import {
   MessageSquare,
   Moon,
   Plus,
-  RefreshCw,
   ShieldCheck,
   Sun,
   Ticket,
@@ -45,7 +44,6 @@ interface NavbarProps {
   onCenterAction: () => void;
   onSwitchMode: (mode: UserMode) => Promise<void>;
   onOpenDemoControls?: () => void;
-  onManualRefresh?: () => void;
 }
 
 type UserMode = 'RIDER' | 'DRIVER';
@@ -60,7 +58,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   onCenterAction,
   onSwitchMode,
   onOpenDemoControls,
-  onManualRefresh,
 }) => {
   const { user, canToggleDemo, toggleDemoMode, logout } = useAuth();
   const { demoEnabled } = useDemoMode();
@@ -303,24 +300,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Right Utility Controls (44px Apple HIG tap targets) */}
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {onManualRefresh && (
-              <button
-                type="button"
-                onClick={onManualRefresh}
-                disabled={isRefreshing}
-                title="Refresh tab"
-                aria-label="Refresh current tab"
-                className={`${
-                  demoEnabled ? 'hidden sm:inline-flex' : 'inline-flex'
-                } h-[44px] w-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--hig-separator)] bg-surface-2 text-slate-600 transition duration-150 hover:bg-surface-3 hover:text-hig-label active:scale-[0.95] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--hig-accent-ring)] disabled:cursor-wait dark:text-[#AEAEB2] sm:h-[40px] sm:w-[40px]`}
-              >
-                <RefreshCw
-                  className={`h-4 w-4 ${isRefreshing ? 'animate-spin text-hig-accent' : ''}`}
-                  strokeWidth={2}
-                />
-              </button>
-            )}
-
             {demoEnabled && onOpenDemoControls && (
               <button
                 type="button"
@@ -507,23 +486,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                           </button>
                         )}
                       </div>
-                    )}
-
-                    {onManualRefresh && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setMenuOpen(false);
-                          onManualRefresh();
-                        }}
-                        className="flex min-h-[42px] w-full cursor-pointer items-center gap-2.5 rounded-[12px] px-3 py-2 text-left text-[14px] font-medium text-hig-label transition hover:bg-surface-2"
-                      >
-                        <RefreshCw
-                          className={`h-4 w-4 text-hig-accent ${isRefreshing ? 'animate-spin' : ''}`}
-                        />
-                        Refresh Tab Data
-                      </button>
                     )}
 
                     <button
