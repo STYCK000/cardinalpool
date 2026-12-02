@@ -89,6 +89,20 @@ export const POPULAR_MANILA_PLACES: GeoPlace[] = [
   },
 ];
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 6000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 /**
  * Searches real places/landmarks/streets in Metro Manila & the Philippines
  * (Grab-style autocomplete with category metadata & distance from anchor).
@@ -110,39 +124,45 @@ export async function searchPlaces(
     bounded: '0',
   });
 
-  const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`, {
-    headers: { Accept: 'application/json' },
-  });
-  if (!res.ok) return [];
+  try {
+    const res = await fetchWithTimeout(
+      `https://nominatim.openstreetmap.org/search?${params.toString()}`,
+      { headers: { Accept: 'application/json' } },
+      6000
+    );
+    if (!res.ok) return [];
 
-  const items = (await res.json()) as Array<{
-    name?: string;
-    display_name: string;
-    lat: string;
-    lon: string;
-    category?: string;
-    type?: string;
-    address?: Record<string, string>;
-  }>;
+    const items = (await res.json()) as Array<{
+      name?: string;
+      display_name: string;
+      lat: string;
+      lon: string;
+      category?: string;
+      type?: string;
+      address?: Record<string, string>;
+    }>;
 
-  return items
-    .map((item) => {
-      const lat = Number(item.lat);
-      const lng = Number(item.lon);
-      const parts = item.display_name.split(',').map((s) => s.trim());
-      const name = item.name?.trim() || parts[0] || 'Selected Location';
-      const address = parts.slice(parts[0] === name ? 1 : 0, 5).join(', ') || item.display_name;
-      return {
-        name,
-        address,
-        lat,
-        lng,
-        category: item.category,
-        type: item.type,
-        distanceKm: haversineKm(anchor.lat, anchor.lng, lat, lng),
-      };
-    })
-    .sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
+    return items
+      .map((item) => {
+        const lat = Number(item.lat);
+        const lng = Number(item.lon);
+        const parts = item.display_name.split(',').map((s) => s.trim());
+        const name = item.name?.trim() || parts[0] || 'Selected Location';
+        const address = parts.slice(parts[0] === name ? 1 : 0, 5).join(', ') || item.display_name;
+        return {
+          name,
+          address,
+          lat,
+          lng,
+          category: item.category,
+          type: item.type,
+          distanceKm: haversineKm(anchor.lat, anchor.lng, lat, lng),
+        };
+      })
+      .sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -158,9 +178,11 @@ export async function reverseGeocode(lat: number, lng: number): Promise<GeoPlace
       zoom: '18',
     });
 
-    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${params.toString()}`, {
-      headers: { Accept: 'application/json' },
-    });
+    const res = await fetchWithTimeout(
+      `https://nominatim.openstreetmap.org/reverse?${params.toString()}`,
+      { headers: { Accept: 'application/json' } },
+      5500
+    );
 
     if (res.ok) {
       const data = (await res.json()) as {
@@ -221,7 +243,7 @@ export async function fetchRoadRoute(
   const url = `https://router.project-osrm.org/route/v1/driving/${coordStr}?overview=full&geometries=geojson`;
 
   try {
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url, {}, 5500);
     if (res.ok) {
       const data = (await res.json()) as {
         code: string;

@@ -1,13 +1,17 @@
 /* ==========================================================================
    CardiRide — Apple HIG + Liquid Glass Theme
    Semantic tokens for Light & Dark modes, Liquid Glass materials,
-   Dynamic Type scale, concentric radii, and spring motion.
+   Dynamic Type scale, concentric radii, grouped lists, and spring motion.
    ========================================================================== */
 
 :root {
   color-scheme: light;
 
-  /* ── Brand Accents (Mapúa Cardinal Maroon & Gold, Apple-calibrated) ── */
+  /* ── Brand Accents (Mapúa Cardinal Maroon & Gold, WCAG AA calibrated) ── */
+  --hig-accent-rgb: 143 22 29;
+  --hig-accent-hover-rgb: 112 17 22;
+  --hig-accent-fill-rgb: 143 22 29;
+  --hig-accent-tint-rgb: 251 241 241;
   --hig-accent: #8F161D;
   --hig-accent-hover: #701116;
   --hig-accent-fill: #8F161D;
@@ -15,22 +19,32 @@
   --hig-accent-tint-hover: rgba(143, 22, 29, 0.14);
   --hig-accent-ring: rgba(143, 22, 29, 0.28);
 
-  --hig-gold: #C98204;
+  --hig-gold-rgb: 154 91 0;
+  --hig-gold: #9A5B00;
   --hig-gold-bright: #F59E0B;
-  --hig-gold-tint: rgba(201, 130, 4, 0.12);
+  --hig-gold-tint: rgba(201, 130, 4, 0.13);
 
-  /* ── Apple HIG Semantic System Colors ── */
-  --hig-blue: #007AFF;
+  /* ── Apple HIG Semantic System Colors (WCAG AA >= 4.5:1 on white) ── */
+  --hig-blue-rgb: 0 102 204;
+  --hig-blue: #0066CC;
   --hig-blue-tint: rgba(0, 122, 255, 0.12);
-  --hig-green: #248A3D;
-  --hig-green-fill: #34C759;
-  --hig-green-tint: rgba(36, 138, 61, 0.12);
-  --hig-orange: #C96A00;
+  --hig-green-rgb: 21 112 53;
+  --hig-green: #157035;
+  --hig-green-fill: #047857;
+  --hig-green-tint: rgba(21, 112, 53, 0.12);
+  --hig-orange-rgb: 180 83 9;
+  --hig-orange: #B45309;
   --hig-orange-tint: rgba(201, 106, 0, 0.12);
-  --hig-red: #D70015;
+  --hig-red-rgb: 204 0 20;
+  --hig-red: #CC0014;
   --hig-red-tint: rgba(215, 0, 21, 0.12);
 
   /* ── Apple HIG Semantic Surfaces (Light Mode) ── */
+  --hig-bg-primary-rgb: 255 255 255;
+  --hig-bg-grouped-rgb: 242 242 247;
+  --hig-bg-elevated-rgb: 255 255 255;
+  --hig-bg-secondary-rgb: 242 242 247;
+  --hig-bg-tertiary-rgb: 229 229 234;
   --hig-bg-primary: #FFFFFF;
   --hig-bg-grouped: #F2F2F7;
   --hig-bg-elevated: #FFFFFF;
@@ -38,19 +52,20 @@
   --hig-bg-tertiary: #E5E5EA;
 
   /* ── Apple HIG Semantic Labels & Fills ── */
+  --hig-label-primary-rgb: 29 29 31;
   --hig-label-primary: #1D1D1F;
-  --hig-label-secondary: rgba(60, 60, 67, 0.72);
-  --hig-label-tertiary: rgba(60, 60, 67, 0.45);
+  --hig-label-secondary: rgba(60, 60, 67, 0.78);
+  --hig-label-tertiary: rgba(60, 60, 67, 0.54);
   --hig-separator: rgba(60, 60, 67, 0.14);
   --hig-separator-opaque: #D1D1D6;
   --hig-fill-quaternary: rgba(116, 116, 128, 0.10);
   --hig-fill-tertiary: rgba(118, 118, 128, 0.16);
 
   /* ── Liquid Glass Material Tokens (Light Mode — Apple iOS 26 Liquid Glass) ── */
-  --hig-glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.50) 100%);
-  --hig-glass-bg-sub: linear-gradient(135deg, rgba(255, 255, 255, 0.74) 0%, rgba(238, 250, 243, 0.58) 52%, rgba(255, 255, 255, 0.68) 100%);
-  --hig-glass-bg-hover: rgba(255, 255, 255, 0.84);
-  --hig-glass-bg-tinted: rgba(133, 20, 26, 0.88);
+  --hig-glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.58) 100%);
+  --hig-glass-bg-sub: linear-gradient(135deg, rgba(255, 255, 255, 0.80) 0%, rgba(238, 250, 243, 0.64) 52%, rgba(255, 255, 255, 0.74) 100%);
+  --hig-glass-bg-hover: rgba(255, 255, 255, 0.88);
+  --hig-glass-bg-tinted: rgba(133, 20, 26, 0.90);
   --hig-glass-border: rgba(255, 255, 255, 0.86);
   --hig-glass-specular: inset 0 1.5px 1px rgba(255, 255, 255, 0.96), inset 0 -1px 1px rgba(0, 0, 0, 0.06);
   --hig-glass-blur: blur(28px) saturate(210%);
@@ -95,45 +110,61 @@
 .dark {
   color-scheme: dark;
 
-  --hig-accent: #CC4952;
+  /* Brightened dark-mode text ink (#F0646E = 5.45:1 on #1C1C1E, 4.62:1 on #2C2C2E); deep Cardinal Maroon button fills preserved */
+  --hig-accent-rgb: 240 100 110;
+  --hig-accent-hover-rgb: 120 19 24;
+  --hig-accent-fill-rgb: 143 22 29;
+  --hig-accent-tint-rgb: 66 22 26;
+  --hig-accent: #F0646E;
   --hig-accent-hover: #781318;
   --hig-accent-fill: #8F161D;
-  --hig-accent-tint: rgba(143, 22, 29, 0.24);
+  --hig-accent-tint: #42161A;
   --hig-accent-tint-hover: rgba(143, 22, 29, 0.34);
-  --hig-accent-ring: rgba(158, 27, 34, 0.44);
+  --hig-accent-ring: rgba(240, 100, 110, 0.42);
 
+  --hig-gold-rgb: 255 214 10;
   --hig-gold: #FFD60A;
   --hig-gold-bright: #FBBF24;
   --hig-gold-tint: rgba(255, 214, 10, 0.16);
 
-  --hig-blue: #0A84FF;
+  --hig-blue-rgb: 64 156 255;
+  --hig-blue: #409CFF;
   --hig-blue-tint: rgba(10, 132, 255, 0.18);
+  --hig-green-rgb: 48 209 88;
   --hig-green: #30D158;
   --hig-green-fill: #30D158;
   --hig-green-tint: rgba(48, 209, 88, 0.16);
+  --hig-orange-rgb: 255 159 10;
   --hig-orange: #FF9F0A;
   --hig-orange-tint: rgba(255, 159, 10, 0.16);
-  --hig-red: #FF453A;
+  --hig-red-rgb: 255 105 97;
+  --hig-red: #FF6961;
   --hig-red-tint: rgba(255, 69, 58, 0.18);
 
+  --hig-bg-primary-rgb: 0 0 0;
+  --hig-bg-grouped-rgb: 0 0 0;
+  --hig-bg-elevated-rgb: 28 28 30;
+  --hig-bg-secondary-rgb: 28 28 30;
+  --hig-bg-tertiary-rgb: 44 44 46;
   --hig-bg-primary: #000000;
   --hig-bg-grouped: #000000;
   --hig-bg-elevated: #1C1C1E;
   --hig-bg-secondary: #1C1C1E;
   --hig-bg-tertiary: #2C2C2E;
 
+  --hig-label-primary-rgb: 245 245 247;
   --hig-label-primary: #F5F5F7;
-  --hig-label-secondary: rgba(235, 235, 245, 0.68);
-  --hig-label-tertiary: rgba(235, 235, 245, 0.40);
+  --hig-label-secondary: rgba(235, 235, 245, 0.72);
+  --hig-label-tertiary: rgba(235, 235, 245, 0.48);
   --hig-separator: rgba(84, 84, 88, 0.52);
   --hig-separator-opaque: #38383A;
   --hig-fill-quaternary: rgba(118, 118, 128, 0.20);
   --hig-fill-tertiary: rgba(118, 118, 128, 0.28);
 
-  --hig-glass-bg: linear-gradient(180deg, rgba(52, 52, 58, 0.68) 0%, rgba(24, 24, 28, 0.62) 100%);
-  --hig-glass-bg-sub: linear-gradient(135deg, rgba(46, 46, 52, 0.68) 0%, rgba(20, 42, 30, 0.62) 52%, rgba(30, 30, 36, 0.66) 100%);
-  --hig-glass-bg-hover: rgba(58, 58, 64, 0.78);
-  --hig-glass-bg-tinted: rgba(133, 20, 26, 0.88);
+  --hig-glass-bg: linear-gradient(180deg, rgba(52, 52, 58, 0.72) 0%, rgba(24, 24, 28, 0.66) 100%);
+  --hig-glass-bg-sub: linear-gradient(135deg, rgba(46, 46, 52, 0.72) 0%, rgba(20, 42, 30, 0.66) 52%, rgba(30, 30, 36, 0.70) 100%);
+  --hig-glass-bg-hover: rgba(58, 58, 64, 0.82);
+  --hig-glass-bg-tinted: rgba(133, 20, 26, 0.90);
   --hig-glass-border: rgba(255, 255, 255, 0.22);
   --hig-glass-specular: inset 0 1px 0.5px rgba(255, 255, 255, 0.28), inset 0 -1px 0.5px rgba(0, 0, 0, 0.45);
   --hig-glass-blur: blur(30px) saturate(210%);
@@ -202,6 +233,23 @@
 
 .hig-card-interactive:hover {
   box-shadow: var(--hig-shadow-card-hover);
+}
+
+/* Apple HIG Inset Grouped List (iOS Settings / Maps manifest rows) */
+.hig-grouped-list {
+  overflow: hidden;
+  border-radius: var(--hig-radius-md);
+  border: 1px solid var(--hig-tile-border, var(--hig-separator));
+  background: var(--hig-bg-elevated);
+  box-shadow: var(--hig-shadow-card);
+}
+
+.hig-grouped-row {
+  position: relative;
+}
+
+.hig-grouped-row + .hig-grouped-row {
+  border-top: 1px solid var(--hig-separator);
 }
 
 .hig-separator {
@@ -327,7 +375,10 @@
   .hig-glass,
   .hig-glass-sub,
   .hig-glass-bar,
-  .glass {
+  .glass,
+  .leaflet-popup-content-wrapper,
+  .leaflet-bar,
+  .leaflet-control-attribution {
     background: var(--hig-bg-elevated) !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
@@ -336,6 +387,11 @@
 
   .hig-glass-tinted {
     background: var(--hig-accent-fill) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  [class*="backdrop-blur"] {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }

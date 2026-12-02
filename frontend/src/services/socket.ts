@@ -1,6 +1,6 @@
 import { io, Socket } from 'socket.io-client';
-import { getAuthToken } from './api';
-import { demoSocketBus, isDemoMode } from './demoEngine';
+import { isDemoMode } from '../config/demoFlag';
+import { getAuthToken, triggerUnauthorized } from './api';
 
 // Same-origin by default in production (when Express serves frontend/dist or behind reverse proxy),
 // and proxied cleanly by Vite `/socket.io` in local dev — zero hardcoded localhost:4000.
@@ -35,10 +35,76 @@ export function subscribeSocketConnection(
 // never drops live location updates needed by another (e.g. LiveRidePopup / ActiveDriveView).
 const joinedTripCounts = new Map<string, number>();
 
+// Lightweight lazy proxy to demoSocketBus so demoEngine.ts (~2,250 lines) is NEVER bundled into live initial JS
+type DemoHandler = (...args: unknown[]) => void;
+let loadedDemoBus: {
+  on: (event: string, fn: DemoHandler) => unknown;
+  off: (event: string, fn?: DemoHandler) => unknown;
+  emit: (event: string, ...args: unknown[]) => unknown;
+} | null = null;
+const pendingDemoListeners: Array<{ event: string; fn: DemoHandler }> = [];
+const pendingDemoEmits: Array<{ event: string; args: unknown[] }> = [];
+let demoBusLoading = false;
+
+function ensureDemoBusLoaded(): void {
+  if (loadedDemoBus || demoBusLoading) return;
+  demoBusLoading = true;
+  void import('./demoEngine')
+    .then(({ demoSocketBus }) => {
+      loadedDemoBus = demoSocketBus;
+      for (const item of pendingDemoListeners.splice(0)) {
+        demoSocketBus.on(item.event, item.fn);
+      }
+      for (const item of pendingDemoEmits.splice(0)) {
+        demoSocketBus.emit(item.event, ...item.args);
+      }
+    })
+    .finally(() => {
+      demoBusLoading = false;
+    });
+}
+
+const lazyDemoSocketProxy = {
+  on(event: string, fn: DemoHandler) {
+    if (loadedDemoBus) {
+      loadedDemoBus.on(event, fn);
+    } else {
+      pendingDemoListeners.push({ event, fn });
+      ensureDemoBusLoaded();
+    }
+    return this;
+  },
+  off(event: string, fn?: DemoHandler) {
+    if (loadedDemoBus) {
+      loadedDemoBus.off(event, fn);
+    } else {
+      for (let i = pendingDemoListeners.length - 1; i >= 0; i--) {
+        if (pendingDemoListeners[i].event === event && (!fn || pendingDemoListeners[i].fn === fn)) {
+          pendingDemoListeners.splice(i, 1);
+        }
+      }
+    }
+    return this;
+  },
+  emit(event: string, ...args: unknown[]) {
+    if (loadedDemoBus) {
+      loadedDemoBus.emit(event, ...args);
+    } else {
+      pendingDemoEmits.push({ event, args });
+      ensureDemoBusLoaded();
+    }
+    return this;
+  },
+  disconnect() {
+    // no-op in demo mode
+  },
+};
+
 export function getTrackingSocket(): Socket {
   if (isDemoMode()) {
     setConnectionState('connected');
-    return demoSocketBus as unknown as Socket;
+    ensureDemoBusLoaded();
+    return lazyDemoSocketProxy as unknown as Socket;
   }
 
   const currentToken = getAuthToken();
@@ -52,8 +118,8 @@ export function getTrackingSocket(): Socket {
     socketInstance = io(SOCKET_URL, {
       auth: { token: currentToken },
       transports: ['websocket', 'polling'],
-      autoConnect: true,
-      reconnection: true,
+      autoConnect: Boolean(currentToken),
+      reconnection: Boolean(currentToken),
       reconnectionDelay: 1000,
       reconnectionDelayMax: 6000,
     });
@@ -68,11 +134,25 @@ export function getTrackingSocket(): Socket {
       }
     });
 
-    socketInstance.on('disconnect', () => {
-      setConnectionState('reconnecting');
+    socketInstance.on('disconnect', (reason) => {
+      if (reason === 'io client disconnect') {
+        setConnectionState('disconnected');
+      } else {
+        setConnectionState('reconnecting');
+      }
     });
 
-    socketInstance.on('connect_error', () => {
+    socketInstance.on('connect_error', (err) => {
+      const msg = String(err?.message || '');
+      if (msg === 'UNAUTHORIZED' || msg === 'INVALID_TOKEN') {
+        // Stop infinite unauthenticated reconnect loop on expired/revoked JWT
+        socketInstance?.disconnect();
+        setConnectionState('disconnected');
+        if (getAuthToken()) {
+          triggerUnauthorized('Your live session expired. Please sign in again.');
+        }
+        return;
+      }
       setConnectionState('reconnecting');
     });
   }
@@ -85,23 +165,27 @@ export function getTrackingSocket(): Socket {
  */
 export function joinTripRoom(tripId: string): void {
   if (!tripId) return;
+  if (!isDemoMode() && !getAuthToken()) return;
   const next = (joinedTripCounts.get(tripId) || 0) + 1;
   joinedTripCounts.set(tripId, next);
   const socket = getTrackingSocket();
-  // Always emit trip:join so the newly mounted subscriber gets an immediate snapshot + ETA
   socket.emit('trip:join', tripId);
 }
 
 /**
  * Leaves a trip tracking room only when the last subscriber on this client unmounts.
+ * Never instantiates a new socket if already disconnected (prevents post-logout reconnect loop).
  */
 export function leaveTripRoom(tripId: string): void {
   if (!tripId) return;
   const cur = joinedTripCounts.get(tripId) || 0;
   if (cur <= 1) {
     joinedTripCounts.delete(tripId);
-    const socket = getTrackingSocket();
-    socket.emit('trip:leave', tripId);
+    if (isDemoMode()) {
+      loadedDemoBus?.emit('trip:leave', tripId);
+    } else if (socketInstance?.connected) {
+      socketInstance.emit('trip:leave', tripId);
+    }
   } else {
     joinedTripCounts.set(tripId, cur - 1);
   }

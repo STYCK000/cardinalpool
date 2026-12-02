@@ -187,11 +187,36 @@ export interface VerificationRequestItem {
   verification_type: VerificationType;
   document_number: string;
   document_image?: string | null;
+  has_document_image?: boolean;
   status: VerificationStatus;
   rejection_reason?: string | null;
   reviewed_by_name?: string | null;
   reviewed_at?: string | null;
   created_at: string;
+}
+
+export type SupportReportCategory =
+  | 'SAFETY'
+  | 'LOST_ITEM'
+  | 'TICKET_ISSUE'
+  | 'DRIVER_CONCERN'
+  | 'ACCOUNT_ERASURE'
+  | 'TECHNICAL'
+  | 'OTHER';
+
+export interface SupportReportItem {
+  id: string;
+  user_id?: string;
+  trip_id?: string | null;
+  category: SupportReportCategory;
+  details: string;
+  status: 'OPEN' | 'IN_REVIEW' | 'RESOLVED';
+  admin_notes?: string | null;
+  reporter_name?: string;
+  reporter_email?: string;
+  reporter_university_id?: string;
+  created_at: string;
+  resolved_at?: string | null;
 }
 
 export interface TicketTransaction {
@@ -259,7 +284,9 @@ export interface WalletTripHistoryItem {
   my_role: 'RIDER' | 'DRIVER';
   pickup_label: string;
   pickup_address: string;
+  origin_name?: string;
   destination_name: string;
+  trip_direction?: TripDirection;
   departure_time: string;
   distance_km: number;
   ticket_color: TicketColor;
