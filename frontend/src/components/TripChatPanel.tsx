@@ -19,6 +19,7 @@ export interface TripChatMessage {
 interface TripChatPanelProps {
   tripId: string;
   isDriver: boolean;
+  embedded?: boolean;
 }
 
 const DRIVER_QUICK_REPLIES = [
@@ -33,7 +34,7 @@ const RIDER_QUICK_REPLIES = [
   'Copy, thank you!',
 ];
 
-export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver }) => {
+export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver, embedded = false }) => {
   const { user } = useAuth();
   const [messages, setMessages] = useState<TripChatMessage[]>([]);
   const [text, setText] = useState('');
@@ -112,18 +113,26 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver }
   const quickReplies = isDriver ? DRIVER_QUICK_REPLIES : RIDER_QUICK_REPLIES;
 
   return (
-    <section className={`${cardCls} flex h-full flex-col overflow-hidden`}>
-      <div className="flex items-center justify-between border-b border-slate-200/80 px-5 py-3.5">
-        <div className="flex items-center gap-2">
-          <MessageSquare className="h-4 w-4 text-[#9E1B22] dark:text-[#E06C75]" />
-          <h3 className="text-sm font-semibold tracking-[-0.01em] text-slate-900">
-            Trip Chat
-          </h3>
+    <section
+      className={
+        embedded
+          ? 'flex h-full min-h-0 flex-1 flex-col overflow-hidden'
+          : `${cardCls} flex h-full flex-col overflow-hidden`
+      }
+    >
+      {!embedded && (
+        <div className="flex items-center justify-between border-b border-slate-200/80 px-5 py-3.5">
+          <div className="flex items-center gap-2">
+            <MessageSquare className="h-4 w-4 text-[#9E1B22] dark:text-[#E06C75]" />
+            <h3 className="text-sm font-semibold tracking-[-0.01em] text-slate-900">
+              Trip Chat
+            </h3>
+          </div>
+          <Pill tone="green" live>
+            Live
+          </Pill>
         </div>
-        <Pill tone="green" live>
-          Live
-        </Pill>
-      </div>
+      )}
 
       {loading ? (
         <div className="flex flex-1 items-center justify-center gap-2 p-8 text-xs text-slate-500">
@@ -138,9 +147,13 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver }
           </p>
         </div>
       ) : (
-        <div className="flex flex-1 flex-col justify-between">
+        <div className="flex min-h-0 flex-1 flex-col justify-between">
           {/* Message Feed */}
-          <div className="max-h-80 min-h-[220px] flex-1 space-y-3 overflow-y-auto bg-paper/40 p-4 sm:max-h-[340px] sm:p-5">
+          <div
+            className={`flex-1 space-y-3 overflow-y-auto bg-paper/40 p-4 sm:p-5 ${
+              embedded ? 'min-h-[260px]' : 'max-h-80 min-h-[220px] sm:max-h-[340px]'
+            }`}
+          >
             {messages.length === 0 ? (
               <div className="py-10 text-center text-xs text-slate-500">
                 No messages yet. Coordinate your exact pick-up spot or ETA here.

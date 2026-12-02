@@ -1,0 +1,20 @@
+{
+  "name": "CardiRide — Mapúans Moving Mapúans",
+  "short_name": "CardiRide",
+  "description": "Scheduled, cashless carpooling for verified Mapúa University Intramuros students, faculty, and staff.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#000000",
+  "theme_color": "#8F161D",
+  "categories": ["travel", "navigation", "education"],
+  "icons": [
+    {
+      "src": "/cardiride-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

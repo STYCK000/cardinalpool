@@ -519,7 +519,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                   onClick={() => updateDatePart(date)}
                   className={`flex h-9 w-full items-center justify-center rounded-lg tabular-nums transition sm:h-8 ${
                     isSelected
-                      ? 'bg-gradient-to-b from-[#C82626] to-[#991B1B] font-bold text-white shadow-sm'
+                      ? 'bg-gradient-to-b from-[#9E1B22] to-[#6E1117] font-bold text-white shadow-sm'
                       : isDisabled
                         ? 'cursor-not-allowed text-slate-400/25 line-through decoration-slate-400/25'
                         : inMonth

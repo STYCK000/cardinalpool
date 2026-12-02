@@ -8,7 +8,7 @@ const btnBase =
   'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full font-semibold tracking-[-0.01em] transition duration-150 ease-hig-snappy active:scale-[0.97] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--hig-accent-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-paper disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100';
 
 const BTN_VARIANTS = {
-  primary: `${btnBase} bg-gradient-to-b from-[#C82626] to-[#991B1B] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.26),0_4px_14px_rgba(185,28,28,0.24)] hover:from-[#B91C1C] hover:to-[#7F1D1D] active:from-[#991B1B] active:to-[#7F1D1D]`,
+  primary: `${btnBase} bg-gradient-to-b from-[#9E1B22] to-[#6E1117] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_14px_rgba(110,17,23,0.34)] hover:from-[#8C161D] hover:to-[#5B0D12] active:from-[#781318] active:to-[#4A0A0E]`,
   secondary: `${btnBase} border border-[var(--hig-separator)] bg-surface-2 text-slate-900 hover:bg-surface-3`,
   success: `${btnBase} bg-emerald-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-emerald-500 focus-visible:ring-emerald-500`,
   danger: `${btnBase} border border-rose-500/30 bg-rose-500/12 text-rose-700 hover:bg-rose-500/20`,
@@ -34,7 +34,8 @@ export const inputCls =
 
 export const labelCls = 'mb-1.5 block text-[13px] font-medium tracking-[-0.005em] text-slate-600';
 
-export const cardCls = 'rounded-[16px] border border-[var(--hig-separator)] bg-hig-elevated shadow-hig-card';
+export const cardCls =
+  'rounded-[16px] border border-[var(--hig-tile-border,var(--hig-separator))] bg-[image:var(--hig-tile-surface)] bg-hig-elevated shadow-hig-card';
 
 /* ---------- Atmospheric Hero & Auth Backdrops ---------- */
 

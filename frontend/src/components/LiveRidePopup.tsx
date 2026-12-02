@@ -1,15 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Car,
+  Check,
   KeyRound,
   MapPin,
   Maximize2,
   MessageSquare,
   Navigation,
+  Share2,
   X,
 } from 'lucide-react';
 import { LiveEtaSummary, Trip, TripBookingItem } from '../types';
-import { getTrackingSocket } from '../services/socket';
+import { getTrackingSocket, joinTripRoom, leaveTripRoom } from '../services/socket';
+import { shareLiveTripDetails } from '../utils/shareTrip';
 import { LiveTripMap } from './LiveTripMap';
 import { SheetHandle, btn } from './ui';
 
@@ -19,6 +22,7 @@ interface LiveRidePopupProps {
   isDriver: boolean;
   hideFloatingCard: boolean;
   onOpenInActivity: (tripId: string) => void;
+  onResumeActiveDrive?: () => void;
   onOpenChat?: (tripId: string) => void;
   onTripUpdated: () => Promise<void>;
 }
@@ -29,18 +33,28 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
   isDriver,
   hideFloatingCard,
   onOpenInActivity,
+  onResumeActiveDrive,
   onOpenChat,
   onTripUpdated,
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
-  const [etaSummary, setEtaSummary] = useState<LiveEtaSummary | null>(null);
-  const [pickupEtaMin, setPickupEtaMin] = useState<number | null>(null);
+  const [sharedFeedback, setSharedFeedback] = useState(false);
+  const [etaSummary, setEtaSummary] = useState<LiveEtaSummary | null>(liveTrip.eta ?? null);
+  const [pickupEtaMin, setPickupEtaMin] = useState<number | null>(
+    liveTrip.eta?.driverToPickupMinutes ?? null
+  );
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    if (liveTrip.eta) {
+      setEtaSummary((cur) => cur ?? liveTrip.eta ?? null);
+    }
+  }, [liveTrip.eta]);
+
+  useEffect(() => {
     const socket = getTrackingSocket();
-    socket.emit('trip:join', liveTrip.id);
+    joinTripRoom(liveTrip.id);
 
     const handleEta = (payload: {
       tripId: string;
@@ -58,6 +72,7 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
 
     socket.on('eta:update', handleEta);
     return () => {
+      leaveTripRoom(liveTrip.id);
       socket.off('eta:update', handleEta);
     };
   }, [liveTrip.id, booking?.pickup_point_id]);
@@ -205,12 +220,16 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
                         type="button"
                         onClick={() => {
                           setExpanded(false);
-                          setModalOpen(true);
+                          if (isDriver && onResumeActiveDrive) {
+                            onResumeActiveDrive();
+                          } else {
+                            setModalOpen(true);
+                          }
                         }}
-                        className="inline-flex min-h-[38px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-b from-[#C82626] to-[#991B1B] px-3.5 py-1.5 text-[12.5px] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition active:scale-[0.97]"
+                        className="inline-flex min-h-[42px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-b from-[#9E1B22] to-[#6E1117] px-3.5 py-1.5 text-[12.5px] font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.24)] transition active:scale-[0.97]"
                       >
                         <Maximize2 className="h-3.5 w-3.5" />
-                        Live View
+                        {isDriver && onResumeActiveDrive ? 'Resume Drive' : 'Live View'}
                       </button>
                       <button
                         type="button"
@@ -236,6 +255,29 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
                           <MessageSquare className="h-4 w-4" />
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const outcome = await shareLiveTripDetails({
+                            trip: liveTrip,
+                            booking,
+                            etaText,
+                          });
+                          if (outcome !== 'failed') {
+                            setSharedFeedback(true);
+                            window.setTimeout(() => setSharedFeedback(false), 2200);
+                          }
+                        }}
+                        aria-label="Share live trip safety details"
+                        title="Share live trip details"
+                        className="inline-flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--hig-separator)] bg-white/75 text-hig-label shadow-sm transition hover:bg-white active:scale-[0.97] dark:bg-white/10 dark:hover:bg-white/15"
+                      >
+                        {sharedFeedback ? (
+                          <Check className="h-4 w-4 text-emerald-600 dark:text-[#30D158]" />
+                        ) : (
+                          <Share2 className="h-4 w-4" />
+                        )}
+                      </button>
                     </div>
                   </div>
                 </div>

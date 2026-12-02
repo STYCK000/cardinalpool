@@ -1,8 +1,14 @@
+import fs from 'fs';
+import path from 'path';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { env } from './config/env';
-import { MAPUA_INTRAMUROS_DESTINATION, MAPUA_DEPARTMENTS, MIN_ADVANCE_BOOKING_HOURS } from './config/constants';
+import {
+  MAPUA_INTRAMUROS_DESTINATION,
+  MAPUA_DEPARTMENTS,
+  MIN_ADVANCE_BOOKING_HOURS,
+} from './config/constants';
 import { TICKET_TIERS } from './config/ticketTiers';
 import { errorHandler } from './middleware/errorHandler';
 import authRoutes from './routes/authRoutes';
@@ -14,13 +20,78 @@ import ratingRoutes from './routes/ratingRoutes';
 import chatRoutes from './routes/chatRoutes';
 import adminRoutes from './routes/adminRoutes';
 
+function resolveFrontendDistDir(): string | null {
+  const candidates = [
+    path.resolve(__dirname, '../../frontend/dist'),
+    path.resolve(__dirname, '../../../frontend/dist'),
+    path.resolve(process.cwd(), 'frontend/dist'),
+    path.resolve(process.cwd(), '../frontend/dist'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'index.html'))) {
+      return dir;
+    }
+  }
+  return null;
+}
+
 export function createApp() {
   const app = express();
 
-  app.use(helmet());
+  // Trust first reverse proxy (Render, Railway, Fly.io, Nginx, Cloudflare)
+  app.set('trust proxy', 1);
+
+  const frontendDistDir =
+    env.serveFrontend || env.isProduction ? resolveFrontendDistDir() : null;
+
+  app.use(
+    helmet({
+      crossOriginEmbedderPolicy: false,
+      contentSecurityPolicy: frontendDistDir
+        ? {
+            directives: {
+              defaultSrc: ["'self'"],
+              scriptSrc: ["'self'", "'unsafe-inline'"],
+              styleSrc: ["'self'", "'unsafe-inline'", 'https://unpkg.com'],
+              imgSrc: [
+                "'self'",
+                'data:',
+                'blob:',
+                'https://*.basemaps.cartocdn.com',
+                'https://*.arcgisonline.com',
+                'https://server.arcgisonline.com',
+                'https://tile.openstreetmap.org',
+                'https://unpkg.com',
+              ],
+              connectSrc: [
+                "'self'",
+                'ws:',
+                'wss:',
+                'https://router.project-osrm.org',
+                'https://photon.komoot.io',
+                'https://nominatim.openstreetmap.org',
+                'https://*.basemaps.cartocdn.com',
+                'https://*.arcgisonline.com',
+              ],
+              fontSrc: ["'self'", 'data:'],
+              objectSrc: ["'none'"],
+              baseUri: ["'self'"],
+              frameAncestors: ["'self'"],
+            },
+          }
+        : undefined,
+    })
+  );
+
   app.use(
     cors({
-      origin: env.frontendUrl,
+      origin(origin, callback) {
+        if (!origin) return callback(null, true);
+        if (env.frontendOrigins.includes(origin) || env.frontendOrigins.includes('*')) {
+          return callback(null, true);
+        }
+        return callback(new Error(`CORS origin blocked: ${origin}`));
+      },
       credentials: true,
     })
   );
@@ -30,6 +101,7 @@ export function createApp() {
     res.json({
       status: 'ok',
       service: 'CardiRide API',
+      environment: env.nodeEnv,
       destination: MAPUA_INTRAMUROS_DESTINATION,
       timestamp: new Date().toISOString(),
     });
@@ -53,6 +125,33 @@ export function createApp() {
   app.use('/api/ratings', ratingRoutes);
   app.use('/api/chat', chatRoutes);
   app.use('/api/admin', adminRoutes);
+
+  // Serve built SPA bundle in single-service production deployments (SERVE_FRONTEND=true)
+  if (frontendDistDir) {
+    const assetsDir = path.join(frontendDistDir, 'assets');
+    if (fs.existsSync(assetsDir)) {
+      app.use(
+        '/assets',
+        express.static(assetsDir, {
+          maxAge: '1y',
+          immutable: true,
+        })
+      );
+    }
+    app.use(
+      express.static(frontendDistDir, {
+        index: false,
+        maxAge: '1h',
+      })
+    );
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api') || req.path.startsWith('/socket.io')) {
+        return next();
+      }
+      res.setHeader('Cache-Control', 'no-cache');
+      return res.sendFile(path.join(frontendDistDir, 'index.html'));
+    });
+  }
 
   app.use(errorHandler);
   return app;

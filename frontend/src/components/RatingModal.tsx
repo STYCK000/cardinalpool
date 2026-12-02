@@ -12,9 +12,14 @@ interface RatingModalProps {
   onSubmitted: (message: string) => void;
 }
 
-const QUICK_TAGS: Record<'DRIVER' | 'RIDER', string[]> = {
+const POSITIVE_TAGS: Record<'DRIVER' | 'RIDER', string[]> = {
   DRIVER: ['Safe driving', 'On time', 'Clean vehicle', 'Friendly & respectful'],
-  RIDER: ['Ready at pick-up', 'Punctual', 'Friendly & respectful', 'Great communication'],
+  RIDER: ['Ready at pick-up', 'Punctual', 'Friendly & respectful', 'Great communication', 'Considerate'],
+};
+
+const CONSTRUCTIVE_TAGS: Record<'DRIVER' | 'RIDER', string[]> = {
+  DRIVER: ['Late departure', 'Hard to reach', 'Rough driving', 'Wrong pick-up spot'],
+  RIDER: ['Late at pick-up', 'Hard to reach', 'Wrong pin spot', 'Delayed stop', 'Needs courtesy'],
 };
 
 export const RatingModal: React.FC<RatingModalProps> = ({
@@ -124,8 +129,12 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                   type="button"
                   onMouseEnter={() => setHoverStars(value)}
                   onMouseLeave={() => setHoverStars(0)}
-                  onClick={() => setStars(value)}
-                  className="rounded-full p-1 transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
+                  onClick={() => {
+                    const crossing = (stars <= 3) !== (value <= 3);
+                    if (crossing) setSelectedTags([]);
+                    setStars(value);
+                  }}
+                  className="rounded-full p-1 transition hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F161D]"
                   aria-label={`${value} star${value > 1 ? 's' : ''}`}
                 >
                   <Star
@@ -152,9 +161,11 @@ export const RatingModal: React.FC<RatingModalProps> = ({
           </div>
 
           <div>
-            <div className="mb-2 text-xs font-semibold text-slate-600">Quick highlights</div>
+            <div className="mb-2 text-xs font-semibold text-slate-600">
+              {stars <= 3 ? 'What could be improved?' : 'Quick highlights'}
+            </div>
             <div className="flex flex-wrap gap-1.5">
-              {QUICK_TAGS[targetRole].map((tag) => {
+              {(stars <= 3 ? CONSTRUCTIVE_TAGS[targetRole] : POSITIVE_TAGS[targetRole]).map((tag) => {
                 const selected = selectedTags.includes(tag);
                 return (
                   <button
@@ -163,7 +174,7 @@ export const RatingModal: React.FC<RatingModalProps> = ({
                     onClick={() => toggleTag(tag)}
                     className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
                       selected
-                        ? 'border-[#9E1B22] bg-cardinal-50 text-accent'
+                        ? 'border-[#8F161D] bg-cardinal-50 text-accent'
                         : 'border-slate-200 bg-surface-2 text-slate-600 hover:text-slate-900'
                     }`}
                   >

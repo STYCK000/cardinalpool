@@ -115,11 +115,11 @@ export const AboutView: React.FC<AboutViewProps> = ({ isAuthenticated, onPrimary
               {isAuthenticated ? (
                 <>
                   Explore Rides
-                  <ArrowRight className="h-4 w-4 text-[#B91C1C]" />
+                  <ArrowRight className="h-4 w-4 text-[#8F161D]" />
                 </>
               ) : (
                 <>
-                  <ArrowLeft className="h-4 w-4 text-[#B91C1C]" />
+                  <ArrowLeft className="h-4 w-4 text-[#8F161D]" />
                   Back to Sign In
                 </>
               )}

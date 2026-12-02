@@ -1,26 +1,39 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import {
   Car,
   CheckCircle2,
   Clock,
+  Crosshair,
   KeyRound,
   MapPin,
   MessageSquare,
   Navigation,
   Play,
   Radio,
+  Share2,
   Square,
   UserCheck,
   Users,
 } from 'lucide-react';
 import { LiveEtaSummary, LiveLocation, MAPUA_INTRAMUROS_COORDS, Trip } from '../types';
 import { apiRequest } from '../services/api';
-import { getTrackingSocket } from '../services/socket';
+import { getTrackingSocket, joinTripRoom, leaveTripRoom } from '../services/socket';
 import { fetchRoadRoute } from '../services/geo';
+import { shareLiveTripDetails } from '../utils/shareTrip';
 import { useAuth } from '../context/AuthContext';
-import { BaseTiles, SmoothCarMarker, campusIcon, riderIcon, routeStyles, startIcon, stopIcon } from './MapKit';
+import { useDemoMode } from '../context/DemoModeContext';
+import {
+  BaseTiles,
+  FollowCarController,
+  SmoothCarMarker,
+  campusIcon,
+  liveRiderIcon,
+  routeStyles,
+  startIcon,
+  stopIcon,
+} from './MapKit';
 import { TripChatPanel } from './TripChatPanel';
 import { TicketBadge } from './TicketBadge';
 import { Pill, Skeleton, Spinner, StatusPill, btn, cardCls } from './ui';
@@ -28,29 +41,39 @@ import { Pill, Skeleton, Spinner, StatusPill, btn, cardCls } from './ui';
 interface LiveTripMapProps {
   tripId: string;
   compact?: boolean;
+  refreshSignal?: number;
   onTripUpdated?: () => Promise<void> | void;
 }
 
-function FitBoundsOnRoute({ coords }: { coords: [number, number][] }) {
+function FitRouteOnce({ coords, tripKey }: { coords: [number, number][]; tripKey: string }) {
   const map = useMap();
+  const fittedKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (coords.length >= 2) {
+    if (fittedKeyRef.current !== tripKey && coords.length >= 2) {
       map.fitBounds(L.latLngBounds(coords), { padding: [50, 50], maxZoom: 15 });
+      fittedKeyRef.current = tripKey;
     }
-  }, [coords, map]);
+  }, [coords, tripKey, map]);
   return null;
 }
 
-export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = false, onTripUpdated }) => {
+export const LiveTripMap: React.FC<LiveTripMapProps> = ({
+  tripId,
+  compact = false,
+  refreshSignal = 0,
+  onTripUpdated,
+}) => {
   const { user } = useAuth();
+  const { demoEnabled, simState, startDriveSim, stopDriveSim } = useDemoMode();
   const [trip, setTrip] = useState<Trip | null>(null);
   const [routeLatLngs, setRouteLatLngs] = useState<[number, number][]>([MAPUA_INTRAMUROS_COORDS]);
   const [liveLocations, setLiveLocations] = useState<Record<string, LiveLocation>>({});
   const [campusEta, setCampusEta] = useState<LiveEtaSummary | null>(null);
   const [pickupEtas, setPickupEtas] = useState<Record<string, LiveEtaSummary>>({});
+  const [followCar, setFollowCar] = useState(true);
+  const [recenterSignal, setRecenterSignal] = useState(0);
   const [sharingGps, setSharingGps] = useState(false);
-  const [simulating, setSimulating] = useState(false);
-  const [simCarPos, setSimCarPos] = useState<[number, number] | null>(null);
+  const [localSimulating, setLocalSimulating] = useState(false);
   const [sideTab, setSideTab] = useState<'chat' | 'stops'>('chat');
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [actionErr, setActionErr] = useState<string | null>(null);
@@ -62,50 +85,66 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = fals
   const watchIdRef = useRef<number | null>(null);
   const simTimerRef = useRef<number | null>(null);
 
-  const loadTripDetails = async (activeCheck?: () => boolean) => {
-    try {
-      setLoadErr(null);
-      const res = await apiRequest<{ trip: Trip }>(`/trips/${tripId}`);
-      if (activeCheck && !activeCheck()) return;
-      const loadedTrip = res.trip;
-      setTrip(loadedTrip);
-      if (loadedTrip.eta) setCampusEta(loadedTrip.eta);
+  const simulating = demoEnabled ? simState.running && simState.tripId === tripId : localSimulating;
 
-      const map: Record<string, LiveLocation> = {};
-      (loadedTrip.live_locations || []).forEach((loc) => {
-        map[loc.user_id] = loc;
-      });
-      setLiveLocations(map);
+  const loadTripDetails = useCallback(
+    async (activeCheck?: () => boolean) => {
+      try {
+        setLoadErr(null);
+        const res = await apiRequest<{ trip: Trip }>(`/trips/${tripId}`);
+        if (activeCheck && !activeCheck()) return;
+        const loadedTrip = res.trip;
+        setTrip(loadedTrip);
+        if (loadedTrip.eta) setCampusEta(loadedTrip.eta);
 
-      const savedCoords = loadedTrip.route_geojson?.coordinates || [];
-      if (savedCoords.length > loadedTrip.pickup_points.length + 4) {
-        setRouteLatLngs(savedCoords.map(([lng, lat]) => [lat, lng]));
-      } else {
-        const waypoints = [
-          { lat: loadedTrip.origin_lat, lng: loadedTrip.origin_lng },
-          ...loadedTrip.pickup_points.map((p) => ({ lat: p.lat, lng: p.lng })),
-          { lat: MAPUA_INTRAMUROS_COORDS[0], lng: MAPUA_INTRAMUROS_COORDS[1] },
-        ];
-        const road = await fetchRoadRoute(waypoints);
-        if (!activeCheck || activeCheck()) setRouteLatLngs(road.coordinates);
+        const map: Record<string, LiveLocation> = {};
+        (loadedTrip.live_locations || []).forEach((loc) => {
+          map[loc.user_id] = loc;
+        });
+        setLiveLocations(map);
+
+        const savedCoords = loadedTrip.route_geojson?.coordinates || [];
+        if (savedCoords.length >= 2) {
+          setRouteLatLngs(savedCoords.map(([lng, lat]) => [lat, lng]));
+        } else {
+          const waypoints = [
+            { lat: loadedTrip.origin_lat, lng: loadedTrip.origin_lng },
+            ...loadedTrip.pickup_points.map((p) => ({ lat: p.lat, lng: p.lng })),
+            {
+              lat: loadedTrip.destination_lat ?? MAPUA_INTRAMUROS_COORDS[0],
+              lng: loadedTrip.destination_lng ?? MAPUA_INTRAMUROS_COORDS[1],
+            },
+          ];
+          const road = await fetchRoadRoute(waypoints);
+          if (!activeCheck || activeCheck()) {
+            setRouteLatLngs(
+              road.coordinates.length >= 2
+                ? road.coordinates
+                : waypoints.map((w) => [w.lat, w.lng] as [number, number])
+            );
+          }
+        }
+      } catch (err) {
+        if (!activeCheck || activeCheck()) {
+          setLoadErr((err as Error).message || 'Could not load live trip details.');
+        }
       }
-    } catch (err) {
-      if (!activeCheck || activeCheck()) {
-        setLoadErr((err as Error).message || 'Could not load live trip details.');
-      }
-    }
-  };
+    },
+    [tripId]
+  );
 
   useEffect(() => {
     let active = true;
-    loadTripDetails(() => active);
+    void loadTripDetails(() => active);
 
     const socket = getTrackingSocket();
-    socket.emit('trip:join', tripId);
+    joinTripRoom(tripId);
 
     const handleSnapshot = (locs: LiveLocation[]) => {
+      const scoped = locs.filter((l) => l.trip_id === tripId);
+      if (locs.length > 0 && scoped.length === 0) return;
       const map: Record<string, LiveLocation> = {};
-      locs.forEach((l) => {
+      scoped.forEach((l) => {
         map[l.user_id] = l;
       });
       setLiveLocations(map);
@@ -126,29 +165,41 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = fals
       setPickupEtas(payload.pickupEtas);
     };
 
-    socket.on('trip:locations_snapshot', handleSnapshot);
-    socket.on('location:broadcast', handleBroadcast);
-    socket.on('eta:update', handleEtaUpdate);
-    const handleRefresh = (payload: { tripId?: string }) => {
+    const handleRefresh = (payload?: { tripId?: string }) => {
       if (!payload?.tripId || payload.tripId === tripId) {
         void loadTripDetails(() => active);
       }
     };
+
+    socket.on('trip:locations_snapshot', handleSnapshot);
+    socket.on('location:broadcast', handleBroadcast);
+    socket.on('eta:update', handleEtaUpdate);
     socket.on('trip:status', handleRefresh);
+    socket.on('trip:updated', handleRefresh);
     socket.on('booking:updated', handleRefresh);
 
     return () => {
       active = false;
-      socket.emit('trip:leave', tripId);
+      leaveTripRoom(tripId);
       socket.off('trip:locations_snapshot', handleSnapshot);
       socket.off('location:broadcast', handleBroadcast);
       socket.off('eta:update', handleEtaUpdate);
       socket.off('trip:status', handleRefresh);
+      socket.off('trip:updated', handleRefresh);
       socket.off('booking:updated', handleRefresh);
       if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current);
       if (simTimerRef.current !== null) window.clearInterval(simTimerRef.current);
     };
-  }, [tripId]);
+  }, [tripId, loadTripDetails]);
+
+  // Re-sync live trip & locations whenever parent triggers a tab-switch or manual refresh
+  useEffect(() => {
+    if (refreshSignal > 0) {
+      void loadTripDetails();
+      const socket = getTrackingSocket();
+      socket.emit('trip:join', tripId);
+    }
+  }, [refreshSignal, loadTripDetails, tripId]);
 
   const isDriver = user?.id === trip?.driver_id;
   const myBooking = trip?.bookings?.find((b) => b.rider_id === user?.id);
@@ -252,26 +303,33 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = fals
   };
 
   const toggleSimulateDrive = () => {
-    if (simulating) {
+    if (demoEnabled) {
+      if (simState.running && simState.tripId === tripId) {
+        stopDriveSim();
+      } else {
+        void startDriveSim(tripId);
+      }
+      return;
+    }
+
+    if (localSimulating) {
       if (simTimerRef.current !== null) window.clearInterval(simTimerRef.current);
       simTimerRef.current = null;
-      setSimulating(false);
-      setSimCarPos(null);
+      setLocalSimulating(false);
       return;
     }
 
     const socket = getTrackingSocket();
     let idx = 0;
     const step = Math.max(1, Math.floor(routeLatLngs.length / 45));
-    setSimulating(true);
+    setLocalSimulating(true);
     simTimerRef.current = window.setInterval(() => {
       if (idx >= routeLatLngs.length) {
         if (simTimerRef.current !== null) window.clearInterval(simTimerRef.current);
-        setSimulating(false);
+        setLocalSimulating(false);
         return;
       }
       const [lat, lng] = routeLatLngs[idx];
-      setSimCarPos([lat, lng]);
       if (isDriver) {
         socket.emit('location:update', {
           tripId,
@@ -286,11 +344,41 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = fals
       } else {
         idx = Math.min(routeLatLngs.length - 1, idx + step);
       }
-    }, 1000);
+    }, 900);
   };
 
   const [markingId, setMarkingId] = useState<string | null>(null);
-  const driverIsLive = Object.values(liveLocations).some((l) => l.role === 'DRIVER');
+  const liveDriver = useMemo(
+    () => Object.values(liveLocations).find((l) => l.role === 'DRIVER') ?? null,
+    [liveLocations]
+  );
+  const driverIsLive = Boolean(liveDriver);
+
+  const waitingBookings = useMemo(
+    () => passengers.filter((b) => b.status === 'CONFIRMED'),
+    [passengers]
+  );
+
+  const nextStop = useMemo(() => {
+    if (!trip) return null;
+    return (
+      trip.pickup_points.find((stop) => waitingBookings.some((b) => b.pickup_point_id === stop.id)) ??
+      null
+    );
+  }, [trip, waitingBookings]);
+
+  // Show live curb pins only for riders still waiting (once boarded, they travel inside the car icon)
+  const boardedRiderIds = useMemo(
+    () => new Set(passengers.filter((b) => b.status === 'BOARDED').map((b) => b.rider_id)),
+    [passengers]
+  );
+  const liveRiderMarkers = useMemo(
+    () =>
+      Object.values(liveLocations).filter(
+        (loc) => loc.role !== 'DRIVER' && !boardedRiderIds.has(loc.user_id)
+      ),
+    [liveLocations, boardedRiderIds]
+  );
 
   const markPickedUp = async (bookingId: string) => {
     setMarkingId(bookingId);
@@ -425,6 +513,29 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = fals
                 {sharingGps ? 'Stop GPS' : 'Share GPS'}
               </button>
             )}
+            <button
+              type="button"
+              onClick={async () => {
+                const etaStr =
+                  campusEta?.driverToCampusMinutes != null
+                    ? `${campusEta.driverToCampusMinutes} min to Mapúa Intramuros`
+                    : null;
+                const outcome = await shareLiveTripDetails({
+                  trip,
+                  booking: myBooking,
+                  etaText: etaStr,
+                });
+                if (outcome === 'copied') {
+                  setActionMsg('Live trip safety details copied — ready to paste to family or friends.');
+                } else if (outcome === 'shared') {
+                  setActionMsg('Live trip details shared.');
+                }
+              }}
+              className={btn('secondary', 'sm')}
+            >
+              <Share2 className="h-3.5 w-3.5 text-hig-accent" />
+              Share Trip
+            </button>
             {import.meta.env.DEV && isDriver && (
               <button
                 type="button"
@@ -494,96 +605,151 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({ tripId, compact = fals
       {/* Split Map + Tabbed Operations Panel (Chat / Stops & Riders) */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div
-          className={`overflow-hidden rounded-[20px] border border-slate-200/90 shadow-card lg:col-span-7 ${
+          className={`relative overflow-hidden rounded-[20px] border border-slate-200/90 shadow-card lg:col-span-7 ${
             compact ? 'h-[320px] sm:h-[380px]' : 'h-[360px] sm:h-[500px]'
           }`}
         >
-          <MapContainer center={MAPUA_INTRAMUROS_COORDS} zoom={13} scrollWheelZoom>
-            <BaseTiles />
-            <FitBoundsOnRoute coords={routeLatLngs} />
+          {(() => {
+            const carPos: [number, number] = liveDriver
+              ? [liveDriver.lat, liveDriver.lng]
+              : [trip.origin_lat, trip.origin_lng];
+            return (
+              <>
+                <MapContainer center={carPos} zoom={14} scrollWheelZoom>
+                  <BaseTiles />
+                  <FitRouteOnce coords={routeLatLngs} tripKey={trip.id} />
+                  <FollowCarController
+                    position={carPos}
+                    enabled={followCar && trip.status === 'IN_PROGRESS'}
+                    recenterSignal={recenterSignal}
+                    onUserDrag={() => setFollowCar(false)}
+                  />
 
-            <Polyline positions={routeLatLngs} pathOptions={routeStyles.casing} />
-            <Polyline positions={routeLatLngs} pathOptions={routeStyles.line} />
+                  <Polyline positions={routeLatLngs} pathOptions={routeStyles.casing} />
+                  <Polyline positions={routeLatLngs} pathOptions={routeStyles.line} />
 
-            <Marker position={[trip.origin_lat, trip.origin_lng]} icon={startIcon}>
-              <Popup>
-                <strong>Start</strong>
-                <br />
-                {trip.origin_name}
-              </Popup>
-            </Marker>
-
-            {trip.pickup_points.map((stop, idx) => {
-              const stopRiders = passengers.filter((b) => b.pickup_point_id === stop.id);
-              return (
-                <Marker key={stop.id} position={[stop.lat, stop.lng]} icon={stopIcon(idx + 1)}>
-                  <Popup>
-                    <div className="space-y-1 text-xs">
-                      <strong>
-                        Stop {idx + 1}, {stop.label}
-                      </strong>
-                      <p className="opacity-75">{stop.address}</p>
-                      {stopRiders.length > 0 && (
-                        <div className="border-t border-slate-200/40 pt-1">
-                          <div className="font-semibold">Riders here</div>
-                          {stopRiders.map((r) => (
-                            <div key={r.id}>
-                              {r.rider_name} ({r.status === 'BOARDED' ? 'picked up' : 'waiting'})
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                      {pickupEtas[stop.id]?.driverToPickupMinutes != null && (
-                        <p className="font-semibold text-[#9E1B22]">
-                          Driver ETA {pickupEtas[stop.id].driverToPickupMinutes} min
-                        </p>
-                      )}
-                    </div>
-                  </Popup>
-                </Marker>
-              );
-            })}
-
-            <Marker position={MAPUA_INTRAMUROS_COORDS} icon={campusIcon}>
-              <Popup>
-                <strong>Mapúa University Intramuros</strong>
-                <br />
-                658 Muralla St, Intramuros, Manila
-              </Popup>
-            </Marker>
-
-            {(() => {
-              const liveDriver = Object.values(liveLocations).find((l) => l.role === 'DRIVER');
-              const carPos: [number, number] = simCarPos
-                ? simCarPos
-                : liveDriver
-                  ? [liveDriver.lat, liveDriver.lng]
-                  : [trip.origin_lat, trip.origin_lng];
-              return (
-                <SmoothCarMarker
-                  position={carPos}
-                  heading={simCarPos ? null : liveDriver?.heading ?? null}
-                  driverName={trip.driver_name}
-                  updatedAt={liveDriver?.updated_at ?? new Date().toISOString()}
-                  durationMs={950}
-                />
-              );
-            })()}
-
-            {Object.values(liveLocations)
-              .filter((loc) => loc.role !== 'DRIVER')
-              .map((loc) => (
-                <Marker key={loc.user_id} position={[loc.lat, loc.lng]} icon={riderIcon}>
-                  <Popup>
-                    <div className="text-xs">
-                      <strong>{loc.full_name}</strong> (Rider)
+                  <Marker position={[trip.origin_lat, trip.origin_lng]} icon={startIcon}>
+                    <Popup>
+                      <strong>Start</strong>
                       <br />
-                      Updated {new Date(loc.updated_at).toLocaleTimeString()}
-                    </div>
-                  </Popup>
-                </Marker>
-              ))}
-          </MapContainer>
+                      {trip.origin_name}
+                    </Popup>
+                  </Marker>
+
+                  {trip.pickup_points.map((stop, idx) => {
+                    const stopRiders = passengers.filter((b) => b.pickup_point_id === stop.id);
+                    const waitingCount = stopRiders
+                      .filter((r) => r.status === 'CONFIRMED')
+                      .reduce((sum, r) => sum + r.seats_booked, 0);
+                    const allBoardedHere = stopRiders.length > 0 && waitingCount === 0;
+                    const isNext = nextStop?.id === stop.id;
+                    return (
+                      <Marker
+                        key={stop.id}
+                        position={[stop.lat, stop.lng]}
+                        icon={stopIcon(idx + 1, {
+                          waitingCount,
+                          isNext,
+                          completed: allBoardedHere,
+                        })}
+                        zIndexOffset={isNext ? 400 : 200}
+                      >
+                        <Popup>
+                          <div className="space-y-1 text-xs">
+                            <strong>
+                              Stop {idx + 1}, {stop.label}
+                            </strong>
+                            <p className="opacity-75">{stop.address}</p>
+                            {stopRiders.length > 0 && (
+                              <div className="border-t border-slate-200/40 pt-1">
+                                <div className="font-semibold">Riders here</div>
+                                {stopRiders.map((r) => (
+                                  <div key={r.id}>
+                                    {r.rider_name} ({r.status === 'BOARDED' ? 'picked up' : 'waiting'})
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {pickupEtas[stop.id]?.driverToPickupMinutes != null && (
+                              <p className="font-semibold text-[#8F161D]">
+                                Driver ETA {pickupEtas[stop.id].driverToPickupMinutes} min
+                              </p>
+                            )}
+                          </div>
+                        </Popup>
+                      </Marker>
+                    );
+                  })}
+
+                  <Marker position={MAPUA_INTRAMUROS_COORDS} icon={campusIcon}>
+                    <Popup>
+                      <strong>Mapúa University Intramuros</strong>
+                      <br />
+                      658 Muralla St, Intramuros, Manila
+                    </Popup>
+                  </Marker>
+
+                  <SmoothCarMarker
+                    position={carPos}
+                    heading={liveDriver?.heading ?? null}
+                    driverName={trip.driver_name}
+                    updatedAt={liveDriver?.updated_at ?? new Date().toISOString()}
+                    durationMs={demoEnabled && simState.speed === 2 ? 380 : 800}
+                  />
+
+                  {liveRiderMarkers.map((loc) => (
+                    <Marker
+                      key={loc.user_id}
+                      position={[loc.lat, loc.lng]}
+                      icon={liveRiderIcon(loc.full_name)}
+                      zIndexOffset={520}
+                    >
+                      <Popup>
+                        <div className="text-xs">
+                          <strong>{loc.full_name}</strong> · Live Passenger Pin
+                          <br />
+                          Updated {new Date(loc.updated_at).toLocaleTimeString()}
+                        </div>
+                      </Popup>
+                    </Marker>
+                  ))}
+                </MapContainer>
+
+                {/* Synced Live Map Overlay Controls */}
+                {trip.status === 'IN_PROGRESS' && (
+                  <div className="pointer-events-none absolute inset-x-3 bottom-3 z-[420] flex items-center justify-between gap-2">
+                    <span className="hig-glass pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-semibold text-hig-label">
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          driverIsLive ? 'live-dot bg-[#30D158]' : 'bg-amber-400'
+                        }`}
+                      />
+                      {driverIsLive
+                        ? isDriver
+                          ? 'Live · Synced with Riders'
+                          : 'Live · Synced with Driver'
+                        : 'Waiting for GPS'}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFollowCar(true);
+                        setRecenterSignal((n) => n + 1);
+                      }}
+                      aria-pressed={followCar}
+                      className={`hig-glass pointer-events-auto inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-semibold transition active:scale-[0.96] ${
+                        followCar ? 'text-hig-accent' : 'text-hig-label'
+                      }`}
+                    >
+                      <Crosshair className="h-3.5 w-3.5" />
+                      {followCar ? 'Following Car' : 'Follow Car'}
+                    </button>
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
 
         {/* Right Side Tabbed Panel: Chat vs Stops & Riders */}

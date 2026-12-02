@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Banknote, CheckCircle2, Coins, FileCheck2, RefreshCw, Search, ShieldCheck, XCircle } from 'lucide-react';
+import { Banknote, CheckCircle2, Coins, FileCheck2, FlaskConical, RefreshCw, Search, ShieldCheck, XCircle } from 'lucide-react';
 import {
   AdminUserSummary,
   PayoutRequestItem,
@@ -8,6 +8,7 @@ import {
 } from '../types';
 import { apiRequest } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { TicketTierLegend } from './TicketBadge';
 import { EmptyState, Pill, SelectMenu, Skeleton, Spinner, StatusPill, btn, cardCls, inputCls } from './ui';
 
@@ -30,8 +31,11 @@ const STATUS_TABS: Array<{ id: 'ALL' | PayoutRequestStatus; label: string }> = [
   { id: 'DISPENSED', label: 'Dispensed' },
 ];
 
-export const AdminDispensingView: React.FC = () => {
-  const { user: currentUser, refreshUser } = useAuth();
+export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
+  refreshSignal = 0,
+}) => {
+  const { user: currentUser, canToggleDemo, toggleDemoMode, refreshUser } = useAuth();
+  const { demoEnabled } = useDemoMode();
   const [data, setData] = useState<AdminPayoutResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -66,12 +70,24 @@ export const AdminDispensingView: React.FC = () => {
           summary: { pendingCount: number; verifiedCount: number; rejectedCount: number };
         }>('/admin/verifications'),
       ]);
-      setData(res);
-      setUsersList(usersRes.users);
-      setVerificationReqs(verifRes.requests);
-      setPendingVerifications(verifRes.summary.pendingCount);
+      const safeUsers = Array.isArray(usersRes?.users) ? usersRes.users : [];
+      const safeVerifs = Array.isArray(verifRes?.requests) ? verifRes.requests : [];
+      setData({
+        payoutRequests: Array.isArray(res?.payoutRequests) ? res.payoutRequests : [],
+        summary: res?.summary ?? {
+          pendingCount: 0,
+          pendingCashPhp: 0,
+          verifiedCount: 0,
+          verifiedCashPhp: 0,
+          dispensedCount: 0,
+          dispensedCashPhp: 0,
+        },
+      });
+      setUsersList(safeUsers);
+      setVerificationReqs(safeVerifs);
+      setPendingVerifications(verifRes?.summary?.pendingCount ?? 0);
       setSelectedUserId((prev) =>
-        prev && usersRes.users.some((u) => u.id === prev) ? prev : usersRes.users[0]?.id || ''
+        prev && safeUsers.some((u) => u.id === prev) ? prev : safeUsers[0]?.id || ''
       );
     } catch (err) {
       setNotice({ type: 'error', text: (err as Error).message });
@@ -128,7 +144,7 @@ export const AdminDispensingView: React.FC = () => {
   useEffect(() => {
     loadRequests();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refreshSignal]);
 
   const handleAction = async (id: string, action: 'verify' | 'dispense') => {
     setNotice(null);
@@ -183,10 +199,37 @@ export const AdminDispensingView: React.FC = () => {
             Verify driver ticket turn-ins, adjust user ticket balances, and review Mapúa ID &amp; driver license submissions.
           </p>
         </div>
-        <button type="button" onClick={loadRequests} disabled={refreshing} className={btn('secondary', 'sm')}>
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canToggleDemo && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={demoEnabled}
+              onClick={() => toggleDemoMode(!demoEnabled)}
+              className={`inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition active:scale-[0.97] ${
+                demoEnabled
+                  ? 'border-amber-500/45 bg-amber-500/15 text-amber-800 dark:text-[#FFD60A]'
+                  : 'border-[var(--hig-separator)] bg-surface-2 text-hig-label hover:bg-surface-3'
+              }`}
+            >
+              <FlaskConical className="h-3.5 w-3.5" />
+              <span>Demo Version</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                  demoEnabled
+                    ? 'bg-amber-500 text-black dark:bg-[#FFD60A]'
+                    : 'bg-surface-3 text-slate-500'
+                }`}
+              >
+                {demoEnabled ? 'ON' : 'OFF'}
+              </span>
+            </button>
+          )}
+          <button type="button" onClick={loadRequests} disabled={refreshing} className={btn('secondary', 'sm')}>
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Top-level Admin Section Switcher */}

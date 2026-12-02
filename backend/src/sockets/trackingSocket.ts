@@ -32,7 +32,7 @@ export function getIo(): Server | null {
 export function initTrackingSocket(httpServer: HttpServer): Server {
   const io = new Server(httpServer, {
     cors: {
-      origin: env.frontendUrl,
+      origin: env.frontendOrigins.length === 1 ? env.frontendOrigins[0] : env.frontendOrigins,
       methods: ['GET', 'POST'],
       credentials: true,
     },
@@ -76,14 +76,62 @@ export function initTrackingSocket(httpServer: HttpServer): Server {
       if (!tripId) return;
       socket.join(`trip:${tripId}`);
 
-      const locRes = await query(
-        `SELECT l.trip_id, l.user_id, l.role, l.lat, l.lng, l.heading, l.speed_kmh, l.updated_at, u.full_name
-         FROM live_locations l
-         JOIN users u ON u.id = l.user_id
-         WHERE l.trip_id = $1`,
-        [tripId]
-      );
-      socket.emit('trip:locations_snapshot', locRes.rows);
+      try {
+        const locRes = await query(
+          `SELECT l.trip_id, l.user_id, l.role, l.lat, l.lng, l.heading, l.speed_kmh, l.updated_at, u.full_name
+           FROM live_locations l
+           JOIN users u ON u.id = l.user_id
+           WHERE l.trip_id = $1`,
+          [tripId]
+        );
+        socket.emit('trip:locations_snapshot', locRes.rows);
+
+        // Immediately emit current ETAs so Driver & Rider maps sync on first frame
+        const driverRow = locRes.rows.find((r) => r.role === 'DRIVER');
+        let driverPos: { lat: number; lng: number } | null = driverRow
+          ? { lat: Number(driverRow.lat), lng: Number(driverRow.lng) }
+          : null;
+        let speedKmh: number | null = driverRow?.speed_kmh != null ? Number(driverRow.speed_kmh) : null;
+
+        if (!driverPos) {
+          const tripRes = await query<{ origin_lat: number; origin_lng: number }>(
+            'SELECT origin_lat, origin_lng FROM trips WHERE id = $1',
+            [tripId]
+          );
+          if (tripRes.rows[0]) {
+            driverPos = {
+              lat: Number(tripRes.rows[0].origin_lat),
+              lng: Number(tripRes.rows[0].origin_lng),
+            };
+          }
+        }
+
+        if (driverPos) {
+          const pickupsRes = await query(
+            'SELECT id, label, lat, lng FROM pickup_points WHERE trip_id = $1 ORDER BY sequence_order ASC',
+            [tripId]
+          );
+          const pickupEtas: Record<string, Awaited<ReturnType<typeof calculateDynamicEta>>> = {};
+          for (const stop of pickupsRes.rows) {
+            pickupEtas[stop.id] = await calculateDynamicEta({
+              driverPos,
+              pickupPos: { lat: Number(stop.lat), lng: Number(stop.lng) },
+              currentSpeedKmh: speedKmh,
+            });
+          }
+          const campusEta = await calculateDynamicEta({
+            driverPos,
+            currentSpeedKmh: speedKmh,
+          });
+          socket.emit('eta:update', {
+            tripId,
+            campusEta,
+            pickupEtas,
+          });
+        }
+      } catch (err) {
+        console.error('[Socket] trip:join snapshot failed:', err);
+      }
     });
 
     socket.on('trip:leave', (tripId: string) => {

@@ -11,6 +11,7 @@ export type ActivitySubTab = 'live' | 'upcoming' | 'history';
 interface ActivityViewProps {
   user: UserProfile;
   loading: boolean;
+  refreshSignal?: number;
   allTrips: Trip[];
   myDrivenTrips: Trip[];
   myBookings: TripBookingItem[];
@@ -37,6 +38,7 @@ interface ActivityViewProps {
 export const ActivityView: React.FC<ActivityViewProps> = ({
   user,
   loading,
+  refreshSignal = 0,
   allTrips,
   myDrivenTrips,
   myBookings,
@@ -178,7 +180,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {(user.can_drive || user.active_mode === 'DRIVER') && (
+          {user.active_mode === 'DRIVER' && (
             <button type="button" onClick={onPostTrip} className={btn('primary', 'sm')}>
               <Plus className="h-4 w-4" />
               Post a Trip
@@ -271,19 +273,33 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
         activeMapTrip ? (
           <div className="space-y-4">
             {renderJourneyStepper(activeMapTrip)}
-            <LiveTripMap key={activeMapTrip.id} tripId={activeMapTrip.id} onTripUpdated={onRefresh} />
+            <LiveTripMap
+              key={activeMapTrip.id}
+              tripId={activeMapTrip.id}
+              refreshSignal={refreshSignal}
+              onTripUpdated={onRefresh}
+            />
           </div>
         ) : (
           <EmptyState
             icon={<MapPin className="h-6 w-6" />}
             title="No active rides to track"
             action={
-              <button type="button" onClick={onGoExplore} className={btn('primary')}>
-                Explore rides
-              </button>
+              user.active_mode === 'DRIVER' ? (
+                <button type="button" onClick={onPostTrip} className={btn('primary')}>
+                  <Plus className="h-4 w-4" />
+                  Post a Trip
+                </button>
+              ) : (
+                <button type="button" onClick={onGoExplore} className={btn('primary')}>
+                  Explore rides
+                </button>
+              )
             }
           >
-            Book a ride or post a trip to watch live driver GPS, ETAs, and trip chat here.
+            {user.active_mode === 'DRIVER'
+              ? 'Post a drive to share live GPS tracking, ETAs, and trip chat with your riders.'
+              : 'Book a ride to watch live driver GPS, ETAs, and trip chat here.'}
           </EmptyState>
         )
       ) : subTab === 'upcoming' ? (
@@ -316,14 +332,23 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
           {activeBookings.length === 0 && activeDrivenTrips.length === 0 ? (
             <EmptyState
               icon={<Ticket className="h-6 w-6" />}
-              title="No upcoming bookings or trips"
+              title={user.active_mode === 'DRIVER' ? 'No scheduled drives yet' : 'No upcoming bookings'}
               action={
-                <button type="button" onClick={onGoExplore} className={btn('primary')}>
-                  Find a ride
-                </button>
+                user.active_mode === 'DRIVER' ? (
+                  <button type="button" onClick={onPostTrip} className={btn('primary')}>
+                    <Plus className="h-4 w-4" />
+                    Post a Trip
+                  </button>
+                ) : (
+                  <button type="button" onClick={onGoExplore} className={btn('primary')}>
+                    Find a ride
+                  </button>
+                )
               }
             >
-              Reserve a seat on an upcoming carpool or post your own drive to Mapúa Intramuros.
+              {user.active_mode === 'DRIVER'
+                ? 'Post your next drive to Mapúa Intramuros so fellow Mapúans can reserve open seats.'
+                : 'Reserve a seat on an upcoming carpool to Mapúa Intramuros.'}
             </EmptyState>
           ) : (
             <>

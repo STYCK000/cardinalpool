@@ -1,3 +1,5 @@
+import { handleDemoApiRequest, isDemoMode } from './demoEngine';
+
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
 export function getAuthToken(): string | null {
@@ -13,6 +15,10 @@ export function setAuthToken(token: string | null): void {
 }
 
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if (isDemoMode()) {
+    return handleDemoApiRequest<T>(path, options);
+  }
+
   const token = getAuthToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',

@@ -40,7 +40,7 @@ const TX_LABELS: Record<string, string> = {
   PAYOUT_DISPENSED: 'Cash dispensed',
 };
 
-export const WalletDashboard: React.FC = () => {
+export const WalletDashboard: React.FC<{ refreshSignal?: number }> = ({ refreshSignal = 0 }) => {
   const { user, refreshUser } = useAuth();
   const [wallet, setWallet] = useState<WalletData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,7 +71,7 @@ export const WalletDashboard: React.FC = () => {
   useEffect(() => {
     loadWallet();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refreshSignal]);
 
   const handleRequestPayout = async () => {
     setNotice(null);

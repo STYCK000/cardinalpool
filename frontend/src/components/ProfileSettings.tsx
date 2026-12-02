@@ -5,9 +5,12 @@ import {
   CheckCircle2,
   Clock,
   FileCheck2,
+  FlaskConical,
   MailCheck,
+  Minus,
   Monitor,
   Moon,
+  Plus,
   ShieldCheck,
   Star,
   Sun,
@@ -15,6 +18,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useDemoMode } from '../context/DemoModeContext';
 import { ThemePreference, useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
 import {
@@ -63,8 +67,12 @@ const THEME_OPTIONS: Array<{
   { id: 'system', label: 'System', Icon: Monitor },
 ];
 
-export const ProfileSettings: React.FC = () => {
-  const { user, refreshUser, setSession } = useAuth();
+export const ProfileSettings: React.FC<{
+  refreshSignal?: number;
+  onOpenDemoControls?: () => void;
+}> = ({ refreshSignal = 0, onOpenDemoControls }) => {
+  const { user, canToggleDemo, toggleDemoMode, refreshUser, setSession } = useAuth();
+  const { demoEnabled } = useDemoMode();
   const { preference, setPreference } = useTheme();
   const themeIndex = THEME_OPTIONS.findIndex((o) => o.id === preference);
   const [fullName, setFullName] = useState(user?.full_name || '');
@@ -92,20 +100,20 @@ export const ProfileSettings: React.FC = () => {
   const [verifyingOtp, setVerifyingOtp] = useState(false);
 
   const loadVerifications = () => {
-    apiRequest<{ requests: VerificationRequestItem[] }>('/users/verifications')
-      .then((res) => setVerifications(res.requests))
-      .catch(() => {});
+    apiRequest<{ requests?: VerificationRequestItem[] }>('/users/verifications')
+      .then((res) => setVerifications(Array.isArray(res?.requests) ? res.requests : []))
+      .catch(() => setVerifications([]));
   };
 
   useEffect(() => {
-    apiRequest<{ summary: RatingSummary; reviews: RatingReview[] }>('/ratings/me')
+    apiRequest<{ summary?: RatingSummary; reviews?: RatingReview[] }>('/ratings/me')
       .then((res) => {
-        setRatingSummary(res.summary);
-        setReviews(res.reviews);
+        if (res?.summary) setRatingSummary(res.summary);
+        setReviews(Array.isArray(res?.reviews) ? res.reviews : []);
       })
       .catch(() => {});
     loadVerifications();
-  }, []);
+  }, [refreshSignal]);
 
   if (!user) return null;
 
@@ -581,18 +589,33 @@ export const ProfileSettings: React.FC = () => {
             />
           </div>
           <div>
-            <label htmlFor="profile-seats" className={labelCls}>
-              Passenger seats you can offer
-            </label>
-            <input
-              id="profile-seats"
-              type="number"
-              min={1}
-              max={8}
-              value={seatCapacity}
-              onChange={(e) => setSeatCapacity(Number(e.target.value))}
-              className={`${inputCls} w-28`}
-            />
+            <span className={labelCls}>Passenger seats you can offer</span>
+            <div className="inline-flex items-center gap-3 rounded-full border border-[var(--hig-separator)] bg-surface-2 p-1">
+              <button
+                type="button"
+                disabled={seatCapacity <= 1}
+                onClick={() => setSeatCapacity((s) => Math.max(1, s - 1))}
+                aria-label="Decrease passenger seats"
+                className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-hig-elevated text-hig-label shadow-sm transition active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Minus className="h-4 w-4" strokeWidth={2.4} />
+              </button>
+              <span
+                aria-live="polite"
+                className="min-w-[70px] text-center font-display text-[17px] font-bold tabular-nums text-hig-label"
+              >
+                {seatCapacity} {seatCapacity === 1 ? 'seat' : 'seats'}
+              </span>
+              <button
+                type="button"
+                disabled={seatCapacity >= 8}
+                onClick={() => setSeatCapacity((s) => Math.min(8, s + 1))}
+                aria-label="Increase passenger seats"
+                className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-hig-elevated text-hig-label shadow-sm transition active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Plus className="h-4 w-4" strokeWidth={2.4} />
+              </button>
+            </div>
           </div>
         </section>
 
@@ -603,6 +626,65 @@ export const ProfileSettings: React.FC = () => {
           </button>
         </div>
       </form>
+
+      {/* Admin-Only Interactive Demo Version Toggle (e.g. brcdelacruz@mymail.mapua.edu.ph) */}
+      {canToggleDemo && (
+        <section className={`${cardCls} space-y-3.5 border-amber-500/30 p-5 sm:p-6`}>
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-700 dark:text-[#FFD60A]">
+                <FlaskConical className="h-5 w-5" />
+              </span>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-[17px] font-semibold tracking-[-0.01em] text-hig-label">
+                    Demo Version
+                  </h3>
+                  <Pill tone={demoEnabled ? 'amber' : 'neutral'}>
+                    {demoEnabled ? 'Sandbox Active' : 'Admin Only'}
+                  </Pill>
+                </div>
+                <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
+                  Switch into the offline Dual-Side Driver &amp; Rider simulator for demos and QA without affecting live Mapúa trips or wallets.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={demoEnabled}
+              aria-label="Toggle Demo Version"
+              onClick={() => toggleDemoMode(!demoEnabled)}
+              className={`relative mt-1 inline-flex h-8 w-[52px] shrink-0 cursor-pointer items-center rounded-full p-1 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--hig-accent-ring)] ${
+                demoEnabled ? 'bg-amber-500 dark:bg-[#FFD60A]' : 'bg-surface-3'
+              }`}
+            >
+              <span
+                className={`h-6 w-6 rounded-full bg-white shadow-sm transition-transform duration-200 ease-hig-spring ${
+                  demoEnabled ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          {demoEnabled && onOpenDemoControls && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hig-separator)] pt-3">
+              <span className="text-[12.5px] text-slate-500">
+                Your live admin session stays saved — toggle off anytime to return.
+              </span>
+              <button
+                type="button"
+                onClick={onOpenDemoControls}
+                className={btn('secondary', 'sm')}
+              >
+                <FlaskConical className="h-3.5 w-3.5 text-amber-600 dark:text-[#FFD60A]" />
+                Open Demo Controls
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Appearance */}
       <section className={`${cardCls} space-y-4 p-5 sm:p-6`}>

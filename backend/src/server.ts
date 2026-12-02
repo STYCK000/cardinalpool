@@ -1,7 +1,7 @@
 import http from 'http';
 import { createApp } from './app';
-import { env } from './config/env';
-import { query } from './config/db';
+import { env, validateProductionEnv } from './config/env';
+import { pool, query } from './config/db';
 import { ADMIN_EMAILS, MIN_ADVANCE_BOOKING_HOURS } from './config/constants';
 import { initTrackingSocket } from './sockets/trackingSocket';
 
@@ -87,14 +87,45 @@ async function syncDatabaseRuntimeRules() {
   }
 }
 
+validateProductionEnv();
+
 const app = createApp();
 const server = http.createServer(app);
 
-initTrackingSocket(server);
+const io = initTrackingSocket(server);
 
 server.listen(env.port, () => {
-  console.log(`[CardiRide] API & Socket.IO server running on http://localhost:${env.port}`);
+  console.log(`[CardiRide] API & Socket.IO server running on port ${env.port} (${env.nodeEnv})`);
   console.log(`[CardiRide] Fixed Destination: Mapúa University Intramuros (14.5902, 120.9787)`);
   console.log(`[CardiRide] Advance Booking Window: ${MIN_ADVANCE_BOOKING_HOURS} hours`);
   void syncDatabaseRuntimeRules();
 });
+
+let shuttingDown = false;
+function gracefulShutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[CardiRide] Received ${signal} — closing HTTP, Socket.IO, and PostgreSQL pool...`);
+
+  const forceExitTimer = setTimeout(() => {
+    console.error('[CardiRide] Forced exit after 10s shutdown timeout.');
+    process.exit(1);
+  }, 10_000);
+  forceExitTimer.unref();
+
+  io.close(() => {
+    server.close(async () => {
+      try {
+        await pool.end();
+      } catch (err) {
+        console.error('[CardiRide] Error closing DB pool:', err);
+      } finally {
+        clearTimeout(forceExitTimer);
+        process.exit(0);
+      }
+    });
+  });
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));

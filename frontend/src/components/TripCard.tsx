@@ -309,12 +309,12 @@ export const TripCard: React.FC<TripCardProps> = ({
                         type="button"
                         disabled={actionBusy === b.id}
                         onClick={() => runAction(b.id, () => onMarkBoarded(b.id))}
-                        className={btn('success', 'sm')}
+                        className={`${btn('success', 'sm')} min-h-[48px]`}
                       >
                         {actionBusy === b.id ? (
                           <Spinner className="h-3.5 w-3.5" />
                         ) : (
-                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <CheckCircle2 className="h-4 w-4" />
                         )}
                         Mark picked up
                       </button>
@@ -662,7 +662,7 @@ export const TripCard: React.FC<TripCardProps> = ({
             type="button"
             disabled={actionBusy === 'start'}
             onClick={() => runAction('start', () => onStartTrip(trip.id))}
-            className={`ml-auto ${btn('success')}`}
+            className={`ml-auto ${btn('success')} min-h-[48px]`}
           >
             {actionBusy === 'start' && <Spinner />}
             Start live trip
@@ -673,10 +673,10 @@ export const TripCard: React.FC<TripCardProps> = ({
           <button
             type="button"
             disabled={actionBusy === 'complete'}
-            onClick={() => setShowCompletePanel(true)}
-            className={`ml-auto ${btn('primary')}`}
+            onClick={() => onOpenMap(trip.id)}
+            className={`ml-auto ${btn('primary')} min-h-[48px]`}
           >
-            Arrived, claim tickets
+            Open Active Drive
           </button>
         )}
       </div>

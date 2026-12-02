@@ -6,8 +6,8 @@
 
 /*
  * CardiRide — Apple HIG + Liquid Glass ("Luminous Campus Transit")
- * Light: Grouped Canvas (#F2F2F7) + Elevated White (#FFFFFF) + Mapúa Cardinal (#B91C1C)
- * Dark: OLED True Black (#000000) + Elevated Slate (#1C1C1E) + Cardinal Luminous (#E5484D)
+ * Light: Grouped Canvas (#F2F2F7) + Elevated White (#FFFFFF) + Mapúa Cardinal Maroon (#8F161D)
+ * Dark: OLED True Black (#000000) + Elevated Slate (#1C1C1E) + Cardinal Ruby Ink (#CC4952)
  */
 @layer base {
   :root {
@@ -17,8 +17,8 @@
     --surface-2: 242 242 247;
     --surface-3: 229 229 234;
     --thumb: 255 255 255;
-    --accent: 185 28 28;
-    --accent-ink: 185 28 28;
+    --accent: 143 22 29;
+    --accent-ink: 143 22 29;
     --bone: 29 29 31;
     --ash: 92 92 97;
 
@@ -53,10 +53,10 @@
     --emerald-700: 36 138 61;
     --emerald-800: 20 82 36;
     --emerald-900: 10 46 20;
-    --red-50: 254 242 242;
-    --red-200: 254 202 202;
-    --red-600: 185 28 28;
-    --red-700: 153 27 27;
+    --red-50: 251 241 241;
+    --red-200: 245 204 206;
+    --red-600: 143 22 29;
+    --red-700: 112 17 22;
 
     --shadow-card: var(--hig-shadow-card);
     --shadow-lift: var(--hig-shadow-sheet);
@@ -66,7 +66,7 @@
     --map-bg: #e8e8ed;
     --hairline: var(--hig-separator);
     --trail-glow-a: #F59E0B;
-    --trail-glow-b: #B91C1C;
+    --trail-glow-b: #8F161D;
   }
 
   /* Apple HIG OLED Dark Mode */
@@ -77,8 +77,8 @@
     --surface-2: 44 44 46;
     --surface-3: 58 58 60;
     --thumb: 58 58 60;
-    --accent: 185 28 28;
-    --accent-ink: 229 72 77;
+    --accent: 143 22 29;
+    --accent-ink: 204 73 82;
     --bone: 245 245 247;
     --ash: 174 174 178;
 
@@ -113,10 +113,10 @@
     --emerald-700: 48 209 88;
     --emerald-800: 118 232 146;
     --emerald-900: 196 248 209;
-    --red-50: 54 16 20;
-    --red-200: 112 28 36;
-    --red-600: 229 72 77;
-    --red-700: 255 130 134;
+    --red-50: 48 14 18;
+    --red-200: 102 24 31;
+    --red-600: 204 73 82;
+    --red-700: 230 124 131;
 
     --shadow-card: var(--hig-shadow-card);
     --shadow-lift: var(--hig-shadow-sheet);
@@ -125,8 +125,8 @@
     --glass-bg: var(--hig-glass-bg);
     --map-bg: #0c0c0e;
     --hairline: var(--hig-separator);
-    --trail-glow-a: #B91C1C;
-    --trail-glow-b: #991B1B;
+    --trail-glow-a: #8F161D;
+    --trail-glow-b: #630F14;
   }
 }
 
@@ -325,16 +325,108 @@
   color: #f8fafc;
 }
 .cr-stop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: #f5b841;
+  color: #0a0909;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+}
+.cr-stop--next {
+  width: 34px;
+  height: 34px;
+  background: #8f161d;
+  color: #ffffff;
+  border-color: #ffd60a;
+  box-shadow: 0 0 0 6px rgba(143, 22, 29, 0.32), 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+.cr-stop--done {
+  background: #248a3d;
+  color: #ffffff;
+  border-color: #d1fae5;
+}
+.cr-stop-badge {
+  position: absolute;
+  top: -7px;
+  right: -8px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #10b981;
+  color: #042f1c;
+  border: 1.5px solid #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 15px;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.cr-live-rider {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: auto;
+}
+.cr-live-rider__ring {
+  position: absolute;
+  top: -4px;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.38);
+  animation: cr-rider-ping 1.9s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+.cr-live-rider__core {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  background: #f5b841;
-  color: #0a0909;
-  font-size: 12px;
-  font-family: 'JetBrains Mono', monospace;
+  background: linear-gradient(180deg, #34c759 0%, #15803d 100%);
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.42);
+}
+.cr-live-rider__tag {
+  position: relative;
+  z-index: 2;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.86);
+  color: #ecfdf5;
+  font-size: 9.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+@keyframes cr-rider-ping {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.85;
+  }
+  80%,
+  100% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
 }
 .cr-pulse {
   width: 8px;
@@ -425,6 +517,21 @@ html.no-theme-transition *::after {
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Smooth iOS-style top refresh sweep bar */
+@keyframes hig-refresh-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+.hig-refresh-bar {
+  width: 38%;
+  background: linear-gradient(90deg, transparent 0%, #8f161d 35%, #cc4952 65%, transparent 100%);
+  animation: hig-refresh-sweep 880ms cubic-bezier(0.32, 0.72, 0, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

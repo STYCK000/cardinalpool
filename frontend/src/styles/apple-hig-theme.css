@@ -7,13 +7,13 @@
 :root {
   color-scheme: light;
 
-  /* ── Brand Accents (Mapúa Cardinal & Gold, Apple-calibrated) ── */
-  --hig-accent: #B91C1C;
-  --hig-accent-hover: #991B1B;
-  --hig-accent-fill: #B91C1C;
-  --hig-accent-tint: #FEF2F2;
-  --hig-accent-tint-hover: rgba(185, 28, 28, 0.14);
-  --hig-accent-ring: rgba(185, 28, 28, 0.28);
+  /* ── Brand Accents (Mapúa Cardinal Maroon & Gold, Apple-calibrated) ── */
+  --hig-accent: #8F161D;
+  --hig-accent-hover: #701116;
+  --hig-accent-fill: #8F161D;
+  --hig-accent-tint: #FBF1F1;
+  --hig-accent-tint-hover: rgba(143, 22, 29, 0.14);
+  --hig-accent-ring: rgba(143, 22, 29, 0.28);
 
   --hig-gold: #C98204;
   --hig-gold-bright: #F59E0B;
@@ -50,17 +50,21 @@
   --hig-glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.50) 100%);
   --hig-glass-bg-sub: linear-gradient(135deg, rgba(255, 255, 255, 0.74) 0%, rgba(238, 250, 243, 0.58) 52%, rgba(255, 255, 255, 0.68) 100%);
   --hig-glass-bg-hover: rgba(255, 255, 255, 0.84);
-  --hig-glass-bg-tinted: rgba(185, 28, 28, 0.86);
+  --hig-glass-bg-tinted: rgba(133, 20, 26, 0.88);
   --hig-glass-border: rgba(255, 255, 255, 0.86);
   --hig-glass-specular: inset 0 1.5px 1px rgba(255, 255, 255, 0.96), inset 0 -1px 1px rgba(0, 0, 0, 0.06);
   --hig-glass-blur: blur(28px) saturate(210%);
   --hig-glass-shadow: 0 12px 34px rgba(0, 0, 0, 0.11), 0 2px 6px rgba(0, 0, 0, 0.05);
 
-  /* ── Elevation & Shadows ── */
-  --hig-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
-  --hig-shadow-card-hover: 0 8px 24px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.03);
+  /* ── Elevation & Shadows (Light Mode: Ceramic Specular + Soft Warm Depth) ── */
+  --hig-shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 1px 2px rgba(29, 29, 31, 0.05), 0 8px 22px -10px rgba(120, 19, 24, 0.10);
+  --hig-shadow-card-hover: inset 0 1px 0 rgba(255, 255, 255, 1), 0 4px 12px rgba(29, 29, 31, 0.06), 0 14px 28px -10px rgba(120, 19, 24, 0.16);
   --hig-shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.06);
   --hig-scrim: rgba(0, 0, 0, 0.36);
+
+  /* ── Light-Mode Ceramic Tile Surface ── */
+  --hig-tile-surface: linear-gradient(180deg, #FFFFFF 0%, #FAF7F5 100%);
+  --hig-tile-border: rgba(120, 19, 24, 0.11);
 
   /* ── Typography ── */
   --hig-font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, "Segoe UI", sans-serif;
@@ -91,12 +95,12 @@
 .dark {
   color-scheme: dark;
 
-  --hig-accent: #E5484D;
-  --hig-accent-hover: #DC2626;
-  --hig-accent-fill: #B91C1C;
-  --hig-accent-tint: rgba(229, 72, 77, 0.18);
-  --hig-accent-tint-hover: rgba(229, 72, 77, 0.28);
-  --hig-accent-ring: rgba(229, 72, 77, 0.42);
+  --hig-accent: #CC4952;
+  --hig-accent-hover: #781318;
+  --hig-accent-fill: #8F161D;
+  --hig-accent-tint: rgba(143, 22, 29, 0.24);
+  --hig-accent-tint-hover: rgba(143, 22, 29, 0.34);
+  --hig-accent-ring: rgba(158, 27, 34, 0.44);
 
   --hig-gold: #FFD60A;
   --hig-gold-bright: #FBBF24;
@@ -129,16 +133,19 @@
   --hig-glass-bg: linear-gradient(180deg, rgba(52, 52, 58, 0.68) 0%, rgba(24, 24, 28, 0.62) 100%);
   --hig-glass-bg-sub: linear-gradient(135deg, rgba(46, 46, 52, 0.68) 0%, rgba(20, 42, 30, 0.62) 52%, rgba(30, 30, 36, 0.66) 100%);
   --hig-glass-bg-hover: rgba(58, 58, 64, 0.78);
-  --hig-glass-bg-tinted: rgba(185, 28, 28, 0.86);
+  --hig-glass-bg-tinted: rgba(133, 20, 26, 0.88);
   --hig-glass-border: rgba(255, 255, 255, 0.22);
   --hig-glass-specular: inset 0 1px 0.5px rgba(255, 255, 255, 0.28), inset 0 -1px 0.5px rgba(0, 0, 0, 0.45);
   --hig-glass-blur: blur(30px) saturate(210%);
   --hig-glass-shadow: 0 14px 40px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.34);
 
-  --hig-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.32);
-  --hig-shadow-card-hover: 0 10px 28px rgba(0, 0, 0, 0.48);
+  --hig-shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.32);
+  --hig-shadow-card-hover: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 10px 28px rgba(0, 0, 0, 0.48);
   --hig-shadow-sheet: 0 24px 64px rgba(0, 0, 0, 0.65), 0 2px 10px rgba(0, 0, 0, 0.4);
   --hig-scrim: rgba(0, 0, 0, 0.6);
+
+  --hig-tile-surface: none;
+  --hig-tile-border: var(--hig-separator);
 }
 
 /* ==========================================================================

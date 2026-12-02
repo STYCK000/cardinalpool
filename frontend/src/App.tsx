@@ -1,29 +1,78 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { isAdminAccount } from './config/admin';
 import { useAuth } from './context/AuthContext';
+import { useDemoMode } from './context/DemoModeContext';
 import { Navbar, ActiveTab } from './components/Navbar';
 import { AuthView } from './components/AuthView';
-import { AboutView } from './components/AboutView';
 import { HomeView } from './components/HomeView';
 import { ModeSwitchOverlay } from './components/ModeSwitchOverlay';
+import { NetworkStatusPill } from './components/NetworkStatusPill';
+import { PullToRefresh } from './components/PullToRefresh';
+import { CommunityGuidelinesModal } from './components/CommunityGuidelinesModal';
 import { RideExploreView } from './components/RideExploreView';
 import { ActivitySubTab, ActivityView } from './components/ActivityView';
+import type { CompletedTripSummary } from './components/ActiveDriveView';
+import { TripCompletionSheet } from './components/TripCompletionSheet';
 import { LiveRidePopup } from './components/LiveRidePopup';
-import { ChatDrawer } from './components/ChatDrawer';
-import { CreateTripModal } from './components/CreateTripModal';
-import { EditTripModal } from './components/EditTripModal';
+import { MessagesView } from './components/MessagesView';
 import { RatingModal } from './components/RatingModal';
-import { WalletDashboard } from './components/WalletDashboard';
-import { AdminDispensingView } from './components/AdminDispensingView';
-import { ProfileSettings } from './components/ProfileSettings';
-import { BrandMark, Toast } from './components/ui';
+import { BrandMark, Skeleton, Toast } from './components/ui';
 import { Trip, TripBookingItem, TripDirection, UserMode } from './types';
 import { apiRequest } from './services/api';
 import { getTrackingSocket } from './services/socket';
 
+// Lazy-loaded secondary screens & modals for lean initial release bundle
+const AboutView = lazy(() =>
+  import('./components/AboutView').then((m) => ({ default: m.AboutView }))
+);
+const HelpSupportView = lazy(() =>
+  import('./components/HelpSupportView').then((m) => ({ default: m.HelpSupportView }))
+);
+const WalletDashboard = lazy(() =>
+  import('./components/WalletDashboard').then((m) => ({ default: m.WalletDashboard }))
+);
+const AdminDispensingView = lazy(() =>
+  import('./components/AdminDispensingView').then((m) => ({ default: m.AdminDispensingView }))
+);
+const ProfileSettings = lazy(() =>
+  import('./components/ProfileSettings').then((m) => ({ default: m.ProfileSettings }))
+);
+const CreateTripModal = lazy(() =>
+  import('./components/CreateTripModal').then((m) => ({ default: m.CreateTripModal }))
+);
+const EditTripModal = lazy(() =>
+  import('./components/EditTripModal').then((m) => ({ default: m.EditTripModal }))
+);
+const ActiveDriveView = lazy(() =>
+  import('./components/ActiveDriveView').then((m) => ({ default: m.ActiveDriveView }))
+);
+const DemoControlDrawer = lazy(() =>
+  import('./components/DemoControlDrawer').then((m) => ({ default: m.DemoControlDrawer }))
+);
+
+const LazyViewFallback = () => (
+  <div className="space-y-4 py-2" aria-busy="true">
+    <Skeleton className="h-10 w-56 rounded-[14px]" />
+    <Skeleton className="h-44 rounded-[20px]" />
+    <Skeleton className="h-56 rounded-[20px]" />
+  </div>
+);
+
 type Banner = { type: 'success' | 'error'; text: string } | null;
 
-const VALID_TABS: readonly ActiveTab[] = ['home', 'explore', 'activity', 'wallet', 'admin', 'profile', 'about'];
-const PASSIVE_REFRESH_COOLDOWN_MS = 5000;
+const VALID_TABS: readonly ActiveTab[] = [
+  'home',
+  'explore',
+  'activity',
+  'messages',
+  'wallet',
+  'admin',
+  'profile',
+  'help',
+  'about',
+];
+const PASSIVE_REFRESH_COOLDOWN_MS = 1200;
+const MIN_REFRESH_VISUAL_MS = 380;
 
 function parseHashRoute(): { tab: ActiveTab; subTab: ActivitySubTab; tripId: string | null } {
   const raw = window.location.hash.replace(/^#\/?/, '');
@@ -42,12 +91,13 @@ function parseHashRoute(): { tab: ActiveTab; subTab: ActivitySubTab; tripId: str
       : seg2 === 'live' || seg2 === 'upcoming' || seg2 === 'history'
         ? seg2
         : 'upcoming';
-  const tripId = seg3 || null;
+  const tripId = mappedTab === 'messages' ? seg2 || null : seg3 || null;
   return { tab: mappedTab, subTab, tripId };
 }
 
 export default function App() {
   const { user, loading, refreshUser, switchMode } = useAuth();
+  const { demoEnabled, startDriveSim } = useDemoMode();
   const initialRoute = parseHashRoute();
   const [activeTab, setActiveTab] = useState<ActiveTab>(initialRoute.tab);
   const [activitySubTab, setActivitySubTab] = useState<ActivitySubTab>(initialRoute.subTab);
@@ -56,11 +106,16 @@ export default function App() {
   const [myDrivenTripsList, setMyDrivenTripsList] = useState<Trip[]>([]);
   const [tripsLoading, setTripsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [switchingMode, setSwitchingMode] = useState<UserMode | null>(null);
+  const [driverLockInMinimized, setDriverLockInMinimized] = useState(false);
+  const [demoDrawerOpen, setDemoDrawerOpen] = useState(false);
+  const [completedTripSummary, setCompletedTripSummary] = useState<CompletedTripSummary | null>(null);
   const [exploreSearchSeed, setExploreSearchSeed] = useState('');
   const [exploreDirectionSeed, setExploreDirectionSeed] = useState<'ALL' | TripDirection>('ALL');
-  const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
-  const [chatDrawerTripId, setChatDrawerTripId] = useState<string | null>(null);
+  const [selectedChatTripId, setSelectedChatTripId] = useState<string | null>(
+    initialRoute.tab === 'messages' ? initialRoute.tripId : null
+  );
   const [unreadChatByTrip, setUnreadChatByTrip] = useState<Record<string, number>>({});
   const [myBookings, setMyBookings] = useState<TripBookingItem[]>([]);
   const lastRefreshAtRef = useRef<number>(0);
@@ -71,7 +126,9 @@ export default function App() {
     tripSummary: string;
   } | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createModalDateSeed, setCreateModalDateSeed] = useState<Date | null>(null);
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
+  const [guidelinesOpen, setGuidelinesOpen] = useState(false);
   const [banner, setBanner] = useState<Banner>(null);
 
   // Sync route state to URL hash so page refresh & browser Back/Forward work
@@ -81,11 +138,13 @@ export default function App() {
         ? activitySubTab === 'live' && selectedTripId
           ? `#activity/live/${selectedTripId}`
           : `#activity/${activitySubTab}`
-        : `#${activeTab}`;
+        : activeTab === 'messages' && selectedChatTripId
+          ? `#messages/${selectedChatTripId}`
+          : `#${activeTab}`;
     if (window.location.hash !== nextHash) {
       window.history.replaceState(null, '', nextHash);
     }
-  }, [activeTab, activitySubTab, selectedTripId]);
+  }, [activeTab, activitySubTab, selectedTripId, selectedChatTripId]);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -97,6 +156,12 @@ export default function App() {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
+
+  useEffect(() => {
+    if (user?.active_mode === 'DRIVER' && activeTab === 'explore') {
+      setActiveTab('home');
+    }
+  }, [user?.active_mode, activeTab]);
 
   const loadTripsAndBookings = useCallback(async () => {
     if (!user) return;
@@ -123,17 +188,28 @@ export default function App() {
     }
   }, [user]);
 
+  const refreshInFlightRef = useRef<boolean>(false);
+  const initialTabMountRef = useRef<boolean>(true);
+
   const refreshAppData = useCallback(
     async (force = false) => {
-      if (!user) return;
+      if (!user || refreshInFlightRef.current) return;
       if (!force && Date.now() - lastRefreshAtRef.current < PASSIVE_REFRESH_COOLDOWN_MS) {
         return;
       }
+      refreshInFlightRef.current = true;
       setIsRefreshing(true);
+      setRefreshTick((n) => n + 1);
+      const startedAt = Date.now();
       try {
         await Promise.all([loadTripsAndBookings(), refreshUser()]);
       } finally {
+        const remaining = Math.max(0, MIN_REFRESH_VISUAL_MS - (Date.now() - startedAt));
+        if (remaining > 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, remaining));
+        }
         setIsRefreshing(false);
+        refreshInFlightRef.current = false;
       }
     },
     [user, loadTripsAndBookings, refreshUser]
@@ -143,13 +219,18 @@ export default function App() {
     loadTripsAndBookings();
   }, [loadTripsAndBookings]);
 
-  // Stale-while-revalidate refresh on tab switch (with 5s cooldown)
+  // Automatic stale-while-revalidate refresh on every tab or Activity sub-tab switch
   useEffect(() => {
-    if (!user || activeTab === 'about') return;
-    void refreshAppData(false);
-  }, [activeTab, user, refreshAppData]);
+    if (!user) return;
+    if (initialTabMountRef.current) {
+      initialTabMountRef.current = false;
+      return;
+    }
+    if (activeTab === 'about') return;
+    void refreshAppData(true);
+  }, [activeTab, activitySubTab, user, refreshAppData]);
 
-  // Silent refresh when returning to the browser tab
+  // Silent refresh when returning to the browser tab or focusing the window (e.g. switching Driver <-> Rider tabs)
   useEffect(() => {
     if (!user) return;
     const onVisible = () => {
@@ -157,8 +238,15 @@ export default function App() {
         void refreshAppData(false);
       }
     };
+    const onFocus = () => {
+      void refreshAppData(false);
+    };
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onFocus);
+    };
   }, [user, refreshAppData]);
 
   // Listen for real-time trip & booking updates across tabs
@@ -241,7 +329,7 @@ export default function App() {
 
     const onChatMessage = (msg: { trip_id?: string; sender_id?: string; sender_name?: string; message?: string }) => {
       if (!msg?.trip_id || msg.sender_id === user.id) return;
-      if (chatDrawerOpen && chatDrawerTripId === msg.trip_id) return;
+      if (activeTab === 'messages' && selectedChatTripId === msg.trip_id) return;
       setUnreadChatByTrip((prev) => ({
         ...prev,
         [msg.trip_id!]: (prev[msg.trip_id!] || 0) + 1,
@@ -260,7 +348,7 @@ export default function App() {
       socket.off('user:verified', onUserVerified);
       socket.off('chat:message', onChatMessage);
     };
-  }, [user, loadTripsAndBookings, refreshUser, chatDrawerOpen, chatDrawerTripId]);
+  }, [user, loadTripsAndBookings, refreshUser, activeTab, selectedChatTripId]);
 
   useEffect(() => {
     if (!banner) return;
@@ -269,8 +357,8 @@ export default function App() {
   }, [banner]);
 
   const handleOpenChatDrawer = useCallback((tripId?: string | null) => {
-    setChatDrawerTripId(tripId ?? null);
-    setChatDrawerOpen(true);
+    setSelectedChatTripId(tripId ?? null);
+    setActiveTab('messages');
     if (tripId) {
       setUnreadChatByTrip((prev) => {
         if (!prev[tripId]) return prev;
@@ -306,12 +394,25 @@ export default function App() {
       return (
         <div className="min-h-screen bg-paper">
           <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-            <AboutView isAuthenticated={false} onPrimaryAction={() => setActiveTab('explore')} />
+            <Suspense fallback={<LazyViewFallback />}>
+              <AboutView isAuthenticated={false} onPrimaryAction={() => setActiveTab('explore')} />
+            </Suspense>
           </main>
         </div>
       );
     }
-    return <AuthView onOpenAbout={() => setActiveTab('about')} />;
+    return (
+      <>
+        <AuthView
+          onOpenAbout={() => setActiveTab('about')}
+          onOpenGuidelines={() => setGuidelinesOpen(true)}
+        />
+        <CommunityGuidelinesModal
+          open={guidelinesOpen}
+          onClose={() => setGuidelinesOpen(false)}
+        />
+      </>
+    );
   }
 
   const handleSwitchMode = async (next: UserMode) => {
@@ -347,11 +448,13 @@ export default function App() {
     setBanner(null);
     try {
       await apiRequest(`/trips/${tripId}/start`, { method: 'POST' });
-      setBanner({ type: 'success', text: 'Trip is now live. Riders can follow your route.' });
+      setBanner({ type: 'success', text: 'Trip is now live. Active Drive Mode enabled.' });
       setSelectedTripId(tripId);
-      setActivitySubTab('live');
-      setActiveTab('activity');
+      setDriverLockInMinimized(false);
       await loadTripsAndBookings();
+      if (demoEnabled) {
+        void startDriveSim(tripId);
+      }
     } catch (err) {
       setBanner({ type: 'error', text: (err as Error).message });
     }
@@ -425,13 +528,17 @@ export default function App() {
   };
 
   const openTripWorkspace = (tripId: string) => {
+    if (isDriverMode && liveDriven && liveDriven.id === tripId) {
+      setDriverLockInMinimized(false);
+      return;
+    }
     setSelectedTripId(tripId);
     setActivitySubTab('live');
     setActiveTab('activity');
   };
 
   const isDriverMode = user.active_mode === 'DRIVER';
-  const isAdmin = Boolean(user.is_admin || user.university_role === 'FACULTY');
+  const isAdmin = isAdminAccount(user);
 
   // Identify active IN_PROGRESS rides involving this user for the Grab-style Live-Driver Popup
   const activeBookings = myBookings.filter(
@@ -454,6 +561,20 @@ export default function App() {
   const totalUnreadChats = Object.values(unreadChatByTrip).reduce((sum, n) => sum + n, 0);
 
   const handleSelectTopTab = (tab: ActiveTab) => {
+    if (tab === 'explore' && isDriverMode) {
+      if (activeTab === 'home') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        void refreshAppData(true);
+      } else {
+        setActiveTab('home');
+      }
+      return;
+    }
+    if (tab === activeTab) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      void refreshAppData(true);
+      return;
+    }
     if (tab === 'explore') {
       setExploreSearchSeed('');
       setExploreDirectionSeed('ALL');
@@ -466,8 +587,10 @@ export default function App() {
     setActiveTab(tab);
   };
 
-  const handleOpenPostTrip = () => {
-    if (user.can_drive || user.active_mode === 'DRIVER') {
+  const handleOpenPostTrip = (initialDate?: Date) => {
+    if (user.active_mode !== 'DRIVER') return;
+    if (user.can_drive) {
+      setCreateModalDateSeed(initialDate ?? null);
       setShowCreateModal(true);
     } else {
       setActiveTab('profile');
@@ -478,33 +601,63 @@ export default function App() {
     }
   };
 
+  const isDriverLockInActive = Boolean(isDriverMode && liveDriven && !driverLockInMinimized);
+
   return (
     <div className="flex min-h-dvh flex-col bg-paper">
-      <Navbar
-        activeTab={activeTab}
-        liveRideCount={liveRideCount}
-        upcomingCount={upcomingCount}
-        unreadChatCount={totalUnreadChats}
-        isRefreshing={isRefreshing}
-        onSelectTab={handleSelectTopTab}
-        onOpenChat={() => handleOpenChatDrawer(null)}
-        onCenterAction={() => {
-          if (user.can_drive || user.active_mode === 'DRIVER') {
-            setShowCreateModal(true);
-          } else if (livePopupTrip) {
-            openTripWorkspace(livePopupTrip.id);
-          } else {
-            setActiveTab('profile');
-            setBanner({
-              type: 'success',
-              text: 'Add your vehicle details in Profile to start posting carpool trips.',
-            });
-          }
-        }}
-        onSwitchMode={handleSwitchMode}
-      />
+      {!isDriverLockInActive && (
+        <Navbar
+          activeTab={activeTab}
+          liveRideCount={liveRideCount}
+          upcomingCount={upcomingCount}
+          unreadChatCount={totalUnreadChats}
+          isRefreshing={isRefreshing}
+          onSelectTab={handleSelectTopTab}
+          onCenterAction={handleOpenPostTrip}
+          onSwitchMode={handleSwitchMode}
+          onOpenDemoControls={() => setDemoDrawerOpen(true)}
+          onManualRefresh={() => void refreshAppData(true)}
+        />
+      )}
 
-      {livePopupTrip && (
+      <NetworkStatusPill />
+
+      {isDriverLockInActive && liveDriven && (
+        <Suspense fallback={null}>
+          <ActiveDriveView
+            tripId={liveDriven.id}
+            unreadChatCount={unreadChatByTrip[liveDriven.id] || 0}
+            onClearUnreadChat={handleMarkTripRead}
+            onMinimize={() => setDriverLockInMinimized(true)}
+            onTripCompleted={async (summary) => {
+              setCompletedTripSummary(summary);
+              setDriverLockInMinimized(false);
+              await Promise.all([loadTripsAndBookings(), refreshUser()]);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {completedTripSummary && (
+        <TripCompletionSheet
+          trip={completedTripSummary.trip}
+          completedBookings={completedTripSummary.bookings}
+          totalTicketsEarned={completedTripSummary.totalTickets}
+          totalPayoutPhp={completedTripSummary.totalPhp}
+          onDone={async () => {
+            setCompletedTripSummary(null);
+            await Promise.all([loadTripsAndBookings(), refreshUser()]);
+            setActiveTab('home');
+          }}
+          onOpenWallet={async () => {
+            setCompletedTripSummary(null);
+            await Promise.all([loadTripsAndBookings(), refreshUser()]);
+            setActiveTab('wallet');
+          }}
+        />
+      )}
+
+      {livePopupTrip && !isDriverLockInActive && (
         <LiveRidePopup
           liveTrip={livePopupTrip}
           booking={liveBooking}
@@ -515,6 +668,11 @@ export default function App() {
             selectedTripId === livePopupTrip.id
           }
           onOpenInActivity={openTripWorkspace}
+          onResumeActiveDrive={
+            livePopupTrip.driver_id === user.id
+              ? () => setDriverLockInMinimized(false)
+              : undefined
+          }
           onOpenChat={(tripId) => handleOpenChatDrawer(tripId)}
           onTripUpdated={async () => {
             await Promise.all([loadTripsAndBookings(), refreshUser()]);
@@ -522,8 +680,12 @@ export default function App() {
         />
       )}
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-32 pt-5 sm:px-6 sm:pt-6 md:pb-20 lg:px-8">
-        <div key={activeTab} className="animate-fade-in">
+      <PullToRefresh
+        onRefresh={() => refreshAppData(true)}
+        disabled={isDriverLockInActive || activeTab === 'about'}
+      >
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-32 pt-5 sm:px-6 sm:pt-6 md:pb-20 lg:px-8">
+          <div key={activeTab} className="animate-fade-in">
           {activeTab === 'home' && (
             <HomeView
               user={user}
@@ -540,10 +702,12 @@ export default function App() {
               onOpenTripWorkspace={openTripWorkspace}
               onOpenChat={(tripId) => handleOpenChatDrawer(tripId)}
               onPostTrip={handleOpenPostTrip}
+              onStartTrip={handleStartTrip}
+              onOpenActiveDrive={() => setDriverLockInMinimized(false)}
             />
           )}
 
-          {activeTab === 'explore' && (
+          {activeTab === 'explore' && !isDriverMode && (
             <RideExploreView
               trips={trips}
               loading={tripsLoading}
@@ -562,6 +726,7 @@ export default function App() {
             <ActivityView
               user={user}
               loading={tripsLoading}
+              refreshSignal={refreshTick}
               allTrips={trips}
               myDrivenTrips={myDrivenTripsList}
               myBookings={myBookings}
@@ -572,7 +737,7 @@ export default function App() {
               onPostTrip={() => setShowCreateModal(true)}
               onGoExplore={() => setActiveTab('explore')}
               onRefresh={async () => {
-                await Promise.all([loadTripsAndBookings(), refreshUser()]);
+                await refreshAppData(true);
               }}
               onBook={handleBookSeat}
               onOpenChat={(tripId) => handleOpenChatDrawer(tripId)}
@@ -602,16 +767,49 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'wallet' && <WalletDashboard />}
-          {activeTab === 'admin' && isAdmin && <AdminDispensingView />}
-          {activeTab === 'profile' && <ProfileSettings />}
-          {activeTab === 'about' && (
-            <AboutView isAuthenticated onPrimaryAction={() => setActiveTab('explore')} />
+          {activeTab === 'messages' && (
+            <MessagesView
+              selectedTripId={selectedChatTripId}
+              unreadByTrip={unreadChatByTrip}
+              refreshSignal={refreshTick}
+              canDrive={Boolean(user.can_drive || user.active_mode === 'DRIVER')}
+              onSelectTrip={setSelectedChatTripId}
+              onMarkTripRead={handleMarkTripRead}
+              onOpenTripWorkspace={openTripWorkspace}
+              onGoExplore={() => setActiveTab('explore')}
+              onPostTrip={handleOpenPostTrip}
+            />
           )}
+
+          <Suspense fallback={<LazyViewFallback />}>
+            {activeTab === 'wallet' && <WalletDashboard refreshSignal={refreshTick} />}
+            {activeTab === 'admin' && isAdmin && <AdminDispensingView refreshSignal={refreshTick} />}
+            {activeTab === 'profile' && (
+              <ProfileSettings
+                refreshSignal={refreshTick}
+                onOpenDemoControls={() => setDemoDrawerOpen(true)}
+              />
+            )}
+            {activeTab === 'help' && (
+              <HelpSupportView
+                onOpenGuidelines={() => setGuidelinesOpen(true)}
+                onOpenAbout={() => setActiveTab('about')}
+              />
+            )}
+            {activeTab === 'about' && (
+              <AboutView isAuthenticated onPrimaryAction={() => setActiveTab('explore')} />
+            )}
+          </Suspense>
         </div>
       </main>
+      </PullToRefresh>
 
       <ModeSwitchOverlay targetMode={switchingMode} />
+
+      <CommunityGuidelinesModal
+        open={guidelinesOpen}
+        onClose={() => setGuidelinesOpen(false)}
+      />
 
       {ratingTarget && (
         <RatingModal
@@ -628,30 +826,45 @@ export default function App() {
       )}
 
       {showCreateModal && (
-        <CreateTripModal
-          onClose={() => setShowCreateModal(false)}
-          onCreated={loadTripsAndBookings}
-        />
+        <Suspense fallback={null}>
+          <CreateTripModal
+            initialDate={createModalDateSeed}
+            onClose={() => {
+              setShowCreateModal(false);
+              setCreateModalDateSeed(null);
+            }}
+            onCreated={loadTripsAndBookings}
+          />
+        </Suspense>
       )}
 
       {editingTrip && (
-        <EditTripModal
-          trip={editingTrip}
-          onClose={() => setEditingTrip(null)}
-          onSaved={async (msg) => {
-            setBanner({ type: 'success', text: msg });
-            await Promise.all([loadTripsAndBookings(), refreshUser()]);
-          }}
-        />
+        <Suspense fallback={null}>
+          <EditTripModal
+            trip={editingTrip}
+            onClose={() => setEditingTrip(null)}
+            onSaved={async (msg) => {
+              setBanner({ type: 'success', text: msg });
+              await Promise.all([loadTripsAndBookings(), refreshUser()]);
+            }}
+          />
+        </Suspense>
       )}
 
-      <ChatDrawer
-        open={chatDrawerOpen}
-        initialTripId={chatDrawerTripId}
-        unreadByTrip={unreadChatByTrip}
-        onClose={() => setChatDrawerOpen(false)}
-        onMarkTripRead={handleMarkTripRead}
-      />
+      {demoDrawerOpen && (
+        <Suspense fallback={null}>
+          <DemoControlDrawer
+            open={demoDrawerOpen}
+            activeTripId={liveDriven?.id || livePopupTrip?.id || activeDrivenTrips[0]?.id || null}
+            onClose={() => setDemoDrawerOpen(false)}
+            onSwitchRole={handleSwitchMode}
+            onNotice={(text) => setBanner({ type: 'success', text })}
+            onRefreshData={async () => {
+              await Promise.all([loadTripsAndBookings(), refreshUser()]);
+            }}
+          />
+        </Suspense>
+      )}
 
       {banner && (
         <Toast

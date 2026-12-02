@@ -9,11 +9,14 @@ import {
   GraduationCap,
   KeyRound,
   MailCheck,
+  Minus,
   Moon,
+  Plus,
   ShieldCheck,
   Sun,
   Ticket,
 } from 'lucide-react';
+import { ALLOW_PUBLIC_DEMO } from '../config/admin';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { apiRequest } from '../services/api';
@@ -52,10 +55,11 @@ const DEPARTMENTS = [
 
 interface AuthViewProps {
   onOpenAbout?: () => void;
+  onOpenGuidelines?: () => void;
 }
 
-export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
-  const { login, setSession } = useAuth();
+export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuidelines }) => {
+  const { login, setSession, enterDemoMode } = useAuth();
   const { resolved, setPreference } = useTheme();
   const [mode, setMode] = useState<'login' | 'register' | 'verify' | 'reset'>('login');
   const [email, setEmail] = useState('');
@@ -426,7 +430,9 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
             </h2>
             <p className="mt-1.5 text-[14px] leading-relaxed text-slate-500">
               {isVerify
-                ? `Enter the 6-digit code sent to ${email || 'your Mapúa email'}, or verify later from Profile.`
+                ? import.meta.env.DEV || import.meta.env.VITE_ALLOW_SKIP_VERIFY === 'true'
+                  ? `Enter the 6-digit code sent to ${email || 'your Mapúa email'}, or verify later from Profile.`
+                  : `Enter the 6-digit code sent to ${email || 'your Mapúa email'} to activate your account.`
                 : isReset
                   ? 'Enter your Mapúa email to set a new password.'
                   : isRegister
@@ -738,18 +744,33 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
                     />
                   </div>
                   <div>
-                    <label htmlFor="auth-seats" className={labelCls}>
-                      Passenger seats you can offer
-                    </label>
-                    <input
-                      id="auth-seats"
-                      type="number"
-                      min={1}
-                      max={8}
-                      value={seatCapacity}
-                      onChange={(e) => setSeatCapacity(Number(e.target.value))}
-                      className={`${inputCls} w-28`}
-                    />
+                    <span className={labelCls}>Passenger seats you can offer</span>
+                    <div className="inline-flex items-center gap-3 rounded-full border border-[var(--hig-separator)] bg-surface-2 p-1">
+                      <button
+                        type="button"
+                        disabled={seatCapacity <= 1}
+                        onClick={() => setSeatCapacity((s) => Math.max(1, s - 1))}
+                        aria-label="Decrease passenger seats"
+                        className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-hig-elevated text-hig-label shadow-sm transition active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Minus className="h-4 w-4" strokeWidth={2.4} />
+                      </button>
+                      <span
+                        aria-live="polite"
+                        className="min-w-[64px] text-center font-display text-[17px] font-bold tabular-nums text-hig-label"
+                      >
+                        {seatCapacity} {seatCapacity === 1 ? 'seat' : 'seats'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={seatCapacity >= 8}
+                        onClick={() => setSeatCapacity((s) => Math.min(8, s + 1))}
+                        aria-label="Increase passenger seats"
+                        className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-hig-elevated text-hig-label shadow-sm transition active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <Plus className="h-4 w-4" strokeWidth={2.4} />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </Collapse>
@@ -769,7 +790,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
                       : 'Sign In'}
             </button>
 
-            {isVerify && (
+            {isVerify && (import.meta.env.DEV || import.meta.env.VITE_ALLOW_SKIP_VERIFY === 'true') && (
               <button
                 type="button"
                 disabled={skipping || !email || !password}
@@ -781,30 +802,61 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
               </button>
             )}
 
-            {mode === 'login' && (
-              <div className="rounded-xl border border-slate-200 bg-surface-2 p-3">
-                <div className="mb-2 text-[11px] font-semibold text-slate-500">
-                  Quick demo accounts (password: <span className="font-mono">Cardinal2026!</span>)
+            {mode === 'login' && ALLOW_PUBLIC_DEMO && (
+              <div className="space-y-3 rounded-2xl border border-[var(--hig-separator)] bg-surface-2 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[12px] font-semibold text-hig-label">
+                    Interactive Demo (No Server Needed)
+                  </div>
+                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-[#FFD60A]">
+                    Dual-Side
+                  </span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    { label: 'Student Rider', email: 'jdelacruz@mymail.mapua.edu.ph' },
-                    { label: 'Student Driver', email: 'mreyes@mymail.mapua.edu.ph' },
-                    { label: 'Faculty Admin', email: 'engr.santos@mapua.edu.ph' },
-                  ].map((demo) => (
-                    <button
-                      key={demo.email}
-                      type="button"
-                      onClick={() => {
-                        setEmail(demo.email);
-                        setPassword('Cardinal2026!');
-                        setError(null);
-                      }}
-                      className="rounded-full border border-slate-200 bg-surface px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-[#9E1B22]/50 hover:text-slate-900"
-                    >
-                      {demo.label}
-                    </button>
-                  ))}
+                <p className="text-[12px] leading-relaxed text-slate-500">
+                  Explore both the Driver Active Lock-In &amp; 3-Step Wizard and the Rider Live Tracker on one shared Manila carpool world.
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => enterDemoMode('DRIVER')}
+                    className={`${btn('secondary', 'sm')} min-h-[44px] w-full`}
+                  >
+                    <Car className="h-4 w-4 text-hig-accent" />
+                    Try Driver Demo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => enterDemoMode('RIDER')}
+                    className={`${btn('secondary', 'sm')} min-h-[44px] w-full`}
+                  >
+                    <GraduationCap className="h-4 w-4 text-emerald-600 dark:text-[#30D158]" />
+                    Try Rider Demo
+                  </button>
+                </div>
+                <div className="border-t border-[var(--hig-separator)] pt-2.5">
+                  <div className="mb-1.5 text-[11px] font-medium text-slate-500">
+                    Or autofill dev server accounts
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { label: 'Student Rider', email: 'jdelacruz@mymail.mapua.edu.ph' },
+                      { label: 'Student Driver', email: 'mreyes@mymail.mapua.edu.ph' },
+                      { label: 'Faculty Admin', email: 'engr.santos@mapua.edu.ph' },
+                    ].map((demo) => (
+                      <button
+                        key={demo.email}
+                        type="button"
+                        onClick={() => {
+                          setEmail(demo.email);
+                          setPassword('Cardinal2026!');
+                          setError(null);
+                        }}
+                        className="cursor-pointer rounded-full border border-slate-200 bg-surface px-2.5 py-1 text-[11px] font-medium text-slate-700 transition hover:border-hig-accent/50 hover:text-hig-label"
+                      >
+                        {demo.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -813,17 +865,26 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout }) => {
               <ShieldCheck className="h-3.5 w-3.5 text-accent" />
               Only @mymail.mapua.edu.ph and @mapua.edu.ph emails work.
             </p>
-            {onOpenAbout && (
-              <div className="pt-1 text-center lg:hidden">
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-1 text-center text-xs">
+              {onOpenAbout && (
                 <button
                   type="button"
                   onClick={onOpenAbout}
-                  className="text-xs font-semibold text-accent underline-offset-4 hover:underline"
+                  className="cursor-pointer font-semibold text-accent underline-offset-4 hover:underline lg:hidden"
                 >
                   Learn how CardiRide works
                 </button>
-              </div>
-            )}
+              )}
+              {onOpenGuidelines && (
+                <button
+                  type="button"
+                  onClick={onOpenGuidelines}
+                  className="cursor-pointer font-medium text-slate-500 underline-offset-4 transition hover:text-hig-label hover:underline"
+                >
+                  Community Guidelines &amp; Privacy
+                </button>
+              )}
+            </div>
           </form>
         </main>
       </div>
