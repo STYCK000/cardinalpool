@@ -191,3 +191,81 @@ test('Bidirectional Going Home (FROM_CAMPUS) leg distance matches TO_CAMPUS symm
   assert.equal(Number(toCampusKm.toFixed(4)), Number(fromCampusKm.toFixed(4)));
   assert.equal(getTicketTierByDistance(fromCampusKm * 1.28).color, 'BLUE');
 });
+
+function validateTripStartWindow(departureTime, now = new Date(), earlyWindowMinutes = 20) {
+  const dep = new Date(departureTime);
+  const earlyWindowMs = earlyWindowMinutes * 60 * 1000;
+  const msUntilDeparture = dep.getTime() - now.getTime();
+  return {
+    allowed: msUntilDeparture <= earlyWindowMs,
+    msUntilUnlock: Math.max(0, msUntilDeparture - earlyWindowMs),
+  };
+}
+
+test('Pre-Departure Start Window: blocks >20m early, unlocks at -20m and stays open after departure', () => {
+  const now = new Date('2026-12-02T06:40:00Z');
+  const min = (m) => new Date(now.getTime() + m * 60 * 1000);
+
+  assert.equal(validateTripStartWindow(min(120), now).allowed, false);
+  assert.equal(validateTripStartWindow(min(21), now).allowed, false);
+  assert.equal(validateTripStartWindow(min(20), now).allowed, true);
+  assert.equal(validateTripStartWindow(min(5), now).allowed, true);
+  assert.equal(validateTripStartWindow(min(0), now).allowed, true);
+  assert.equal(validateTripStartWindow(min(-15), now).allowed, true);
+});
+
+// Direct tests against compiled backend production modules (backend/dist)
+import { isAdminUser } from '../dist/config/constants.js';
+import { evaluateCancellationPolicy as realEvalCancel } from '../dist/services/bookingRules.js';
+import {
+  sanitizeSpeedKmh,
+  validateDocumentImageDataUrl,
+  isValidUuid,
+  isValidLatLng,
+  escapeHtml,
+} from '../dist/utils/validation.js';
+
+test('Admin Authorization: denies regular FACULTY, allows explicit is_admin & ADMIN_EMAILS only', () => {
+  assert.equal(isAdminUser({ email: 'engr.santos@mapua.edu.ph', university_role: 'FACULTY', is_admin: false }), false);
+  assert.equal(isAdminUser({ email: 'jdelacruz@mymail.mapua.edu.ph', university_role: 'STUDENT', is_admin: false }), false);
+  assert.equal(isAdminUser({ email: 'brcdelacruz@mymail.mapua.edu.ph', university_role: 'STUDENT', is_admin: false }), true);
+  assert.equal(isAdminUser({ email: 'staff@mapua.edu.ph', university_role: 'FACULTY', is_admin: true }), true);
+});
+
+test('Ghosting-Driver Grace Policy: grants 100% refund if unstarted trip is >30m past departure', () => {
+  const now = new Date('2026-12-02T09:00:00Z');
+  const fortyMinAgo = new Date(now.getTime() - 40 * 60 * 1000);
+  const res = realEvalCancel({
+    departureTime: fortyMinAgo,
+    ticketsEscrowed: 20,
+    tripStatus: 'SCHEDULED',
+    bookingStatus: 'CONFIRMED',
+    now,
+  });
+  assert.equal(res.allowed, true);
+  assert.equal(res.tier, 'DRIVER_NO_SHOW_GRACE');
+  assert.equal(res.refundPercent, 100);
+  assert.equal(res.refundTickets, 20);
+  assert.equal(res.driverCompensationTickets, 0);
+});
+
+test('Document Image & GPS Validation: rejects SVG/URLs/oversized uploads and mobile speed === -1', () => {
+  assert.equal(validateDocumentImageDataUrl('data:image/jpeg;base64,/9j/4AAQSkZJRg==').valid, true);
+  assert.equal(validateDocumentImageDataUrl('data:image/png;base64,iVBORw0KGgo=').valid, true);
+  assert.equal(validateDocumentImageDataUrl('data:image/svg+xml;base64,PHN2Zz4=').valid, false);
+  assert.equal(validateDocumentImageDataUrl('https://evil.example/tracker.png').valid, false);
+  assert.equal(validateDocumentImageDataUrl('').valid, false);
+
+  // iOS Safari / Android WebView often report -1 or NaN when speed unavailable
+  assert.equal(sanitizeSpeedKmh(-1), null);
+  assert.equal(sanitizeSpeedKmh(-3.6), null);
+  assert.equal(sanitizeSpeedKmh(Number.NaN), null);
+  assert.equal(sanitizeSpeedKmh(0), 0);
+  assert.equal(sanitizeSpeedKmh(34.56), 34.6);
+
+  assert.equal(isValidUuid('550e8400-e29b-41d4-a716-446655440000'), true);
+  assert.equal(isValidUuid('not-a-uuid'), false);
+  assert.equal(isValidLatLng(14.5902, 120.9787), true);
+  assert.equal(isValidLatLng(999, 120), false);
+  assert.equal(escapeHtml('<script>alert("x")</script>'), '&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
+});

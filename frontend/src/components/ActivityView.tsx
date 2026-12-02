@@ -19,6 +19,7 @@ interface ActivityViewProps {
   subTab: ActivitySubTab;
   onSubTabChange: (tab: ActivitySubTab) => void;
   onSelectTrip: (tripId: string) => void;
+  onOpenTripWorkspace?: (tripId: string) => void;
   onPostTrip: () => void;
   onGoExplore: () => void;
   onRefresh: () => Promise<void>;
@@ -46,6 +47,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
   subTab,
   onSubTabChange,
   onSelectTrip,
+  onOpenTripWorkspace,
   onPostTrip,
   onGoExplore,
   onRefresh,
@@ -95,11 +97,11 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
   );
 
   const selectableTrips = allTrips.filter((t) => t.status === 'SCHEDULED' || t.status === 'IN_PROGRESS');
+  const mySelectableTrips = selectableTrips.filter((t) => myInvolvedTripIds.has(t.id));
   const activeMapTrip =
-    selectableTrips.find((t) => t.id === selectedTripId) ??
+    (selectedTripId ? selectableTrips.find((t) => t.id === selectedTripId) : null) ??
     liveInvolvedTrips[0] ??
-    selectableTrips.find((t) => myInvolvedTripIds.has(t.id)) ??
-    selectableTrips[0] ??
+    mySelectableTrips[0] ??
     null;
 
   const activeBookingForMap = activeMapTrip
@@ -168,14 +170,14 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="hig-large-title text-[28px] text-hig-label sm:text-[34px]">
             Activity
           </h1>
           <p className="mt-1 text-[15px] text-slate-500">
-            Follow live pickups, manage upcoming rides, and view past trips.
+            Follow live pick-ups, manage upcoming rides, and view past trips.
           </p>
         </div>
 
@@ -191,11 +193,11 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
 
       {/* Activity Sub-Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex max-w-full overflow-x-auto rounded-full border border-slate-200 bg-surface-2 p-1 text-xs font-semibold">
+        <div className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-full border border-slate-200 bg-surface-2 p-1 text-[11.5px] font-semibold sm:text-xs">
           <button
             type="button"
             onClick={() => onSubTabChange('live')}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 transition sm:px-4 ${
+            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 transition sm:gap-1.5 sm:px-4 ${
               subTab === 'live'
                 ? 'bg-thumb text-slate-900 shadow-thumb'
                 : 'text-slate-500 hover:text-slate-900'
@@ -216,26 +218,26 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
           <button
             type="button"
             onClick={() => onSubTabChange('upcoming')}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 transition sm:px-4 ${
+            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 tabular-nums transition sm:gap-1.5 sm:px-4 ${
               subTab === 'upcoming'
                 ? 'bg-thumb text-slate-900 shadow-thumb'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
-            <Car className="h-3.5 w-3.5" />
-            Upcoming ({activeBookings.length + activeDrivenTrips.length})
+            <Car className="hidden h-3.5 w-3.5 min-[410px]:inline-block" />
+            Upcoming Rides ({activeBookings.length + activeDrivenTrips.length})
           </button>
           <button
             type="button"
             onClick={() => onSubTabChange('history')}
-            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 transition sm:px-4 ${
+            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 tabular-nums transition sm:gap-1.5 sm:px-4 ${
               subTab === 'history'
                 ? 'bg-thumb text-slate-900 shadow-thumb'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
           >
-            <History className="h-3.5 w-3.5" />
-            History ({pastBookings.length + pastDrivenTrips.length})
+            <History className="hidden h-3.5 w-3.5 min-[410px]:inline-block" />
+            Past Rides ({pastBookings.length + pastDrivenTrips.length})
           </button>
         </div>
 
@@ -332,7 +334,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
           {activeBookings.length === 0 && activeDrivenTrips.length === 0 ? (
             <EmptyState
               icon={<Ticket className="h-6 w-6" />}
-              title={user.active_mode === 'DRIVER' ? 'No scheduled drives yet' : 'No upcoming bookings'}
+              title={user.active_mode === 'DRIVER' ? 'No upcoming drives yet' : 'No upcoming rides yet'}
               action={
                 user.active_mode === 'DRIVER' ? (
                   <button type="button" onClick={onPostTrip} className={btn('primary')}>
@@ -381,7 +383,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                   <h3 className="text-sm font-bold tracking-[-0.015em] text-slate-700">
                     Trips you are driving ({activeDrivenTrips.length})
                   </h3>
-                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                  <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2 [&>*]:min-w-0">
                     {activeDrivenTrips.map((trip) => (
                       <TripCard
                         key={trip.id}
@@ -390,8 +392,12 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                         riderTicketBalance={user.ticket_balance}
                         onBook={onBook}
                         onOpenMap={(tripId) => {
-                          onSelectTrip(tripId);
-                          onSubTabChange('live');
+                          if (onOpenTripWorkspace) {
+                            onOpenTripWorkspace(tripId);
+                          } else {
+                            onSelectTrip(tripId);
+                            onSubTabChange('live');
+                          }
                         }}
                         onChat={onOpenChat}
                         onEditTrip={onEditTrip}
@@ -413,9 +419,16 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
           icon={<Compass className="h-6 w-6" />}
           title="No past rides yet"
           action={
-            <button type="button" onClick={onGoExplore} className={btn('secondary', 'sm')}>
-              Explore rides
-            </button>
+            user.active_mode === 'DRIVER' ? (
+              <button type="button" onClick={onPostTrip} className={btn('primary', 'sm')}>
+                <Plus className="h-4 w-4" />
+                Post a Trip
+              </button>
+            ) : (
+              <button type="button" onClick={onGoExplore} className={btn('secondary', 'sm')}>
+                Explore rides
+              </button>
+            )
           }
         >
           Completed or cancelled rides will appear here for history review and two-way ratings.

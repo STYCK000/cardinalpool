@@ -9,6 +9,7 @@ import { evaluateCancellationPolicy, validateAdvanceBookingWindow } from '../ser
 import { computeDrivingRoute } from '../services/etaService';
 import { applyTicketDelta } from '../services/ticketService';
 import { getIo } from '../sockets/trackingSocket';
+import { assertUuidParam } from '../utils/validation';
 
 const router = Router();
 
@@ -21,6 +22,40 @@ const createBookingSchema = z.object({
 router.post('/', requireAuth, async (req, res, next) => {
   try {
     const body = createBookingSchema.parse(req.body);
+
+    // Pre-read coordinates and compute OSRM distance OUTSIDE the DB lock so network latency never stalls PostgreSQL
+    const preCheck = await query<{
+      trip_direction: string;
+      lat: number;
+      lng: number;
+    }>(
+      `SELECT t.trip_direction, p.lat, p.lng
+       FROM trips t
+       JOIN pickup_points p ON p.trip_id = t.id
+       WHERE t.id = $1 AND p.id = $2 AND p.is_active = TRUE`,
+      [body.tripId, body.pickupPointId]
+    );
+    if (preCheck.rowCount === 0) {
+      throw new AppError(404, 'TRIP_OR_STOP_NOT_FOUND', 'Trip or active pick-up stop not found.');
+    }
+
+    const preRow = preCheck.rows[0];
+    const isFromCampusPre = preRow.trip_direction === 'FROM_CAMPUS';
+    const legWaypoints = isFromCampusPre
+      ? [
+          { lat: MAPUA_INTRAMUROS_DESTINATION.lat, lng: MAPUA_INTRAMUROS_DESTINATION.lng },
+          { lat: Number(preRow.lat), lng: Number(preRow.lng) },
+        ]
+      : [
+          { lat: Number(preRow.lat), lng: Number(preRow.lng) },
+          { lat: MAPUA_INTRAMUROS_DESTINATION.lat, lng: MAPUA_INTRAMUROS_DESTINATION.lng },
+        ];
+    const routeToCampus = await computeDrivingRoute(legWaypoints);
+    const distanceKm = Number((routeToCampus.distanceMeters / 1000).toFixed(2));
+    const tier = getTicketTierByDistance(distanceKm);
+    const totalTicketCost = tier.ticketCost * body.seatsBooked;
+    const totalPayoutPhp = tier.payoutPhp * body.seatsBooked;
+    const completionPin = generateCompletionPin();
 
     const outcome = await withTransaction(async (client) => {
       const tripRes = await client.query(
@@ -82,32 +117,18 @@ router.post('/', requireAuth, async (req, res, next) => {
       }
 
       const pickupRes = await client.query(
-        'SELECT id, label, address, lat, lng FROM pickup_points WHERE id = $1 AND trip_id = $2',
+        `SELECT id, label, address, lat, lng
+         FROM pickup_points
+         WHERE id = $1 AND trip_id = $2 AND is_active = TRUE`,
         [body.pickupPointId, trip.id]
       );
 
       if (pickupRes.rowCount === 0) {
-        throw new AppError(400, 'INVALID_PICKUP_POINT', 'Selected pick-up point does not belong to this trip.');
+        throw new AppError(400, 'INVALID_PICKUP_POINT', 'Selected pick-up point is no longer available on this trip.');
       }
 
       const pickupPoint = pickupRes.rows[0];
       const isFromCampus = trip.trip_direction === 'FROM_CAMPUS';
-
-      const legWaypoints = isFromCampus
-        ? [
-            { lat: MAPUA_INTRAMUROS_DESTINATION.lat, lng: MAPUA_INTRAMUROS_DESTINATION.lng },
-            { lat: pickupPoint.lat, lng: pickupPoint.lng },
-          ]
-        : [
-            { lat: pickupPoint.lat, lng: pickupPoint.lng },
-            { lat: MAPUA_INTRAMUROS_DESTINATION.lat, lng: MAPUA_INTRAMUROS_DESTINATION.lng },
-          ];
-      const routeToCampus = await computeDrivingRoute(legWaypoints);
-      const distanceKm = Number((routeToCampus.distanceMeters / 1000).toFixed(2));
-      const tier = getTicketTierByDistance(distanceKm);
-      const totalTicketCost = tier.ticketCost * body.seatsBooked;
-      const totalPayoutPhp = tier.payoutPhp * body.seatsBooked;
-      const completionPin = generateCompletionPin();
 
       const bookingRes = await client.query(
         `INSERT INTO bookings (
@@ -162,9 +183,12 @@ router.post('/', requireAuth, async (req, res, next) => {
 
     const io = getIo();
     if (io) {
-      const payload = { tripId: outcome.booking.trip_id, bookingId: outcome.booking.id, status: outcome.booking.status };
-      io.to(`trip:${outcome.booking.trip_id}`).emit('booking:updated', payload);
-      io.to(`user:${outcome.driverId}`).emit('booking:updated', payload);
+      const payload = {
+        tripId: outcome.booking.trip_id,
+        bookingId: outcome.booking.id,
+        status: outcome.booking.status,
+      };
+      io.to(`trip:${outcome.booking.trip_id}`).to(`user:${outcome.driverId}`).emit('booking:updated', payload);
     }
 
     res.status(201).json({
@@ -184,6 +208,7 @@ router.get('/me', requireAuth, async (req, res, next) => {
               t.origin_name, t.destination_name, t.trip_direction, t.departure_time, t.status AS trip_status,
               t.ticket_cost, t.schedule_updated_at,
               u.full_name AS driver_name, u.vehicle_make, u.vehicle_model, u.vehicle_color, u.vehicle_plate_number,
+              u.driver_verified,
               (SELECT ROUND(AVG(r.stars)::numeric, 1)::float FROM trip_ratings r WHERE r.ratee_id = t.driver_id) AS driver_avg_rating,
               (SELECT COUNT(*)::int FROM trip_ratings r WHERE r.ratee_id = t.driver_id) AS driver_rating_count,
               EXISTS(SELECT 1 FROM trip_ratings r WHERE r.booking_id = b.id AND r.rater_id = b.rider_id) AS rider_has_rated,
@@ -208,6 +233,7 @@ router.get('/me', requireAuth, async (req, res, next) => {
 
 router.post('/:id/board', requireAuth, async (req, res, next) => {
   try {
+    const bookingId = assertUuidParam(req.params.id, 'booking ID');
     const result = await query(
       `UPDATE bookings b
        SET status = 'BOARDED'
@@ -215,21 +241,25 @@ router.post('/:id/board', requireAuth, async (req, res, next) => {
        WHERE b.id = $1
          AND b.trip_id = t.id
          AND t.driver_id = $2
+         AND t.status = 'IN_PROGRESS'
          AND b.status = 'CONFIRMED'
        RETURNING b.*`,
-      [req.params.id, req.user!.id]
+      [bookingId, req.user!.id]
     );
 
     if (result.rowCount === 0) {
-      throw new AppError(400, 'CANNOT_BOARD', 'Confirmed booking not found or you are not the driver.');
+      throw new AppError(
+        400,
+        'CANNOT_BOARD',
+        'Cannot mark picked up: trip must be live (IN_PROGRESS) and the booking must be confirmed.'
+      );
     }
 
     const boarded = result.rows[0];
     const io = getIo();
     if (io) {
       const payload = { tripId: boarded.trip_id, bookingId: boarded.id, status: boarded.status };
-      io.to(`trip:${boarded.trip_id}`).emit('booking:updated', payload);
-      io.to(`user:${boarded.rider_id}`).emit('booking:updated', payload);
+      io.to(`trip:${boarded.trip_id}`).to(`user:${boarded.rider_id}`).emit('booking:updated', payload);
     }
 
     res.json({ message: 'Passenger marked as picked up!', booking: boarded });
@@ -238,8 +268,127 @@ router.post('/:id/board', requireAuth, async (req, res, next) => {
   }
 });
 
+/**
+ * POST /api/bookings/:id/no-show
+ * Allows the driver during an active IN_PROGRESS trip (at least 10 min after scheduled departure)
+ * to mark an unboarded CONFIRMED rider as a no-show so one absent rider never deadlocks trip completion.
+ */
+router.post('/:id/no-show', requireAuth, async (req, res, next) => {
+  try {
+    const bookingId = assertUuidParam(req.params.id, 'booking ID');
+
+    const outcome = await withTransaction(async (client) => {
+      const tripRowRes = await client.query<{
+        trip_id: string;
+        departure_time: string;
+        status: string;
+        origin_name: string;
+      }>(
+        `SELECT t.id AS trip_id, t.departure_time, t.status, t.origin_name
+         FROM bookings b
+         JOIN trips t ON t.id = b.trip_id
+         WHERE b.id = $1 AND t.driver_id = $2
+         FOR UPDATE OF t`,
+        [bookingId, req.user!.id]
+      );
+
+      if (tripRowRes.rowCount === 0) {
+        throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found or you are not the assigned driver.');
+      }
+
+      const tripRow = tripRowRes.rows[0];
+      if (tripRow.status !== 'IN_PROGRESS') {
+        throw new AppError(400, 'TRIP_NOT_LIVE', 'No-show can only be marked during a live in-progress trip.');
+      }
+
+      const minutesSinceDep = (Date.now() - new Date(tripRow.departure_time).getTime()) / (1000 * 60);
+      if (minutesSinceDep < 10) {
+        throw new AppError(
+          400,
+          'NO_SHOW_GRACE_ACTIVE',
+          `Wait until at least 10 minutes past scheduled departure before marking a rider as no-show (${Math.ceil(10 - minutesSinceDep)} min left).`
+        );
+      }
+
+      const bookingRes = await client.query<{
+        id: string;
+        rider_id: string;
+        seats_booked: number;
+        tickets_escrowed: number;
+        ticket_color: 'GREEN' | 'BLUE' | 'GOLD';
+        rider_name: string;
+      }>(
+        `SELECT b.id, b.rider_id, b.seats_booked, b.tickets_escrowed, b.ticket_color, u.full_name AS rider_name
+         FROM bookings b
+         JOIN users u ON u.id = b.rider_id
+         WHERE b.id = $1 AND b.trip_id = $2 AND b.status = 'CONFIRMED'
+         FOR UPDATE OF b`,
+        [bookingId, tripRow.trip_id]
+      );
+
+      if (bookingRes.rowCount === 0) {
+        throw new AppError(400, 'CANNOT_MARK_NO_SHOW', 'Only unboarded confirmed riders can be marked no-show.');
+      }
+
+      const b = bookingRes.rows[0];
+      await client.query(
+        `UPDATE bookings
+         SET status = 'CANCELLED',
+             cancellation_reason = 'Marked as passenger no-show at pick-up point',
+             cancelled_at = NOW(),
+             refunded_tickets = 0,
+             driver_compensation_tickets = $2
+         WHERE id = $1`,
+        [b.id, b.tickets_escrowed]
+      );
+
+      await client.query(
+        'UPDATE trips SET available_seats = LEAST(total_seats, available_seats + $1) WHERE id = $2',
+        [b.seats_booked, tripRow.trip_id]
+      );
+
+      await applyTicketDelta(client, {
+        userId: req.user!.id,
+        counterpartyId: b.rider_id,
+        tripId: tripRow.trip_id,
+        bookingId: b.id,
+        txType: 'TRIP_PAYOUT',
+        ticketColor: b.ticket_color,
+        delta: b.tickets_escrowed,
+        description: `Passenger no-show compensation from ${b.rider_name} on ${tripRow.origin_name}`,
+      });
+
+      return {
+        tripId: tripRow.trip_id,
+        bookingId: b.id,
+        riderId: b.rider_id,
+        riderName: b.rider_name,
+        tickets: b.tickets_escrowed,
+      };
+    });
+
+    const io = getIo();
+    if (io) {
+      io.to(`trip:${outcome.tripId}`).to(`user:${outcome.riderId}`).emit('booking:updated', {
+        tripId: outcome.tripId,
+        bookingId: outcome.bookingId,
+        status: 'CANCELLED',
+        markedNoShow: true,
+      });
+    }
+
+    res.json({
+      message: `${outcome.riderName} marked as no-show. You can now complete the trip for your boarded riders.`,
+      ...outcome,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/:id/confirm-completion', requireAuth, async (req, res, next) => {
   try {
+    const bookingId = assertUuidParam(req.params.id, 'booking ID');
     const result = await query(
       `UPDATE bookings b
        SET rider_confirmed = TRUE
@@ -249,8 +398,8 @@ router.post('/:id/confirm-completion', requireAuth, async (req, res, next) => {
          AND b.rider_id = $2
          AND b.status IN ('CONFIRMED', 'BOARDED')
          AND t.status = 'IN_PROGRESS'
-       RETURNING b.*`,
-      [req.params.id, req.user!.id]
+       RETURNING b.*, t.driver_id`,
+      [bookingId, req.user!.id]
     );
 
     if (result.rowCount === 0) {
@@ -264,11 +413,13 @@ router.post('/:id/confirm-completion', requireAuth, async (req, res, next) => {
     const confirmedBooking = result.rows[0];
     const io = getIo();
     if (io) {
-      io.to(`trip:${confirmedBooking.trip_id}`).emit('booking:updated', {
-        tripId: confirmedBooking.trip_id,
-        bookingId: confirmedBooking.id,
-        riderConfirmed: true,
-      });
+      io.to(`trip:${confirmedBooking.trip_id}`)
+        .to(`user:${confirmedBooking.driver_id}`)
+        .emit('booking:updated', {
+          tripId: confirmedBooking.trip_id,
+          bookingId: confirmedBooking.id,
+          riderConfirmed: true,
+        });
     }
 
     res.json({
@@ -286,19 +437,41 @@ const cancelBookingSchema = z.object({
 
 router.post('/:id/cancel', requireAuth, async (req, res, next) => {
   try {
+    const bookingId = assertUuidParam(req.params.id, 'booking ID');
     const body = cancelBookingSchema.parse(req.body || {});
     const cleanReason = body.reason?.trim() || null;
 
     const outcome = await withTransaction(async (client) => {
-      const bookingRes = await client.query(
-        `SELECT b.*, t.departure_time, t.driver_id, t.status AS trip_status,
-                t.schedule_updated_at, t.origin_name, u.full_name AS rider_name
+      // Lock trips FIRST, then bookings (matches tripRoutes lock order to eliminate PG 40P01 deadlocks)
+      const tripLockRes = await client.query<{
+        trip_id: string;
+        departure_time: string;
+        driver_id: string;
+        trip_status: string;
+        schedule_updated_at: string | null;
+        origin_name: string;
+      }>(
+        `SELECT t.id AS trip_id, t.departure_time, t.driver_id, t.status AS trip_status,
+                t.schedule_updated_at, t.origin_name
          FROM bookings b
          JOIN trips t ON t.id = b.trip_id
+         WHERE b.id = $1 AND b.rider_id = $2
+         FOR UPDATE OF t`,
+        [bookingId, req.user!.id]
+      );
+
+      if (tripLockRes.rowCount === 0) {
+        throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found.');
+      }
+
+      const tripInfo = tripLockRes.rows[0];
+      const bookingRes = await client.query(
+        `SELECT b.*, u.full_name AS rider_name, u.ticket_balance AS rider_balance
+         FROM bookings b
          JOIN users u ON u.id = b.rider_id
          WHERE b.id = $1 AND b.rider_id = $2
          FOR UPDATE OF b`,
-        [req.params.id, req.user!.id]
+        [bookingId, req.user!.id]
       );
 
       if (bookingRes.rowCount === 0) {
@@ -307,11 +480,11 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
 
       const booking = bookingRes.rows[0];
       const policy = evaluateCancellationPolicy({
-        departureTime: booking.departure_time,
+        departureTime: tripInfo.departure_time,
         bookedAt: booking.booked_at,
-        scheduleUpdatedAt: booking.schedule_updated_at,
+        scheduleUpdatedAt: tripInfo.schedule_updated_at,
         ticketsEscrowed: Number(booking.tickets_escrowed || 0),
-        tripStatus: booking.trip_status,
+        tripStatus: tripInfo.trip_status,
         bookingStatus: booking.status,
       });
 
@@ -339,15 +512,15 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
       );
 
       await client.query(
-        'UPDATE trips SET available_seats = available_seats + $1 WHERE id = $2',
+        'UPDATE trips SET available_seats = LEAST(total_seats, available_seats + $1) WHERE id = $2',
         [booking.seats_booked, booking.trip_id]
       );
 
-      let riderBalanceAfter: number | null = null;
+      let riderBalanceAfter: number = Number(booking.rider_balance ?? 0);
       if (policy.refundTickets > 0) {
         const wallet = await applyTicketDelta(client, {
           userId: req.user!.id,
-          counterpartyId: booking.driver_id,
+          counterpartyId: tripInfo.driver_id,
           tripId: booking.trip_id,
           bookingId: booking.id,
           txType: 'BOOKING_REFUND',
@@ -360,14 +533,14 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
 
       if (policy.driverCompensationTickets > 0) {
         await applyTicketDelta(client, {
-          userId: booking.driver_id,
+          userId: tripInfo.driver_id,
           counterpartyId: req.user!.id,
           tripId: booking.trip_id,
           bookingId: booking.id,
           txType: 'TRIP_PAYOUT',
           ticketColor: booking.ticket_color,
           delta: policy.driverCompensationTickets,
-          description: `Late-cancel compensation (${100 - policy.refundPercent}%) from ${booking.rider_name} on ${booking.origin_name}`,
+          description: `Late-cancel compensation (${100 - policy.refundPercent}%) from ${booking.rider_name} on ${tripInfo.origin_name}`,
         });
       }
 
@@ -380,9 +553,9 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
         ticketBalance: riderBalanceAfter,
         tripId: booking.trip_id,
         bookingId: booking.id,
-        driverId: booking.driver_id,
+        driverId: tripInfo.driver_id,
         riderName: booking.rider_name,
-        originName: booking.origin_name,
+        originName: tripInfo.origin_name,
         reason: cleanReason,
       };
     });
@@ -400,13 +573,12 @@ router.post('/:id/cancel', requireAuth, async (req, res, next) => {
         refundPercent: outcome.refundPercent,
         driverCompensationTickets: outcome.driverCompensationTickets,
       };
-      io.to(`trip:${outcome.tripId}`).emit('booking:updated', payload);
-      io.to(`user:${outcome.driverId}`).emit('booking:updated', payload);
+      io.to(`trip:${outcome.tripId}`).to(`user:${outcome.driverId}`).emit('booking:updated', payload);
     }
 
     const message =
       outcome.refundPercent === 100
-        ? `Booking cancelled (${outcome.tier === 'DRIVER_MODIFIED_OPT_OUT' ? 'free opt-out' : '100% refund'}). ${outcome.refundedTickets} Cardinal Tickets returned to your wallet.`
+        ? `Booking cancelled (${outcome.tier === 'DRIVER_MODIFIED_OPT_OUT' ? 'free opt-out' : outcome.tier === 'DRIVER_NO_SHOW_GRACE' ? 'late departure grace' : '100% refund'}). ${outcome.refundedTickets} Cardinal Tickets returned to your wallet.`
         : outcome.refundedTickets > 0
           ? `Booking cancelled and seat released. ${outcome.refundedTickets} tickets (${outcome.refundPercent}%) refunded to your wallet; ${outcome.driverCompensationTickets} tickets compensated to the driver.`
           : `Seat released for the driver (0% refund under 1h). ${outcome.driverCompensationTickets} held tickets compensated to the driver.`;

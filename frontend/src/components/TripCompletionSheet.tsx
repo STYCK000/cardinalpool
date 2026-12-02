@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -88,6 +88,14 @@ export const TripCompletionSheet: React.FC<TripCompletionSheetProps> = ({
   const [hoverStars, setHoverStars] = useState<number>(0);
   const [ratingBusy, setRatingBusy] = useState<string | null>(null);
   const [ratingError, setRatingError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onDone();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onDone]);
 
   const activeBooking = useMemo(
     () => completedBookings.find((b) => b.id === selectedBookingId) || completedBookings[0] || null,
@@ -296,7 +304,8 @@ export const TripCompletionSheet: React.FC<TripCompletionSheetProps> = ({
                         <span className="max-w-[110px] truncate">{getFirstName(b.rider_name)}</span>
                         {done && (
                           <span className="inline-flex items-center gap-0.5 text-[11px] font-bold tabular-nums text-amber-700 dark:text-[#FFD60A]">
-                            ★{done.stars}
+                            <Star className="h-3 w-3 fill-current" />
+                            {done.stars}
                           </span>
                         )}
                       </button>
@@ -327,7 +336,7 @@ export const TripCompletionSheet: React.FC<TripCompletionSheetProps> = ({
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     <TicketBadge color={activeBooking.ticket_color} size="sm" />
                     <span className="text-[11px] font-semibold tabular-nums text-emerald-700 dark:text-[#30D158]">
-                      +{activeBooking.tickets_escrowed} tix
+                      +{activeBooking.tickets_escrowed} tickets
                     </span>
                   </div>
                 </div>
@@ -483,7 +492,7 @@ export const TripCompletionSheet: React.FC<TripCompletionSheetProps> = ({
                           updateDraft(activeBooking.id, (cur) => ({ ...cur, note: val }));
                         }}
                         placeholder={`Share how the pick-up & ride went with ${getFirstName(activeBooking.rider_name)}…`}
-                        className="w-full resize-none rounded-[12px] border border-[var(--hig-separator)] bg-hig-elevated px-3 py-2 text-[13.5px] text-hig-label placeholder:text-slate-400 transition focus:border-hig-accent focus:outline-none focus:ring-[3px] focus:ring-[var(--hig-accent-ring)]"
+                        className="w-full resize-none rounded-[12px] border border-[var(--hig-separator)] bg-hig-elevated px-3 py-2 text-[16px] text-hig-label placeholder:text-slate-400 transition focus:border-hig-accent focus:outline-none focus:ring-[3px] focus:ring-[var(--hig-accent-ring)] sm:text-[13.5px]"
                       />
                     </div>
 

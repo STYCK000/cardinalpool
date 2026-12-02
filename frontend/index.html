@@ -19,35 +19,22 @@
       content="Scheduled, cashless carpooling to Mapúa University Intramuros with live GPS tracking and distance-based Cardinal Tickets."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/cardiride-icon.png" />
-    <script>
-      // Default to OLED Dark mode before first paint; respect explicit saved preference
-      (function () {
-        try {
-          var pref = localStorage.getItem('cardiride-theme');
-          if (pref !== 'light' && pref !== 'dark' && pref !== 'system') pref = 'dark';
-          var dark =
-            pref === 'dark' ||
-            (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          var root = document.documentElement;
-          root.classList.toggle('dark', dark);
-          root.setAttribute('data-theme', dark ? 'dark' : 'light');
-          root.style.colorScheme = dark ? 'dark' : 'light';
-          var meta = document.getElementById('theme-color');
-          if (meta) meta.setAttribute('content', dark ? '#000000' : '#F2F2F7');
-        } catch (e) {}
-      })();
-    </script>
+    <meta property="og:image" content="/og-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="CardiRide — Mapúans Moving Mapúans" />
+    <meta
+      name="twitter:description"
+      content="Scheduled, cashless carpooling exclusively for Mapúa University Intramuros."
+    />
+    <meta name="twitter:image" content="/og-card.png" />
+    <script src="/theme-init.js"></script>
     <title>CardiRide — Mapúans Moving Mapúans</title>
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" type="image/png" href="/cardiride-icon.png" />
-    <link rel="apple-touch-icon" href="/cardiride-icon.png" />
-    <link
-      rel="stylesheet"
-      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-      crossorigin=""
-    />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png" />
   </head>
   <body>
     <div id="root"></div>

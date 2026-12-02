@@ -10,8 +10,8 @@ const btnBase =
 const BTN_VARIANTS = {
   primary: `${btnBase} bg-gradient-to-b from-[#9E1B22] to-[#6E1117] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_14px_rgba(110,17,23,0.34)] hover:from-[#8C161D] hover:to-[#5B0D12] active:from-[#781318] active:to-[#4A0A0E]`,
   secondary: `${btnBase} border border-[var(--hig-separator)] bg-surface-2 text-slate-900 hover:bg-surface-3`,
-  success: `${btnBase} bg-emerald-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-emerald-500 focus-visible:ring-emerald-500`,
-  danger: `${btnBase} border border-rose-500/30 bg-rose-500/12 text-rose-700 hover:bg-rose-500/20`,
+  success: `${btnBase} bg-[#047857] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:bg-[#065F46] focus-visible:ring-emerald-500`,
+  danger: `${btnBase} border border-rose-500/30 bg-rose-500/[0.12] text-rose-700 hover:bg-rose-500/20`,
   gold: `${btnBase} bg-gold-400 text-[#1D1D1F] hover:bg-gold-500`,
   light: `${btnBase} bg-white text-[#1D1D1F] shadow-hig-card hover:bg-[#F2F2F7]`,
   ghost: `${btnBase} text-slate-500 hover:bg-surface-2 hover:text-slate-900`,
@@ -30,7 +30,7 @@ export function btn(
 }
 
 export const inputCls =
-  'w-full min-h-[44px] rounded-[12px] border-[1.5px] border-transparent bg-hig-tertiary px-3.5 py-2.5 text-[15px] text-hig-label placeholder:text-hig-label-secondary transition duration-150 focus:border-hig-accent focus:bg-hig-elevated focus:outline-none focus:ring-[3px] focus:ring-[var(--hig-accent-ring)] disabled:opacity-45';
+  'w-full min-h-[44px] rounded-[12px] border-[1.5px] border-transparent bg-hig-tertiary px-3.5 py-2.5 text-[16px] text-hig-label placeholder:text-hig-label-secondary transition duration-150 focus:border-hig-accent focus:bg-hig-elevated focus:outline-none focus:ring-[3px] focus:ring-[var(--hig-accent-ring)] disabled:opacity-45 sm:text-[15px]';
 
 export const labelCls = 'mb-1.5 block text-[13px] font-medium tracking-[-0.005em] text-slate-600';
 
@@ -333,7 +333,7 @@ export const Toast: React.FC<{
         type="button"
         onClick={onClose}
         aria-label="Dismiss"
-        className="-mr-1 inline-flex h-7 w-7 items-center justify-center rounded-full text-[#AEAEB2] transition hover:bg-white/10 hover:text-white"
+        className="-mr-1.5 -mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#AEAEB2] transition hover:bg-white/10 hover:text-white"
       >
         <X className="h-4 w-4" />
       </button>
@@ -507,7 +507,7 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
                       </div>
                     )}
                   </div>
-                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-[#9E1B22]" strokeWidth={2.5} />}
+                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-hig-accent" strokeWidth={2.5} />}
                 </button>
               );
             })
@@ -522,7 +522,7 @@ export const SelectMenu: React.FC<SelectMenuProps> = ({
 
 export const SheetHandle: React.FC<{ className?: string }> = ({ className = '' }) => (
   <div className={`flex justify-center pb-1 pt-2.5 sm:hidden ${className}`} aria-hidden>
-    <span className="h-1 w-10 rounded-full bg-slate-300/90 dark:bg-slate-600/90" />
+    <span className="h-1 w-10 rounded-full bg-slate-300/90 dark:bg-white/25" />
   </div>
 );
 
@@ -626,7 +626,7 @@ export const HelpTooltip: React.FC<HelpTooltipProps> = ({ title, content, classN
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Close"
-                className="-mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition hover:bg-surface-2 hover:text-slate-900"
+                className="-mr-2 -mt-2 inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-400 transition hover:bg-surface-2 hover:text-slate-900"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

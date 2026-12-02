@@ -14,11 +14,7 @@ export function isAdminAccount(
 ): boolean {
   if (!user) return false;
   const email = user.email?.trim().toLowerCase() || '';
-  return Boolean(
-    user.is_admin ||
-      user.university_role === 'FACULTY' ||
-      (email && ADMIN_EMAILS.includes(email))
-  );
+  return Boolean(user.is_admin || (email && ADMIN_EMAILS.includes(email)));
 }
 
 /**

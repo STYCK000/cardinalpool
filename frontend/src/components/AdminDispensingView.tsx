@@ -1,9 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { Banknote, CheckCircle2, Coins, FileCheck2, FlaskConical, RefreshCw, Search, ShieldCheck, XCircle } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import {
+  Banknote,
+  CheckCircle2,
+  Coins,
+  FileCheck2,
+  FlaskConical,
+  LifeBuoy,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  X,
+  XCircle,
+} from 'lucide-react';
 import {
   AdminUserSummary,
   PayoutRequestItem,
   PayoutRequestStatus,
+  SupportReportItem,
   VerificationRequestItem,
 } from '../types';
 import { apiRequest } from '../services/api';
@@ -44,11 +58,14 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
   const [confirmDispenseId, setConfirmDispenseId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Admin console section tab & verifications state
-  const [adminSection, setAdminSection] = useState<'payouts' | 'verifications'>('payouts');
+  // Admin console section tab, verifications, and support inbox state
+  const [adminSection, setAdminSection] = useState<'payouts' | 'verifications' | 'support'>('payouts');
   const [verificationReqs, setVerificationReqs] = useState<VerificationRequestItem[]>([]);
   const [pendingVerifications, setPendingVerifications] = useState(0);
+  const [supportReports, setSupportReports] = useState<SupportReportItem[]>([]);
+  const [openReportsCount, setOpenReportsCount] = useState(0);
   const [previewImg, setPreviewImg] = useState<string | null>(null);
+  const [loadingPreviewId, setLoadingPreviewId] = useState<string | null>(null);
 
   // Admin ticket grant state
   const [userQuery, setUserQuery] = useState('');
@@ -62,16 +79,22 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
     if (data) setRefreshing(true);
     else setLoading(true);
     try {
-      const [res, usersRes, verifRes] = await Promise.all([
+      const [res, usersRes, verifRes, supportRes] = await Promise.all([
         apiRequest<AdminPayoutResponse>('/admin/payout-requests'),
-        apiRequest<{ users: AdminUserSummary[] }>('/admin/users'),
+        apiRequest<{ users: AdminUserSummary[] }>(
+          userQuery.trim() ? `/admin/users?q=${encodeURIComponent(userQuery.trim())}` : '/admin/users'
+        ),
         apiRequest<{
           requests: VerificationRequestItem[];
           summary: { pendingCount: number; verifiedCount: number; rejectedCount: number };
         }>('/admin/verifications'),
+        apiRequest<{ reports?: SupportReportItem[] }>('/support/admin/reports').catch(() => ({
+          reports: [],
+        })),
       ]);
       const safeUsers = Array.isArray(usersRes?.users) ? usersRes.users : [];
       const safeVerifs = Array.isArray(verifRes?.requests) ? verifRes.requests : [];
+      const safeReports = Array.isArray(supportRes?.reports) ? supportRes.reports : [];
       setData({
         payoutRequests: Array.isArray(res?.payoutRequests) ? res.payoutRequests : [],
         summary: res?.summary ?? {
@@ -86,6 +109,8 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
       setUsersList(safeUsers);
       setVerificationReqs(safeVerifs);
       setPendingVerifications(verifRes?.summary?.pendingCount ?? 0);
+      setSupportReports(safeReports);
+      setOpenReportsCount(safeReports.filter((r) => r.status !== 'RESOLVED').length);
       setSelectedUserId((prev) =>
         prev && safeUsers.some((u) => u.id === prev) ? prev : safeUsers[0]?.id || ''
       );
@@ -94,6 +119,68 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+  };
+
+  // Debounced server-side user search so admins can find any Mapúan beyond the initial 50 rows
+  useEffect(() => {
+    const q = userQuery.trim();
+    const timer = window.setTimeout(() => {
+      apiRequest<{ users: AdminUserSummary[] }>(
+        q ? `/admin/users?q=${encodeURIComponent(q)}` : '/admin/users'
+      )
+        .then((res) => {
+          const list = Array.isArray(res?.users) ? res.users : [];
+          setUsersList(list);
+          setSelectedUserId((prev) =>
+            prev && list.some((u) => u.id === prev) ? prev : list[0]?.id || ''
+          );
+        })
+        .catch(() => {});
+    }, 260);
+    return () => window.clearTimeout(timer);
+  }, [userQuery]);
+
+  // Escape-to-close on document preview lightbox
+  useEffect(() => {
+    if (!previewImg) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewImg(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [previewImg]);
+
+  const handleOpenVerificationPhoto = async (vr: VerificationRequestItem) => {
+    if (vr.document_image) {
+      setPreviewImg(vr.document_image);
+      return;
+    }
+    setLoadingPreviewId(vr.id);
+    try {
+      const res = await apiRequest<{ documentImage: string }>(`/admin/verifications/${vr.id}/image`);
+      setPreviewImg(res.documentImage);
+    } catch (err) {
+      setNotice({ type: 'error', text: (err as Error).message });
+    } finally {
+      setLoadingPreviewId(null);
+    }
+  };
+
+  const handleUpdateSupportStatus = async (id: string, status: 'IN_REVIEW' | 'RESOLVED') => {
+    setNotice(null);
+    setBusyId(`support:${id}`);
+    try {
+      const res = await apiRequest<{ message: string }>(`/support/admin/reports/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      setNotice({ type: 'success', text: res.message });
+      await loadRequests();
+    } catch (err) {
+      setNotice({ type: 'error', text: (err as Error).message });
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -233,11 +320,11 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
       </div>
 
       {/* Top-level Admin Section Switcher */}
-      <div className="inline-flex rounded-full border border-slate-200 bg-surface-2 p-1 text-xs font-semibold">
+      <div className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-full border border-slate-200 bg-surface-2 p-1 text-xs font-semibold">
         <button
           type="button"
           onClick={() => setAdminSection('payouts')}
-          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 transition ${
+          className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 transition ${
             adminSection === 'payouts'
               ? 'bg-thumb text-slate-900 shadow-thumb'
               : 'text-slate-500 hover:text-slate-900'
@@ -249,7 +336,7 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
         <button
           type="button"
           onClick={() => setAdminSection('verifications')}
-          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 transition ${
+          className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 transition ${
             adminSection === 'verifications'
               ? 'bg-thumb text-slate-900 shadow-thumb'
               : 'text-slate-500 hover:text-slate-900'
@@ -258,6 +345,19 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
           <FileCheck2 className="h-3.5 w-3.5" />
           ID &amp; Driver Verifications
           {pendingVerifications > 0 && <Pill tone="amber">{pendingVerifications}</Pill>}
+        </button>
+        <button
+          type="button"
+          onClick={() => setAdminSection('support')}
+          className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 transition ${
+            adminSection === 'support'
+              ? 'bg-thumb text-slate-900 shadow-thumb'
+              : 'text-slate-500 hover:text-slate-900'
+          }`}
+        >
+          <LifeBuoy className="h-3.5 w-3.5" />
+          Safety &amp; Support Inbox
+          {openReportsCount > 0 && <Pill tone="cardinal">{openReportsCount}</Pill>}
         </button>
       </div>
 
@@ -307,12 +407,14 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
                         <span className="ml-1.5 font-mono">· Plate {vr.vehicle_plate_number}</span>
                       ) : null}
                     </div>
-                    {vr.document_image && (
+                    {(vr.has_document_image || vr.document_image) && (
                       <button
                         type="button"
-                        onClick={() => setPreviewImg(vr.document_image || null)}
-                        className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
+                        disabled={loadingPreviewId === vr.id}
+                        onClick={() => void handleOpenVerificationPhoto(vr)}
+                        className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-hig-accent hover:underline"
                       >
+                        {loadingPreviewId === vr.id && <Spinner className="h-3 w-3" />}
                         View attached photo
                       </button>
                     )}
@@ -323,7 +425,7 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
                       <>
                         <button
                           type="button"
-                          disabled={busyId === `verif:${vr.id}:approve`}
+                          disabled={busyId?.startsWith(`verif:${vr.id}:`)}
                           onClick={() => handleVerificationAction(vr.id, 'approve')}
                           className={btn('success', 'sm')}
                         >
@@ -336,11 +438,15 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
                         </button>
                         <button
                           type="button"
-                          disabled={busyId === `verif:${vr.id}:reject`}
+                          disabled={busyId?.startsWith(`verif:${vr.id}:`)}
                           onClick={() => handleVerificationAction(vr.id, 'reject')}
                           className={btn('danger', 'sm')}
                         >
-                          <XCircle className="h-3.5 w-3.5" />
+                          {busyId === `verif:${vr.id}:reject` ? (
+                            <Spinner className="h-3.5 w-3.5" />
+                          ) : (
+                            <XCircle className="h-3.5 w-3.5" />
+                          )}
                           Reject
                         </button>
                       </>
@@ -356,14 +462,98 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
             </div>
           )}
 
-          {previewImg && (
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-              onMouseDown={() => setPreviewImg(null)}
-            >
-              <div className="max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-surface p-3 shadow-lift">
-                <img src={previewImg} alt="Submitted document" className="max-h-[75vh] w-full rounded-xl object-contain" />
-              </div>
+          {previewImg &&
+            typeof document !== 'undefined' &&
+            createPortal(
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Submitted verification document photo"
+                className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm animate-overlay-in"
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget) setPreviewImg(null);
+                }}
+              >
+                <div className="relative w-full max-w-lg overflow-hidden rounded-[22px] border border-[var(--hig-separator)] bg-hig-elevated p-4 shadow-hig-sheet">
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className="text-[14px] font-semibold text-hig-label">Document Preview</span>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewImg(null)}
+                      aria-label="Close document preview"
+                      className="inline-flex h-11 w-11 items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-hig-label"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+                  <img
+                    src={previewImg}
+                    alt="Submitted verification document"
+                    className="max-h-[72dvh] w-full rounded-[14px] bg-black/5 object-contain"
+                  />
+                </div>
+              </div>,
+              document.body
+            )}
+        </section>
+      ) : adminSection === 'support' ? (
+        <section className={`${cardCls} overflow-hidden`}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-6">
+            <h2 className="flex items-center gap-2 text-base font-bold tracking-[-0.02em] text-slate-900">
+              <LifeBuoy className="h-5 w-5 text-hig-accent" />
+              Safety, Lost-Item &amp; Support Reports ({supportReports.length})
+            </h2>
+          </div>
+
+          {supportReports.length === 0 ? (
+            <div className="p-6">
+              <EmptyState icon={<LifeBuoy className="h-6 w-6" />} title="No support reports logged">
+                Rider and driver safety alerts, lost-item reports, and data-erasure requests will appear here.
+              </EmptyState>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200">
+              {supportReports.map((rep) => (
+                <div key={rep.id} className="flex flex-wrap items-start justify-between gap-4 px-5 py-4 sm:px-6">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-hig-accent">
+                        CR-{rep.id.slice(0, 8).toUpperCase()}
+                      </span>
+                      <Pill tone={rep.category === 'SAFETY' ? 'cardinal' : 'amber'}>{rep.category}</Pill>
+                      <StatusPill status={rep.status} />
+                    </div>
+                    <p className="text-sm text-hig-label">{rep.details}</p>
+                    <div className="text-xs text-slate-500">
+                      {rep.reporter_name || 'Mapúa Member'} ({rep.reporter_email || '—'}) ·{' '}
+                      {new Date(rep.created_at).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {rep.status === 'OPEN' && (
+                      <button
+                        type="button"
+                        disabled={busyId === `support:${rep.id}`}
+                        onClick={() => void handleUpdateSupportStatus(rep.id, 'IN_REVIEW')}
+                        className={btn('secondary', 'sm')}
+                      >
+                        Mark In Review
+                      </button>
+                    )}
+                    {rep.status !== 'RESOLVED' && (
+                      <button
+                        type="button"
+                        disabled={busyId === `support:${rep.id}`}
+                        onClick={() => void handleUpdateSupportStatus(rep.id, 'RESOLVED')}
+                        className={btn('success', 'sm')}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Resolve
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </section>
@@ -416,10 +606,11 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
+              aria-label="Filter Mapúa accounts"
               value={userQuery}
               onChange={(e) => setUserQuery(e.target.value)}
               placeholder="Filter Mapúa accounts..."
-              className="w-full rounded-full border border-slate-200 bg-surface-2 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#9E1B22] focus:outline-none"
+              className="w-full rounded-full border border-slate-200 bg-surface-2 py-1.5 pl-8 pr-3 text-[16px] text-slate-900 placeholder:text-slate-400 focus:border-[#9E1B22] focus:outline-none sm:text-xs"
             />
           </div>
         </div>
@@ -467,7 +658,7 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
                 required
                 value={grantAmount}
                 onChange={(e) => setGrantAmount(Number(e.target.value))}
-                className={`${inputCls} py-2 text-xs sm:text-xs`}
+                className={`${inputCls} py-2 sm:text-xs`}
               />
               {[25, 50, 100].map((preset) => (
                 <button
@@ -606,7 +797,7 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
                         {pr.status === 'PENDING' && (
                           <button
                             type="button"
-                            disabled={busyId === `${pr.id}:verify`}
+                            disabled={busyId?.startsWith(`${pr.id}:`)}
                             onClick={() => handleAction(pr.id, 'verify')}
                             className={btn('secondary', 'sm')}
                           >
@@ -619,7 +810,7 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
-                                disabled={busyId === `${pr.id}:dispense`}
+                                disabled={busyId?.startsWith(`${pr.id}:`)}
                                 onClick={async () => {
                                   await handleAction(pr.id, 'dispense');
                                   setConfirmDispenseId(null);
@@ -635,7 +826,7 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
                               </button>
                               <button
                                 type="button"
-                                disabled={busyId === `${pr.id}:dispense`}
+                                disabled={busyId?.startsWith(`${pr.id}:`)}
                                 onClick={() => setConfirmDispenseId(null)}
                                 className={btn('secondary', 'sm')}
                               >
@@ -645,7 +836,7 @@ export const AdminDispensingView: React.FC<{ refreshSignal?: number }> = ({
                           ) : (
                             <button
                               type="button"
-                              disabled={busyId === `${pr.id}:dispense`}
+                              disabled={busyId?.startsWith(`${pr.id}:`)}
                               onClick={() => setConfirmDispenseId(pr.id)}
                               className={btn('success', 'sm')}
                             >

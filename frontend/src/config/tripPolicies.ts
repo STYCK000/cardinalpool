@@ -250,6 +250,101 @@ export function isGoingHomeTrip(trip?: { trip_direction?: string | null } | null
   return trip?.trip_direction === 'FROM_CAMPUS';
 }
 
+export const TRIP_START_EARLY_WINDOW_MINUTES = 20;
+export const TRIP_START_EARLY_WINDOW_MS = TRIP_START_EARLY_WINDOW_MINUTES * 60 * 1000;
+
+export interface TripStartWindowInfo {
+  allowed: boolean;
+  earlyWindowMinutes: number;
+  msUntilDeparture: number;
+  msUntilUnlock: number;
+  unlockAt: Date | null;
+  unlockTimeLabel: string;
+  buttonLabel: string;
+  hint: string;
+}
+
+/**
+ * Mirrors backend validateTripStartWindow: drivers can only start a live trip
+ * within TRIP_START_EARLY_WINDOW_MINUTES (20 min) before scheduled departure
+ * (or at/after scheduled departure so Manila traffic delays never block departure).
+ */
+export function evaluateClientTripStartWindow(
+  departureTime?: string | null,
+  now: Date = new Date()
+): TripStartWindowInfo {
+  if (!departureTime) {
+    return {
+      allowed: false,
+      earlyWindowMinutes: TRIP_START_EARLY_WINDOW_MINUTES,
+      msUntilDeparture: 0,
+      msUntilUnlock: 0,
+      unlockAt: null,
+      unlockTimeLabel: '',
+      buttonLabel: 'Unavailable',
+      hint: 'Missing scheduled departure time.',
+    };
+  }
+
+  const dep = new Date(departureTime);
+  if (Number.isNaN(dep.getTime())) {
+    return {
+      allowed: false,
+      earlyWindowMinutes: TRIP_START_EARLY_WINDOW_MINUTES,
+      msUntilDeparture: 0,
+      msUntilUnlock: 0,
+      unlockAt: null,
+      unlockTimeLabel: '',
+      buttonLabel: 'Unavailable',
+      hint: 'Invalid scheduled departure time.',
+    };
+  }
+
+  const msUntilDeparture = dep.getTime() - now.getTime();
+  const unlockAt = new Date(dep.getTime() - TRIP_START_EARLY_WINDOW_MS);
+  const msUntilUnlock = Math.max(0, unlockAt.getTime() - now.getTime());
+
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+
+  const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  const clockLabel = unlockAt.toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  const unlockTimeLabel = sameDay(unlockAt, now)
+    ? clockLabel
+    : sameDay(unlockAt, tomorrow)
+      ? `Tomorrow, ${clockLabel}`
+      : `${unlockAt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${clockLabel}`;
+
+  if (msUntilDeparture > TRIP_START_EARLY_WINDOW_MS) {
+    return {
+      allowed: false,
+      earlyWindowMinutes: TRIP_START_EARLY_WINDOW_MINUTES,
+      msUntilDeparture,
+      msUntilUnlock,
+      unlockAt,
+      unlockTimeLabel,
+      buttonLabel: `Unlocks ${unlockTimeLabel}`,
+      hint: `Live departure unlocks ${TRIP_START_EARLY_WINDOW_MINUTES} min before departure (${unlockTimeLabel}).`,
+    };
+  }
+
+  return {
+    allowed: true,
+    earlyWindowMinutes: TRIP_START_EARLY_WINDOW_MINUTES,
+    msUntilDeparture,
+    msUntilUnlock: 0,
+    unlockAt,
+    unlockTimeLabel,
+    buttonLabel: 'Start Live Trip',
+    hint: 'Ready to start live departure.',
+  };
+}
+
 export function getTripHeadline(trip: {
   origin_name?: string;
   destination_name?: string;

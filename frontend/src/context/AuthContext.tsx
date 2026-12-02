@@ -1,15 +1,19 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { UserMode, UserProfile } from '../types';
 import { ALLOW_PUBLIC_DEMO, isAdminAccount } from '../config/admin';
-import { apiRequest, getAuthToken, setAuthToken } from '../services/api';
 import {
-  getActiveDemoUser,
   hasAdminDemoGrant,
   isDemoMode,
   setAdminDemoGrant,
-  setDemoActiveRole,
-  setDemoModeEnabled,
-} from '../services/demoEngine';
+  setDemoFlag,
+} from '../config/demoFlag';
+import {
+  ApiError,
+  apiRequest,
+  getAuthToken,
+  registerUnauthorizedHandler,
+  setAuthToken,
+} from '../services/api';
 import { disconnectTrackingSocket } from '../services/socket';
 
 interface AuthContextValue {
@@ -29,36 +33,57 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<UserProfile | null>(() =>
-    isDemoMode() ? getActiveDemoUser() : null
-  );
-  const [loading, setLoading] = useState(() => !isDemoMode());
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const clearAuthSession = useCallback(() => {
+    setAuthToken(null);
+    setAdminDemoGrant(false);
+    disconnectTrackingSocket();
+    setUser(null);
+  }, []);
 
   const refreshUser = useCallback(async () => {
     if (isDemoMode()) {
+      const { getActiveDemoUser } = await import('../services/demoEngine');
       setUser(getActiveDemoUser());
       setLoading(false);
       return;
     }
+
     const token = getAuthToken();
     if (!token) {
       setUser(null);
       setLoading(false);
       return;
     }
+
     try {
       const data = await apiRequest<{ user: UserProfile }>('/auth/me');
       setUser(data.user);
       setAdminDemoGrant(isAdminAccount(data.user));
-    } catch {
-      setAuthToken(null);
-      setAdminDemoGrant(false);
-      disconnectTrackingSocket();
-      setUser(null);
+    } catch (err) {
+      // ONLY clear the session on genuine auth rejection (401 or unverified 403).
+      // Never log drivers/riders out mid-trip on brief network drops, tunnels, or 5xx restarts!
+      if (
+        err instanceof ApiError &&
+        (err.status === 401 || (err.status === 403 && err.code === 'EMAIL_NOT_VERIFIED'))
+      ) {
+        clearAuthSession();
+      }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [clearAuthSession]);
+
+  useEffect(() => {
+    registerUnauthorizedHandler(() => {
+      if (!isDemoMode()) {
+        clearAuthSession();
+      }
+    });
+    return () => registerUnauthorizedHandler(null);
+  }, [clearAuthSession]);
 
   useEffect(() => {
     void refreshUser();
@@ -66,7 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (email: string, password: string) => {
     if (isDemoMode()) {
-      setDemoModeEnabled(false);
+      setDemoFlag(false);
     }
     const data = await apiRequest<{ token: string; user: UserProfile }>('/auth/login', {
       method: 'POST',
@@ -86,14 +111,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAdminDemoGrant(true);
     }
     disconnectTrackingSocket();
-    setDemoModeEnabled(true);
-    const demoUser = setDemoActiveRole(initialRole);
-    setUser(demoUser);
-    setLoading(false);
+    setDemoFlag(true);
+    setLoading(true);
+    void import('../services/demoEngine').then(({ setDemoModeEnabled, setDemoActiveRole }) => {
+      setDemoModeEnabled(true);
+      const demoUser = setDemoActiveRole(initialRole);
+      setUser(demoUser);
+      setLoading(false);
+    });
   };
 
   const exitDemoMode = () => {
-    setDemoModeEnabled(false);
+    setDemoFlag(false);
+    void import('../services/demoEngine').then(({ setDemoModeEnabled }) => {
+      setDemoModeEnabled(false);
+    });
     disconnectTrackingSocket();
     const token = getAuthToken();
     if (!token) {
@@ -114,7 +146,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const setSession = (token: string, nextUser: UserProfile) => {
-    setDemoModeEnabled(false);
+    setDemoFlag(false);
     setAuthToken(token);
     setAdminDemoGrant(isAdminAccount(nextUser));
     disconnectTrackingSocket();
@@ -122,15 +154,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
-    setDemoModeEnabled(false);
-    setAdminDemoGrant(false);
-    setAuthToken(null);
-    disconnectTrackingSocket();
-    setUser(null);
+    if (isDemoMode()) {
+      setDemoFlag(false);
+      void import('../services/demoEngine').then(({ setDemoModeEnabled }) => {
+        setDemoModeEnabled(false);
+      });
+    }
+    clearAuthSession();
   };
 
   const switchMode = async (mode: UserMode) => {
     if (isDemoMode()) {
+      const { setDemoActiveRole } = await import('../services/demoEngine');
       const nextDemoUser = setDemoActiveRole(mode);
       setUser(nextDemoUser);
       return;

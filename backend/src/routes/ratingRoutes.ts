@@ -37,11 +37,11 @@ router.post('/', requireAuth, async (req, res, next) => {
     }
 
     const row = bookingRes.rows[0];
-    if (row.booking_status !== 'COMPLETED' && row.trip_status !== 'COMPLETED') {
+    if (row.booking_status !== 'COMPLETED') {
       throw new AppError(
         400,
         'TRIP_NOT_COMPLETED',
-        'Ratings can only be submitted after the trip has been completed.'
+        'Ratings can only be submitted for completed rides you participated in.'
       );
     }
 

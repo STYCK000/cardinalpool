@@ -242,16 +242,16 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      <header className="hig-glass-bar sticky top-0 z-40">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:px-5 lg:px-8">
+      <header className="hig-glass-bar sticky top-0 z-[45]">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-1.5 px-3 sm:gap-2 sm:px-5 lg:px-8">
           <button
             type="button"
             onClick={() => onSelectTab('home')}
-            className="flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 rounded-xl pr-1 transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--hig-accent-ring)]"
+            className="flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl pr-1 transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--hig-accent-ring)] sm:gap-2"
             aria-label="CardiRide Home"
           >
             <BrandMark size="sm" />
-            <span className="font-display text-[17px] font-bold tracking-[-0.02em] text-hig-label">
+            <span className="font-display text-[16px] font-bold tracking-[-0.02em] text-hig-label sm:text-[17px]">
               CardiRide
             </span>
           </button>
@@ -284,7 +284,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </span>
                   )}
                   {badge === 'count' && (
-                    <span className="rounded-full bg-surface-3 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-slate-700">
+                    <span
+                      title={`${upcomingCount} upcoming ride${upcomingCount === 1 ? '' : 's'}`}
+                      aria-label={`${upcomingCount} upcoming ride${upcomingCount === 1 ? '' : 's'}`}
+                      className="rounded-full bg-surface-3 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-slate-700"
+                    >
                       {upcomingCount}
                     </span>
                   )}
@@ -299,13 +303,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           </nav>
 
           {/* Right Utility Controls (44px Apple HIG tap targets) */}
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             {demoEnabled && onOpenDemoControls && (
               <button
                 type="button"
                 onClick={onOpenDemoControls}
                 title="Interactive Demo Controls (Driver & Rider)"
-                className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-500/35 bg-amber-500/12 px-3 py-1.5 text-[12.5px] font-semibold text-amber-800 transition duration-150 hover:bg-amber-500/20 active:scale-[0.97] dark:text-[#FFD60A] sm:min-h-[40px]"
+                className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-amber-500/35 bg-amber-500/[0.12] px-2.5 py-1.5 text-[12px] font-semibold text-amber-800 transition duration-150 hover:bg-amber-500/20 active:scale-[0.97] dark:text-[#FFD60A] sm:min-h-[40px] sm:gap-1.5 sm:px-3 sm:text-[12.5px]"
               >
                 <FlaskConical className="h-3.5 w-3.5" />
                 <span>Demo</span>
@@ -316,7 +320,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={() => onSelectTab('wallet')}
               title="Ticket Balance"
-              className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--hig-separator)] bg-surface-2 px-3 py-1.5 text-[13px] font-semibold tabular-nums text-hig-label transition duration-150 hover:bg-surface-3 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--hig-accent-ring)] sm:min-h-[40px] sm:px-3.5"
+              className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[var(--hig-separator)] bg-surface-2 px-2.5 py-1.5 text-[13px] font-semibold tabular-nums text-hig-label transition duration-150 hover:bg-surface-3 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--hig-accent-ring)] sm:min-h-[40px] sm:gap-1.5 sm:px-3.5"
             >
               <Ticket className="h-3.5 w-3.5 text-hig-gold" strokeWidth={2.1} />
               {user.ticket_balance}
@@ -382,7 +386,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               {menuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-[20px] border border-[var(--hig-separator)] bg-hig-elevated p-1.5 shadow-hig-sheet animate-fade-in"
+                  className="absolute right-0 z-50 mt-2 max-h-[calc(100dvh-148px)] w-64 overflow-y-auto overscroll-contain rounded-[20px] border border-[var(--hig-separator)] bg-hig-elevated p-1.5 shadow-hig-sheet animate-fade-in sm:max-h-[calc(100dvh-84px)]"
                 >
                   <div className="border-b border-[var(--hig-separator)] px-3 py-2.5">
                     <div className="truncate text-[15px] font-semibold text-hig-label">{user.full_name}</div>

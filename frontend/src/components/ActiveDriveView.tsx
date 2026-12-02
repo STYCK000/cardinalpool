@@ -17,9 +17,11 @@ import {
   Play,
   Radio,
   Send,
+  ShieldAlert,
   Square,
   Star,
   UserCheck,
+  UserX,
   Users,
   Volume2,
   VolumeX,
@@ -48,6 +50,7 @@ import {
   stopIcon,
 } from './MapKit';
 import { SwipeToComplete } from './SwipeToComplete';
+import { RideSafetySheet } from './RideSafetySheet';
 import { TicketBadge } from './TicketBadge';
 import { Pill, SheetHandle, Spinner, btn } from './ui';
 import { TripChatMessage } from './TripChatPanel';
@@ -147,6 +150,7 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
   // Driver QoL controls (Wake Lock, Audio/Haptic, Wait Timer, Geofence Nudge)
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [wakeLocked, setWakeLocked] = useState(false);
+  const [safetyOpen, setSafetyOpen] = useState(false);
   const [waitTimerSeconds, setWaitTimerSeconds] = useState<number | null>(null);
   const [waitTimerStopId, setWaitTimerStopId] = useState<string | null>(null);
   const [proximityBanner, setProximityBanner] = useState<string | null>(null);
@@ -303,6 +307,12 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
       }
     };
 
+    const onReconnect = () => {
+      joinTripRoom(tripId);
+      void loadTripDetails();
+    };
+
+    socket.on('connect', onReconnect);
     socket.on('trip:locations_snapshot', onSnapshot);
     socket.on('location:broadcast', onLocation);
     socket.on('eta:update', onEta);
@@ -313,6 +323,7 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
 
     return () => {
       leaveTripRoom(tripId);
+      socket.off('connect', onReconnect);
       socket.off('trip:locations_snapshot', onSnapshot);
       socket.off('location:broadcast', onLocation);
       socket.off('eta:update', onEta);
@@ -322,6 +333,18 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
       socket.off('chat:message', onChatMessage);
     };
   }, [tripId, loadTripDetails, user?.id, soundEnabled]);
+
+  useEffect(() => {
+    if (!chatOpen && !pinSheetOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (pinSheetOpen) setPinSheetOpen(false);
+        else if (chatOpen) setChatOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [chatOpen, pinSheetOpen]);
 
   useEffect(() => {
     if (chatOpen) {
@@ -431,14 +454,26 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
       if (soundEnabled) {
         safeVibrate([30, 60, 30]);
       }
-      const timer = window.setTimeout(() => setProximityBanner(null), 6500);
-      return () => window.clearTimeout(timer);
+      if (proximityTimerRef.current) window.clearTimeout(proximityTimerRef.current);
+      proximityTimerRef.current = window.setTimeout(() => setProximityBanner(null), 6500);
     }
   }, [liveDriver?.lat, liveDriver?.lng, nextStop, trip, soundEnabled]);
 
+  const proximityTimerRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const lastGpsEmitRef = useRef<{ at: number; lat: number; lng: number } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (proximityTimerRef.current) window.clearTimeout(proximityTimerRef.current);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
   const showToast = (msg: string) => {
     setQuickToast(msg);
-    window.setTimeout(() => setQuickToast(null), 2600);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setQuickToast(null), 2600);
   };
 
   const toggleRealGps = () => {
@@ -447,6 +482,7 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
         navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;
       }
+      lastGpsEmitRef.current = null;
       setSharingGps(false);
       return;
     }
@@ -454,20 +490,50 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
       setActionErr('Geolocation is not supported on this device.');
       return;
     }
+    setActionErr(null);
     const socket = getTrackingSocket();
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
+        const now = Date.now();
+        const prev = lastGpsEmitRef.current;
+        const movedKm = prev
+          ? haversineKm(prev.lat, prev.lng, pos.coords.latitude, pos.coords.longitude)
+          : Infinity;
+        // Throttle live GPS broadcasts to every 4s or >= 25m movement to avoid mobile battery & server floods
+        if (prev && now - prev.at < 4000 && movedKm < 0.025) return;
+        lastGpsEmitRef.current = { at: now, lat: pos.coords.latitude, lng: pos.coords.longitude };
+
+        const rawSpeed = pos.coords.speed;
+        const safeSpeedKmh =
+          typeof rawSpeed === 'number' && Number.isFinite(rawSpeed) && rawSpeed >= 0
+            ? Math.round(rawSpeed * 3.6 * 10) / 10
+            : undefined;
+        const rawHeading = pos.coords.heading;
+        const safeHeading =
+          typeof rawHeading === 'number' && Number.isFinite(rawHeading) && rawHeading >= 0 && rawHeading <= 360
+            ? rawHeading
+            : undefined;
+
         socket.emit('location:update', {
           tripId,
           role: 'DRIVER',
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
-          heading: pos.coords.heading ?? undefined,
-          speedKmh: pos.coords.speed != null ? pos.coords.speed * 3.6 : undefined,
+          heading: safeHeading,
+          speedKmh: safeSpeedKmh,
         });
       },
       (err) => {
-        setActionErr(`GPS unavailable: ${err.message}`);
+        if (watchIdRef.current !== null && navigator.geolocation) {
+          navigator.geolocation.clearWatch(watchIdRef.current);
+          watchIdRef.current = null;
+        }
+        lastGpsEmitRef.current = null;
+        setActionErr(
+          err.code === 1
+            ? 'Location permission denied. Enable GPS access in your browser settings to broadcast live position.'
+            : `GPS unavailable: ${err.message}`
+        );
         setSharingGps(false);
       },
       { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 }
@@ -491,20 +557,42 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
     }
   };
 
-  const handleBoardAllAtNextStop = async () => {
-    if (ridersAtNextStop.length === 0) return;
-    setMarkingId('ALL');
+  const [confirmNoShowId, setConfirmNoShowId] = useState<string | null>(null);
+
+  const handleMarkNoShow = async (bookingId: string, riderName?: string) => {
+    setMarkingId(bookingId);
     setActionErr(null);
     try {
-      for (const b of ridersAtNextStop) {
-        await apiRequest(`/bookings/${b.id}/board`, { method: 'POST' });
-      }
-      safeVibrate(30);
-      showToast(`All ${ridersAtNextStop.length} riders boarded at ${nextStop?.label}`);
+      await apiRequest(`/bookings/${bookingId}/no-show`, { method: 'POST' });
+      setConfirmNoShowId(null);
+      safeVibrate(20);
+      showToast(`${riderName ? riderName.split(' ')[0] : 'Rider'} marked no-show`);
       await loadTripDetails();
     } catch (err) {
       setActionErr((err as Error).message);
     } finally {
+      setMarkingId(null);
+    }
+  };
+
+  const handleBoardAllAtNextStop = async () => {
+    if (ridersAtNextStop.length === 0) return;
+    setMarkingId('ALL');
+    setActionErr(null);
+    let boardedCount = 0;
+    try {
+      for (const b of ridersAtNextStop) {
+        await apiRequest(`/bookings/${b.id}/board`, { method: 'POST' });
+        boardedCount += 1;
+      }
+      safeVibrate(30);
+      showToast(`All ${ridersAtNextStop.length} riders boarded at ${nextStop?.label}`);
+    } catch (err) {
+      setActionErr((err as Error).message);
+    } finally {
+      if (boardedCount > 0) {
+        await loadTripDetails();
+      }
       setMarkingId(null);
     }
   };
@@ -794,7 +882,7 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
             <button
               type="button"
               onClick={toggleRealGps}
-              className={`hig-glass-sub pointer-events-auto inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold transition active:scale-[0.96] ${
+              className={`hig-glass-sub pointer-events-auto inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition active:scale-[0.96] ${
                 sharingGps
                   ? 'text-emerald-700 dark:text-[#30D158]'
                   : 'text-hig-label'
@@ -815,7 +903,7 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
                       void startDriveSim(trip.id);
                     }
                   }}
-                  className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-hig-label transition hover:bg-black/5 dark:hover:bg-white/10"
+                  className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-hig-label transition hover:bg-black/5 dark:hover:bg-white/10"
                 >
                   {simState.running && simState.tripId === trip.id ? (
                     <>
@@ -833,7 +921,7 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setSimSpeed(simState.speed === 1 ? 2 : 1)}
-                    className="mr-0.5 inline-flex min-h-[32px] cursor-pointer items-center rounded-full bg-hig-accent-tint px-2.5 font-mono text-[11px] font-bold text-hig-accent"
+                    className="mr-0.5 inline-flex min-h-[36px] cursor-pointer items-center rounded-full bg-hig-accent-tint px-2.5 font-mono text-[11px] font-bold text-hig-accent"
                   >
                     {simState.speed}×
                   </button>
@@ -850,7 +938,7 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
                   setFollowCar(true);
                   setRecenterSignal((n) => n + 1);
                 }}
-                className="hig-glass-sub pointer-events-auto inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-hig-label transition active:scale-[0.96]"
+                className="hig-glass-sub pointer-events-auto inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold text-hig-label transition active:scale-[0.96]"
               >
                 <Crosshair className="h-3.5 w-3.5 text-hig-accent" />
                 Re-center
@@ -862,7 +950,7 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
               onClick={() => setSoundEnabled((v) => !v)}
               aria-label={soundEnabled ? 'Mute driving haptics' : 'Unmute driving haptics'}
               title={wakeLocked ? 'Screen Wake Lock active' : 'Driving alerts'}
-              className="hig-glass-sub pointer-events-auto inline-flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-full text-hig-label transition active:scale-[0.95]"
+              className="hig-glass-sub pointer-events-auto inline-flex h-[44px] w-[44px] cursor-pointer items-center justify-center rounded-full text-hig-label transition active:scale-[0.95]"
             >
               {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-slate-400" />}
             </button>
@@ -879,7 +967,7 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
                   ? 'border border-rose-500/40 bg-rose-600 text-white'
                   : proximityBanner
                     ? 'border border-amber-400/50 bg-[#1C1C1E] text-[#FFD60A]'
-                    : 'border border-emerald-400/40 bg-emerald-700 text-white'
+                    : 'border border-emerald-400/40 bg-[#166534] text-white'
               }`}
             >
               {actionErr || proximityBanner || quickToast}
@@ -890,8 +978,18 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
 
       {/* Bottom Grab-Style Action Area (Floating Chat FAB + Thumb-Friendly Action Sheet) */}
       <div className="pointer-events-none relative z-20 mx-auto mt-auto flex w-full max-w-2xl flex-col gap-2.5 px-2.5 pb-[max(10px,env(safe-area-inset-bottom))] sm:px-4 sm:pb-4">
-        {/* Floating One-Tap Driver Chat Button perched cleanly above the sheet right edge */}
-        <div className="flex justify-end pr-1">
+        {/* Floating Safety Shield + One-Tap Driver Chat Buttons perched cleanly above the sheet */}
+        <div className="flex items-center justify-between px-1">
+          <button
+            type="button"
+            onClick={() => setSafetyOpen(true)}
+            aria-label="Open Ride Safety Toolkit"
+            className="hig-glass pointer-events-auto inline-flex h-[52px] cursor-pointer items-center gap-2 rounded-full px-4 font-semibold text-rose-700 transition active:scale-[0.95] dark:text-[#FF6961]"
+          >
+            <ShieldAlert className="h-5 w-5" strokeWidth={2.2} />
+            <span className="text-[14px]">Safety</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setChatOpen(true)}
@@ -1039,19 +1137,55 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={markingId !== null}
-                          onClick={() => handleMarkPickedUp(b.id, b.rider_name)}
-                          className="inline-flex min-h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#248A3D] px-5 text-[15px] font-bold text-white shadow-[0_6px_16px_rgba(36,138,61,0.32)] transition hover:bg-[#1E7634] active:scale-[0.98] disabled:opacity-50 dark:bg-[#30D158] dark:text-[#04240D]"
-                        >
-                          {markingId === b.id ? (
-                            <Spinner className="h-4 w-4" />
+                        <div className="flex min-w-0 items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={markingId !== null}
+                            onClick={() => handleMarkPickedUp(b.id, b.rider_name)}
+                            className="inline-flex min-h-[50px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-[#248A3D] px-4 text-[14px] font-bold text-white shadow-[0_6px_16px_rgba(36,138,61,0.32)] transition hover:bg-[#1E7634] active:scale-[0.98] disabled:opacity-50 dark:bg-[#30D158] dark:text-[#04240D] sm:px-5 sm:text-[15px]"
+                          >
+                            {markingId === b.id ? (
+                              <Spinner className="h-4 w-4 shrink-0" />
+                            ) : (
+                              <UserCheck className="h-5 w-5 shrink-0" />
+                            )}
+                            <span className="truncate">
+                              Mark {b.rider_name ? b.rider_name.split(' ')[0] : 'Rider'} Picked Up
+                            </span>
+                          </button>
+
+                          {confirmNoShowId === b.id ? (
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={markingId !== null}
+                                onClick={() => void handleMarkNoShow(b.id, b.rider_name)}
+                                className={`${btn('danger', 'sm')} min-h-[48px]`}
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmNoShowId(null)}
+                                className={`${btn('ghost', 'sm')} min-h-[48px]`}
+                              >
+                                Back
+                              </button>
+                            </div>
                           ) : (
-                            <UserCheck className="h-5 w-5" />
+                            <button
+                              type="button"
+                              disabled={markingId !== null}
+                              onClick={() => setConfirmNoShowId(b.id)}
+                              title="Mark passenger as no-show if they did not arrive at curbside"
+                              aria-label={`Mark ${b.rider_name || 'rider'} as no-show`}
+                              className="inline-flex min-h-[50px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--hig-separator)] bg-hig-elevated px-3.5 text-[13px] font-semibold text-slate-600 transition hover:border-rose-500/40 hover:text-rose-700 active:scale-[0.97] disabled:opacity-50"
+                            >
+                              <UserX className="h-4 w-4" />
+                              <span className="hidden sm:inline">No-Show</span>
+                            </button>
                           )}
-                          Mark {b.rider_name ? b.rider_name.split(' ')[0] : 'Rider'} Picked Up
-                        </button>
+                        </div>
                       </div>
                     ))}
 
@@ -1202,9 +1336,9 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
                       {passengers.map((b) => (
                         <div
                           key={b.id}
-                          className="hig-grouped-row flex items-center justify-between gap-3 px-3.5 py-3"
+                          className="hig-grouped-row flex min-w-0 items-center justify-between gap-2.5 px-3.5 py-3"
                         >
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5">
                               <span className="truncate text-[14px] font-semibold text-hig-label">
                                 {b.rider_name}
@@ -1339,15 +1473,16 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
                 e.preventDefault();
                 void sendChatText(chatDraft);
               }}
-              className="flex items-center gap-2 bg-hig-elevated p-4 pt-3"
+              className="flex items-center gap-2 bg-hig-elevated px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3"
             >
               <input
                 type="text"
                 maxLength={500}
+                aria-label="Message riders when parked"
                 value={chatDraft}
                 onChange={(e) => setChatDraft(e.target.value)}
                 placeholder="Type when parked…"
-                className="min-h-[48px] min-w-0 flex-1 rounded-full border border-[var(--hig-separator)] bg-surface-2 px-4 text-[15px] text-hig-label placeholder:text-slate-400 focus:border-hig-accent focus:outline-none focus:ring-2 focus:ring-[var(--hig-accent-ring)]"
+                className="min-h-[48px] min-w-0 flex-1 rounded-full border border-[var(--hig-separator)] bg-surface-2 px-4 text-[16px] text-hig-label placeholder:text-slate-400 focus:border-hig-accent focus:outline-none focus:ring-2 focus:ring-[var(--hig-accent-ring)] sm:text-[15px]"
               />
               <button
                 type="submit"
@@ -1401,7 +1536,7 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
               {pinError && (
                 <div
                   role="alert"
-                  className="rounded-[14px] border border-rose-500/35 bg-rose-50 px-3.5 py-2.5 text-[13px] font-medium text-rose-800 dark:bg-rose-500/15 dark:text-rose-200"
+                  className="rounded-[14px] border border-rose-500/35 bg-rose-50 px-3.5 py-2.5 text-[13px] font-medium text-rose-800 dark:bg-rose-500/15"
                 >
                   {pinError}
                 </div>
@@ -1504,6 +1639,15 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {trip && (
+        <RideSafetySheet
+          open={safetyOpen}
+          trip={trip}
+          etaText={`${currentLegEtaMin} min (${currentLegKm} km left)`}
+          onClose={() => setSafetyOpen(false)}
+        />
       )}
     </div>
   );

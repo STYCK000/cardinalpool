@@ -16,6 +16,11 @@ export const STARTING_TICKET_BALANCE = Number(
 );
 export const MIN_ADVANCE_BOOKING_HOURS = Number(process.env.MIN_ADVANCE_BOOKING_HOURS || 12);
 export const MIN_ADVANCE_BOOKING_MS = MIN_ADVANCE_BOOKING_HOURS * 60 * 60 * 1000;
+export const TRIP_START_EARLY_WINDOW_MINUTES = Math.max(
+  1,
+  Number(process.env.TRIP_START_EARLY_WINDOW_MINUTES || 20)
+);
+export const TRIP_START_EARLY_WINDOW_MS = TRIP_START_EARLY_WINDOW_MINUTES * 60 * 1000;
 
 const DEFAULT_ADMIN_EMAILS = ['brcdelacruz@mymail.mapua.edu.ph'];
 const EXTRA_ADMIN_EMAILS = (process.env.ADMIN_EMAILS || '')
@@ -33,11 +38,7 @@ export function isAdminUser(user: {
   university_role?: string | null;
 }): boolean {
   const email = user.email?.trim().toLowerCase();
-  return Boolean(
-    user.is_admin ||
-      user.university_role === 'FACULTY' ||
-      (email && ADMIN_EMAILS.includes(email))
-  );
+  return Boolean(user.is_admin || (email && ADMIN_EMAILS.includes(email)));
 }
 
 export const MAPUA_DEPARTMENTS = [

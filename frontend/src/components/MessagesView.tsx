@@ -10,6 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { TripDirection, TripStatus } from '../types';
+import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
 import { getTrackingSocket } from '../services/socket';
 import { formatDepartureCountdown } from '../config/tripPolicies';
@@ -64,6 +65,8 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
   onGoExplore,
   onPostTrip,
 }) => {
+  const { user } = useAuth();
+  const isDriverMode = user?.active_mode === 'DRIVER';
   const [threads, setThreads] = useState<ChatThreadItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -143,8 +146,12 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      {/* Header (collapses on mobile while viewing an active thread so composer stays clear of bottom dock) */}
+      <div
+        className={`${
+          mobileShowChat ? 'hidden lg:flex' : 'flex'
+        } flex-wrap items-end justify-between gap-4`}
+      >
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="font-display text-[28px] font-bold tracking-[-0.03em] text-slate-900 sm:text-[32px]">
@@ -170,7 +177,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setRoleFilter(tab.id)}
-                className={`rounded-full px-3.5 py-1 transition ${
+                className={`rounded-full px-3.5 py-1 tabular-nums transition ${
                   roleFilter === tab.id
                     ? 'bg-thumb text-slate-900 shadow-thumb'
                     : 'text-slate-500 hover:text-slate-900'
@@ -201,24 +208,27 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
           title="No trip conversations yet"
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <button type="button" onClick={onGoExplore} className={btn('primary', 'sm')}>
-                <Compass className="h-4 w-4" />
-                Explore rides
-              </button>
-              {canDrive && (
-                <button type="button" onClick={onPostTrip} className={btn('secondary', 'sm')}>
+              {isDriverMode ? (
+                <button type="button" onClick={onPostTrip} className={btn('primary', 'sm')}>
                   <Plus className="h-4 w-4" />
-                  Post a trip
+                  Post a Trip
+                </button>
+              ) : (
+                <button type="button" onClick={onGoExplore} className={btn('primary', 'sm')}>
+                  <Compass className="h-4 w-4" />
+                  Explore Rides
                 </button>
               )}
             </div>
           }
         >
-          Reserve a seat or post a carpool trip and your private group chat with the driver and fellow riders will appear here automatically.
+          {isDriverMode
+            ? 'Post a carpool trip and your private group chat with confirmed Mapúa riders will appear here automatically.'
+            : 'Reserve a seat on an upcoming carpool and your private chat with the driver and fellow riders will appear here automatically.'}
         </EmptyState>
       ) : (
         <div
-          className={`${cardCls} grid grid-cols-1 overflow-hidden lg:h-[min(680px,calc(100vh-14.5rem))] lg:min-h-[520px] lg:grid-cols-12`}
+          className={`${cardCls} grid grid-cols-1 overflow-hidden lg:h-[min(680px,calc(100dvh-14.5rem))] lg:min-h-[520px] lg:grid-cols-12`}
         >
           {/* Left Pane: Thread List */}
           <aside
@@ -236,7 +246,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search routes, stops, or driver..."
                   aria-label="Search trip conversations"
-                  className="w-full rounded-full border border-slate-200 bg-surface-2 py-2 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 transition focus:border-[#9E1B22] focus:outline-none focus:ring-2 focus:ring-[#9E1B22]/20"
+                  className="w-full rounded-full border border-slate-200 bg-surface-2 py-2 pl-10 pr-4 text-[16px] text-slate-900 placeholder:text-slate-400 transition focus:border-[#9E1B22] focus:outline-none focus:ring-2 focus:ring-[#9E1B22]/20 sm:text-sm"
                 />
               </div>
             </div>
@@ -320,7 +330,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
           {/* Right Pane: Full Conversation Workspace */}
           <section
             aria-label="Active conversation"
-            className={`min-h-[480px] flex-col lg:col-span-7 lg:min-h-0 ${
+            className={`h-[calc(100dvh-10.5rem)] min-h-[380px] flex-col lg:col-span-7 lg:h-auto lg:min-h-0 ${
               mobileShowChat ? 'flex' : 'hidden lg:flex'
             }`}
           >
@@ -333,7 +343,7 @@ export const MessagesView: React.FC<MessagesViewProps> = ({
                       type="button"
                       onClick={() => setMobileShowChat(false)}
                       aria-label="Back to conversations"
-                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-surface-2 text-slate-700 transition hover:bg-surface-3 lg:hidden"
+                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-surface-2 text-slate-700 transition hover:bg-surface-3 lg:hidden"
                     >
                       <ArrowLeft className="h-4 w-4" />
                     </button>

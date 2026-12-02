@@ -208,6 +208,9 @@ export const WalletDashboard: React.FC<{ refreshSignal?: number }> = ({ refreshS
               {wallet.ticketBalance}
             </div>
             <div className="mt-1 text-sm text-slate-500">Cardinal tickets</div>
+            <p className="mt-3 text-xs leading-relaxed text-slate-500">
+              Need more tickets? New Mapúa accounts start with 100 tickets — visit the Intramuros CardiRide Admin Desk for pilot top-ups.
+            </p>
           </div>
         </div>
 
@@ -235,7 +238,7 @@ export const WalletDashboard: React.FC<{ refreshSignal?: number }> = ({ refreshS
             <button
               type="button"
               onClick={() => setHistoryTab('ledger')}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold tabular-nums transition ${
                 historyTab === 'ledger'
                   ? 'bg-[#9E1B22] text-[#EDE8E0]'
                   : 'bg-surface-2 text-slate-600 hover:text-slate-900'
@@ -246,7 +249,7 @@ export const WalletDashboard: React.FC<{ refreshSignal?: number }> = ({ refreshS
             <button
               type="button"
               onClick={() => setHistoryTab('trips')}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold tabular-nums transition ${
                 historyTab === 'trips'
                   ? 'bg-[#9E1B22] text-[#EDE8E0]'
                   : 'bg-surface-2 text-slate-600 hover:text-slate-900'
@@ -600,7 +603,9 @@ export const WalletDashboard: React.FC<{ refreshSignal?: number }> = ({ refreshS
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="font-medium text-slate-900">
-                        {item.pickup_label} → Mapúa Intramuros
+                        {item.trip_direction === 'FROM_CAMPUS'
+                          ? `Mapúa Intramuros → ${item.destination_name || item.pickup_label}`
+                          : `${item.pickup_label} → Mapúa Intramuros`}
                       </div>
                       <div className="max-w-xs truncate text-[11px] text-slate-500">{item.pickup_address}</div>
                     </td>

@@ -5,17 +5,26 @@ import { MAPUA_INTRAMUROS_DESTINATION, MIN_ADVANCE_BOOKING_HOURS } from '../conf
 import { getTicketTierByDistance } from '../config/ticketTiers';
 import { requireAuth, requireDriverCapability } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
-import { evaluateTripEditWindow, validateAdvanceBookingWindow } from '../services/bookingRules';
-import { computeDrivingRoute, calculateDynamicEta } from '../services/etaService';
+import { pinVerifyLimiter } from '../middleware/rateLimit';
+import {
+  evaluateTripEditWindow,
+  validateAdvanceBookingWindow,
+  validateTripStartWindow,
+} from '../services/bookingRules';
+import { computeDrivingRoute, calculateDynamicEta, RouteResult } from '../services/etaService';
 import { suggestPickupPointsForRoute } from '../services/autoPickupService';
 import { applyTicketDelta } from '../services/ticketService';
 import { getIo } from '../sockets/trackingSocket';
+import { assertUuidParam } from '../utils/validation';
 
 const router = Router();
 
+const MAX_COMPLETION_PIN_ATTEMPTS = 5;
+const ALLOWED_TRIP_STATUSES = new Set(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED']);
+
 const pickupPointSchema = z.object({
-  label: z.string().min(2).max(150),
-  address: z.string().min(2).max(255),
+  label: z.string().trim().min(2).max(150),
+  address: z.string().trim().min(2).max(255),
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   estimatedOffsetMinutes: z.number().int().min(0).max(300).optional(),
@@ -23,20 +32,16 @@ const pickupPointSchema = z.object({
 
 const createTripSchema = z.object({
   tripDirection: z.enum(['TO_CAMPUS', 'FROM_CAMPUS']).default('TO_CAMPUS'),
-  originName: z.string().min(2).max(200).optional(),
+  originName: z.string().trim().min(2).max(200).optional(),
   originLat: z.number().min(-90).max(90).optional(),
   originLng: z.number().min(-180).max(180).optional(),
-  destinationName: z.string().min(2).max(200).optional(),
+  destinationName: z.string().trim().min(2).max(200).optional(),
   destinationLat: z.number().min(-90).max(90).optional(),
   destinationLng: z.number().min(-180).max(180).optional(),
   departureTime: z.string().datetime({ offset: true }),
   totalSeats: z.number().int().min(1).max(8),
-  ticketCost: z.number().int().min(1).max(500).optional(),
   notes: z.string().max(500).optional(),
-  pickupPoints: z
-    .array(pickupPointSchema)
-    .max(10)
-    .default([]),
+  pickupPoints: z.array(pickupPointSchema).max(10).default([]),
 });
 
 const completeTripSchema = z.object({
@@ -48,10 +53,10 @@ const editPickupPointSchema = pickupPointSchema.extend({
 });
 
 const updateTripSchema = z.object({
-  originName: z.string().min(2).max(200).optional(),
+  originName: z.string().trim().min(2).max(200).optional(),
   originLat: z.number().min(-90).max(90).optional(),
   originLng: z.number().min(-180).max(180).optional(),
-  destinationName: z.string().min(2).max(200).optional(),
+  destinationName: z.string().trim().min(2).max(200).optional(),
   destinationLat: z.number().min(-90).max(90).optional(),
   destinationLng: z.number().min(-180).max(180).optional(),
   totalSeats: z.number().int().min(1).max(8).optional(),
@@ -69,18 +74,37 @@ const suggestPickupsSchema = z.object({
   totalSeats: z.number().int().min(1).max(8).default(3),
 });
 
-async function notifyTripParticipants(tripId: string, driverId: string, event: string, payload: Record<string, unknown>) {
+async function notifyTripParticipants(
+  tripId: string,
+  driverId: string,
+  event: string,
+  payload: Record<string, unknown>,
+  extraUserIds: string[] = []
+) {
   const io = getIo();
   if (!io) return;
-  io.to(`trip:${tripId}`).emit(event, payload);
-  io.to(`user:${driverId}`).emit(event, payload);
+
   const ridersRes = await query<{ rider_id: string }>(
     `SELECT DISTINCT rider_id FROM bookings WHERE trip_id = $1 AND status IN ('CONFIRMED', 'BOARDED', 'COMPLETED', 'REFUNDED')`,
     [tripId]
   );
+
+  // Chain rooms in a single broadcast operator so connected clients receive exactly one event
+  let broadcast = io.to(`trip:${tripId}`).to(`user:${driverId}`);
+  const seen = new Set<string>([driverId]);
   for (const r of ridersRes.rows) {
-    io.to(`user:${r.rider_id}`).emit(event, payload);
+    if (!seen.has(r.rider_id)) {
+      seen.add(r.rider_id);
+      broadcast = broadcast.to(`user:${r.rider_id}`);
+    }
   }
+  for (const uid of extraUserIds) {
+    if (!seen.has(uid)) {
+      seen.add(uid);
+      broadcast = broadcast.to(`user:${uid}`);
+    }
+  }
+  broadcast.emit(event, payload);
 }
 
 router.post('/suggest-pickups', requireAuth, async (req, res, next) => {
@@ -111,6 +135,20 @@ router.post('/', requireAuth, requireDriverCapability, async (req, res, next) =>
     const departureDate = new Date(body.departureTime);
     const isFromCampus = body.tripDirection === 'FROM_CAMPUS';
 
+    // Validate seat capacity against registered vehicle
+    const vehicleRes = await query<{ vehicle_seat_capacity: number | null }>(
+      'SELECT vehicle_seat_capacity FROM users WHERE id = $1',
+      [req.user!.id]
+    );
+    const maxCap = Number(vehicleRes.rows[0]?.vehicle_seat_capacity ?? 8);
+    if (body.totalSeats > maxCap) {
+      throw new AppError(
+        400,
+        'SEATS_EXCEED_VEHICLE_CAPACITY',
+        `Your registered vehicle supports up to ${maxCap} passenger seat(s).`
+      );
+    }
+
     const windowCheck = validateAdvanceBookingWindow(departureDate);
     if (!windowCheck.allowed) {
       throw new AppError(
@@ -134,7 +172,7 @@ router.post('/', requireAuth, requireDriverCapability, async (req, res, next) =>
       originName = MAPUA_INTRAMUROS_DESTINATION.shortName;
       originLat = MAPUA_INTRAMUROS_DESTINATION.lat;
       originLng = MAPUA_INTRAMUROS_DESTINATION.lng;
-      destinationName = body.destinationName.trim();
+      destinationName = body.destinationName;
       destinationLat = body.destinationLat;
       destinationLng = body.destinationLng;
     } else {
@@ -144,7 +182,7 @@ router.post('/', requireAuth, requireDriverCapability, async (req, res, next) =>
       if (body.pickupPoints.length === 0) {
         throw new AppError(400, 'PICKUPS_REQUIRED', 'Please add at least one along-the-way pick-up point.');
       }
-      originName = body.originName.trim();
+      originName = body.originName;
       originLat = body.originLat;
       originLng = body.originLng;
       destinationName = MAPUA_INTRAMUROS_DESTINATION.name;
@@ -221,13 +259,13 @@ router.post('/', requireAuth, requireDriverCapability, async (req, res, next) =>
         const stop = finalStops[i];
         const stopRes = await client.query(
           `INSERT INTO pickup_points (
-             trip_id, label, address, lat, lng, sequence_order, estimated_offset_minutes
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7)
+             trip_id, label, address, lat, lng, sequence_order, estimated_offset_minutes, is_active
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
            RETURNING *`,
           [
             trip.id,
-            stop.label.trim(),
-            stop.address.trim(),
+            stop.label,
+            stop.address,
             stop.lat,
             stop.lng,
             i + 1,
@@ -248,19 +286,27 @@ router.post('/', requireAuth, requireDriverCapability, async (req, res, next) =>
 
 router.get('/', requireAuth, async (req, res, next) => {
   try {
-    const statusFilter = req.query.status as string | undefined;
+    const rawStatus = typeof req.query.status === 'string' ? req.query.status.trim().toUpperCase() : undefined;
+    if (rawStatus && !ALLOWED_TRIP_STATUSES.has(rawStatus)) {
+      throw new AppError(400, 'INVALID_STATUS_FILTER', 'Invalid trip status filter.');
+    }
+
     const mineOnly = req.query.mine === 'true';
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit || 60)));
 
     const conditions: string[] = [];
     const params: unknown[] = [req.user!.id];
 
-    if (statusFilter) {
-      params.push(statusFilter);
+    if (rawStatus) {
+      params.push(rawStatus);
       conditions.push(`t.status = $${params.length}`);
     } else if (mineOnly) {
       conditions.push(`t.status IN ('SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')`);
     } else {
-      conditions.push(`t.status IN ('SCHEDULED', 'IN_PROGRESS')`);
+      // Only show upcoming/active rides in Explore (hide stale unstarted trips > 90m past departure)
+      conditions.push(
+        `((t.status = 'SCHEDULED' AND t.departure_time > NOW() - INTERVAL '90 minutes') OR t.status = 'IN_PROGRESS')`
+      );
     }
 
     if (mineOnly) {
@@ -268,6 +314,7 @@ router.get('/', requireAuth, async (req, res, next) => {
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    params.push(limit);
 
     const tripsRes = await query(
       `SELECT t.*,
@@ -286,7 +333,7 @@ router.get('/', requireAuth, async (req, res, next) => {
                LIMIT 1) AS my_booking_status,
               COALESCE(
                 (SELECT json_agg(p ORDER BY p.sequence_order ASC)
-                 FROM pickup_points p WHERE p.trip_id = t.id),
+                 FROM pickup_points p WHERE p.trip_id = t.id AND p.is_active = TRUE),
                 '[]'::json
               ) AS pickup_points,
               CASE
@@ -333,7 +380,8 @@ router.get('/', requireAuth, async (req, res, next) => {
        FROM trips t
        JOIN users u ON u.id = t.driver_id
        ${whereClause}
-       ORDER BY t.departure_time ASC`,
+       ORDER BY t.departure_time ASC
+       LIMIT $${params.length}`,
       params
     );
 
@@ -356,13 +404,16 @@ router.get('/', requireAuth, async (req, res, next) => {
 
 router.get('/:id', requireAuth, async (req, res, next) => {
   try {
-    const tripId = req.params.id;
+    const tripId = assertUuidParam(req.params.id, 'trip ID');
     const tripRes = await query(
       `SELECT t.*,
               u.full_name AS driver_name,
               u.university_role AS driver_role,
               u.department AS driver_department,
-              u.vehicle_make, u.vehicle_model, u.vehicle_color, u.vehicle_plate_number
+              u.driver_verified,
+              u.vehicle_make, u.vehicle_model, u.vehicle_color, u.vehicle_plate_number,
+              (SELECT ROUND(AVG(r.stars)::numeric, 1)::float FROM trip_ratings r WHERE r.ratee_id = t.driver_id) AS driver_avg_rating,
+              (SELECT COUNT(*)::int FROM trip_ratings r WHERE r.ratee_id = t.driver_id) AS driver_rating_count
        FROM trips t
        JOIN users u ON u.id = t.driver_id
        WHERE t.id = $1`,
@@ -374,39 +425,65 @@ router.get('/:id', requireAuth, async (req, res, next) => {
     }
 
     const trip = tripRes.rows[0];
+    const isDriver = trip.driver_id === req.user!.id;
+    const isAdmin = req.user!.isAdmin;
 
-    const [pickupsRes, bookingsRes, locationsRes] = await Promise.all([
-      query('SELECT * FROM pickup_points WHERE trip_id = $1 ORDER BY sequence_order ASC', [tripId]),
-      query(
-        `SELECT b.id, b.trip_id, b.rider_id, b.pickup_point_id, b.seats_booked,
-                b.distance_km, b.ticket_color, b.tickets_escrowed, b.payout_php,
-                b.rider_confirmed, b.driver_redeemed, b.payout_request_id,
-                CASE WHEN b.rider_id = $2 THEN b.completion_pin ELSE NULL END AS completion_pin,
-                b.status, b.booked_at,
-                u.full_name AS rider_name,
-                u.university_role AS rider_role,
-                u.department AS rider_department,
-                u.university_id_number AS rider_university_id,
-                p.label AS pickup_label,
-                p.address AS pickup_address,
-                p.sequence_order AS pickup_sequence,
-                p.lat AS pickup_lat,
-                p.lng AS pickup_lng
-         FROM bookings b
-         JOIN users u ON u.id = b.rider_id
-         JOIN pickup_points p ON p.id = b.pickup_point_id
-         WHERE b.trip_id = $1 AND b.status IN ('CONFIRMED', 'BOARDED', 'COMPLETED')
-         ORDER BY p.sequence_order ASC, b.booked_at ASC`,
-        [tripId, req.user!.id]
-      ),
-      query(
-        `SELECT l.*, u.full_name
-         FROM live_locations l
-         JOIN users u ON u.id = l.user_id
-         WHERE l.trip_id = $1`,
-        [tripId]
-      ),
-    ]);
+    const myBookingCheck = await query<{ id: string }>(
+      `SELECT id FROM bookings
+       WHERE trip_id = $1 AND rider_id = $2 AND status IN ('CONFIRMED', 'BOARDED', 'COMPLETED')
+       LIMIT 1`,
+      [tripId, req.user!.id]
+    );
+    const isParticipant = isDriver || isAdmin || (myBookingCheck.rowCount ?? 0) > 0;
+
+    const pickupsRes = await query(
+      'SELECT * FROM pickup_points WHERE trip_id = $1 AND is_active = TRUE ORDER BY sequence_order ASC',
+      [tripId]
+    );
+
+    // Protect student PII (university IDs, pickup stops) and real-time GPS strictly for confirmed participants
+    let bookingsRows: any[] = [];
+    let locationsRows: any[] = [];
+
+    if (isParticipant) {
+      const [bookingsRes, locationsRes] = await Promise.all([
+        query(
+          `SELECT b.id, b.trip_id, b.rider_id, b.pickup_point_id, b.seats_booked,
+                  b.distance_km, b.ticket_color, b.tickets_escrowed, b.payout_php,
+                  b.rider_confirmed, b.driver_redeemed, b.payout_request_id,
+                  CASE WHEN b.rider_id = $2 THEN b.completion_pin ELSE NULL END AS completion_pin,
+                  b.status, b.booked_at,
+                  u.full_name AS rider_name,
+                  u.university_role AS rider_role,
+                  u.department AS rider_department,
+                  CASE WHEN $3::boolean THEN u.university_id_number ELSE NULL END AS rider_university_id,
+                  (SELECT ROUND(AVG(rr.stars)::numeric, 1)::float FROM trip_ratings rr WHERE rr.ratee_id = b.rider_id) AS rider_avg_rating,
+                  (SELECT COUNT(*)::int FROM trip_ratings rr WHERE rr.ratee_id = b.rider_id) AS rider_rating_count,
+                  EXISTS(SELECT 1 FROM trip_ratings dr WHERE dr.booking_id = b.id AND dr.rater_id = $4) AS driver_has_rated,
+                  (SELECT dr.stars FROM trip_ratings dr WHERE dr.booking_id = b.id AND dr.rater_id = $4 LIMIT 1) AS driver_rating_stars,
+                  p.label AS pickup_label,
+                  p.address AS pickup_address,
+                  p.sequence_order AS pickup_sequence,
+                  p.lat AS pickup_lat,
+                  p.lng AS pickup_lng
+           FROM bookings b
+           JOIN users u ON u.id = b.rider_id
+           JOIN pickup_points p ON p.id = b.pickup_point_id
+           WHERE b.trip_id = $1 AND b.status IN ('CONFIRMED', 'BOARDED', 'COMPLETED')
+           ORDER BY p.sequence_order ASC, b.booked_at ASC`,
+          [tripId, req.user!.id, isDriver || isAdmin, trip.driver_id]
+        ),
+        query(
+          `SELECT l.*, u.full_name
+           FROM live_locations l
+           JOIN users u ON u.id = l.user_id
+           WHERE l.trip_id = $1`,
+          [tripId]
+        ),
+      ]);
+      bookingsRows = bookingsRes.rows;
+      locationsRows = locationsRes.rows;
+    }
 
     let routeGeojson = trip.route_geojson;
     if (!routeGeojson) {
@@ -419,12 +496,12 @@ router.get('/:id', requireAuth, async (req, res, next) => {
       routeGeojson = computed.geojson;
     }
 
-    const driverLoc = locationsRes.rows.find((l) => l.role === 'DRIVER');
+    const driverLoc = locationsRows.find((l) => l.role === 'DRIVER');
     const driverPos = driverLoc
       ? { lat: driverLoc.lat, lng: driverLoc.lng }
       : { lat: trip.origin_lat, lng: trip.origin_lng };
 
-    const myBooking = bookingsRes.rows.find((b) => b.rider_id === req.user!.id);
+    const myBooking = bookingsRows.find((b) => b.rider_id === req.user!.id);
     const pickupPos = myBooking
       ? { lat: myBooking.pickup_lat, lng: myBooking.pickup_lng }
       : pickupsRes.rows[0]
@@ -443,8 +520,8 @@ router.get('/:id', requireAuth, async (req, res, next) => {
         ...trip,
         route_geojson: routeGeojson,
         pickup_points: pickupsRes.rows,
-        bookings: bookingsRes.rows,
-        live_locations: locationsRes.rows,
+        bookings: bookingsRows,
+        live_locations: locationsRows,
         eta,
       },
     });
@@ -455,19 +532,52 @@ router.get('/:id', requireAuth, async (req, res, next) => {
 
 router.post('/:id/start', requireAuth, async (req, res, next) => {
   try {
-    const result = await query(
-      `UPDATE trips
-       SET status = 'IN_PROGRESS'
-       WHERE id = $1 AND driver_id = $2 AND status = 'SCHEDULED'
-       RETURNING *`,
-      [req.params.id, req.user!.id]
-    );
+    const tripId = assertUuidParam(req.params.id, 'trip ID');
 
-    if (result.rowCount === 0) {
-      throw new AppError(400, 'CANNOT_START_TRIP', 'Trip not found, not owned by you, or already started.');
-    }
+    const startedTrip = await withTransaction(async (client) => {
+      const existingRes = await client.query<{
+        id: string;
+        driver_id: string;
+        status: string;
+        departure_time: string;
+      }>(
+        `SELECT id, driver_id, status, departure_time
+         FROM trips
+         WHERE id = $1 AND driver_id = $2
+         FOR UPDATE`,
+        [tripId, req.user!.id]
+      );
 
-    const startedTrip = result.rows[0];
+      if (existingRes.rowCount === 0) {
+        throw new AppError(404, 'TRIP_NOT_FOUND', 'Trip not found or not owned by you.');
+      }
+
+      const existing = existingRes.rows[0];
+      if (existing.status !== 'SCHEDULED') {
+        throw new AppError(400, 'CANNOT_START_TRIP', 'This trip has already started or ended.');
+      }
+
+      const startWindow = validateTripStartWindow(existing.departure_time);
+      if (!startWindow.allowed) {
+        throw new AppError(
+          400,
+          'TRIP_START_TOO_EARLY',
+          startWindow.reason ||
+            `Trips can only be started within ${startWindow.earlyWindowMinutes} minutes before scheduled departure.`
+        );
+      }
+
+      const result = await client.query(
+        `UPDATE trips
+         SET status = 'IN_PROGRESS'
+         WHERE id = $1 AND driver_id = $2 AND status = 'SCHEDULED'
+         RETURNING *`,
+        [tripId, req.user!.id]
+      );
+
+      return result.rows[0];
+    });
+
     await notifyTripParticipants(startedTrip.id, startedTrip.driver_id, 'trip:status', {
       tripId: startedTrip.id,
       status: startedTrip.status,
@@ -482,11 +592,57 @@ router.post('/:id/start', requireAuth, async (req, res, next) => {
 
 router.patch('/:id', requireAuth, async (req, res, next) => {
   try {
+    const tripId = assertUuidParam(req.params.id, 'trip ID');
     const body = updateTripSchema.parse(req.body || {});
+
+    // Pre-read trip coordinates to compute OSRM route OUTSIDE the PostgreSQL FOR UPDATE lock
+    let precomputedRoute: RouteResult | null = null;
+    if (
+      body.pickupPoints !== undefined ||
+      body.originLat !== undefined ||
+      body.originLng !== undefined ||
+      body.destinationLat !== undefined ||
+      body.destinationLng !== undefined
+    ) {
+      const preTripRes = await query<{
+        trip_direction: string;
+        origin_lat: number;
+        origin_lng: number;
+        destination_lat: number;
+        destination_lng: number;
+      }>(
+        'SELECT trip_direction, origin_lat, origin_lng, destination_lat, destination_lng FROM trips WHERE id = $1 AND driver_id = $2',
+        [tripId, req.user!.id]
+      );
+      if (preTripRes.rows[0]) {
+        const pt = preTripRes.rows[0];
+        const isFromCampusPre = pt.trip_direction === 'FROM_CAMPUS';
+        const preStops =
+          body.pickupPoints?.map((s) => ({ lat: s.lat, lng: s.lng })) ??
+          (
+            await query<{ lat: number; lng: number }>(
+              'SELECT lat, lng FROM pickup_points WHERE trip_id = $1 AND is_active = TRUE ORDER BY sequence_order ASC',
+              [tripId]
+            )
+          ).rows.map((r) => ({ lat: Number(r.lat), lng: Number(r.lng) }));
+
+        const startLat = isFromCampusPre ? Number(pt.origin_lat) : (body.originLat ?? Number(pt.origin_lat));
+        const startLng = isFromCampusPre ? Number(pt.origin_lng) : (body.originLng ?? Number(pt.origin_lng));
+        const endLat = isFromCampusPre ? (body.destinationLat ?? Number(pt.destination_lat)) : Number(pt.destination_lat);
+        const endLng = isFromCampusPre ? (body.destinationLng ?? Number(pt.destination_lng)) : Number(pt.destination_lng);
+
+        precomputedRoute = await computeDrivingRoute([
+          { lat: startLat, lng: startLng },
+          ...preStops,
+          { lat: endLat, lng: endLng },
+        ]);
+      }
+    }
+
     const outcome = await withTransaction(async (client) => {
       const tripRes = await client.query(
         `SELECT * FROM trips WHERE id = $1 AND driver_id = $2 FOR UPDATE`,
-        [req.params.id, req.user!.id]
+        [tripId, req.user!.id]
       );
       if (tripRes.rowCount === 0) {
         throw new AppError(404, 'TRIP_NOT_FOUND', 'Trip not found or you are not the driver.');
@@ -506,7 +662,12 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
         lng: number;
         sequence_order: number;
         estimated_offset_minutes: number;
-      }>(`SELECT * FROM pickup_points WHERE trip_id = $1 ORDER BY sequence_order ASC`, [trip.id]);
+      }>(
+        `SELECT * FROM pickup_points
+         WHERE trip_id = $1 AND is_active = TRUE
+         ORDER BY sequence_order ASC`,
+        [trip.id]
+      );
       const existingStops = existingStopsRes.rows;
 
       const activeBookingsRes = await client.query<{
@@ -529,12 +690,12 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
       const isFromCampus = trip.trip_direction === 'FROM_CAMPUS';
       const originChanged =
         !isFromCampus &&
-        ((body.originName !== undefined && body.originName.trim() !== trip.origin_name) ||
+        ((body.originName !== undefined && body.originName !== trip.origin_name) ||
           (body.originLat !== undefined && Math.abs(body.originLat - Number(trip.origin_lat)) > 1e-5) ||
           (body.originLng !== undefined && Math.abs(body.originLng - Number(trip.origin_lng)) > 1e-5));
       const destinationChanged =
         isFromCampus &&
-        ((body.destinationName !== undefined && body.destinationName.trim() !== trip.destination_name) ||
+        ((body.destinationName !== undefined && body.destinationName !== trip.destination_name) ||
           (body.destinationLat !== undefined && Math.abs(body.destinationLat - Number(trip.destination_lat)) > 1e-5) ||
           (body.destinationLng !== undefined && Math.abs(body.destinationLng - Number(trip.destination_lng)) > 1e-5));
       const endpointChanged = originChanged || destinationChanged;
@@ -544,7 +705,21 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
       const departureChanged =
         body.departureTime !== undefined && Math.abs(nextDepDate.getTime() - oldDepMs) >= 60 * 1000;
 
-      const stopsChanged = body.pickupPoints !== undefined;
+      // Detect whether incoming pickupPoints actually differs from existingStops
+      const stopsChanged =
+        body.pickupPoints !== undefined &&
+        (body.pickupPoints.length !== existingStops.length ||
+          body.pickupPoints.some((incoming, idx) => {
+            const cur = existingStops[idx];
+            if (!cur) return true;
+            return (
+              incoming.id !== cur.id ||
+              incoming.label !== cur.label ||
+              incoming.address !== cur.address ||
+              Math.abs(incoming.lat - Number(cur.lat)) > 1e-5 ||
+              Math.abs(incoming.lng - Number(cur.lng)) > 1e-5
+            );
+          }));
 
       if (editWindow.phase === 'PRE_DEPARTURE_LOCK') {
         if (endpointChanged || departureChanged || stopsChanged) {
@@ -596,9 +771,8 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
 
       let refundedBookingsCount = 0;
       const refundedRiderIds: string[] = [];
-      let nextStopsForRoute = existingStops.map((s) => ({ lat: Number(s.lat), lng: Number(s.lng) }));
 
-      if (body.pickupPoints) {
+      if (body.pickupPoints && stopsChanged) {
         const incomingById = new Map(
           body.pickupPoints.filter((p) => p.id).map((p) => [p.id as string, p])
         );
@@ -613,7 +787,6 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
                 `Cannot remove "${removed.label}" within 8 hours of departure because a rider is booked there.`
               );
             }
-            // FULL_EDIT (>= 8h): auto-refund riders at the removed stop 100%
             const affected = activeBookings.filter((b) => b.pickup_point_id === removed.id);
             for (const b of affected) {
               await client.query(
@@ -640,7 +813,13 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
               refundedRiderIds.push(b.rider_id);
             }
           }
-          await client.query(`DELETE FROM pickup_points WHERE id = $1 AND trip_id = $2`, [removed.id, trip.id]);
+          // Soft-archive removed stop instead of hard DELETE so historical/refunded booking FKs never throw 500
+          await client.query(
+            `UPDATE pickup_points
+             SET is_active = FALSE, sequence_order = sequence_order + 50000
+             WHERE id = $1 AND trip_id = $2`,
+            [removed.id, trip.id]
+          );
         }
 
         // Check booked stops weren't moved during PROTECTED_ADJUSTMENTS
@@ -650,7 +829,7 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
             const incoming = incomingById.get(existing.id);
             if (!incoming) continue;
             const moved =
-              incoming.label.trim() !== existing.label ||
+              incoming.label !== existing.label ||
               Math.abs(incoming.lat - Number(existing.lat)) > 1e-4 ||
               Math.abs(incoming.lng - Number(existing.lng)) > 1e-4;
             if (moved) {
@@ -663,31 +842,36 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
           }
         }
 
-        // Upsert remaining / new stops with updated sequence_order
-        nextStopsForRoute = [];
+        // Shift remaining active stop sequences temporarily (+10000) so reordering/prepending never violates UNIQUE
+        await client.query(
+          `UPDATE pickup_points
+           SET sequence_order = sequence_order + 10000
+           WHERE trip_id = $1 AND is_active = TRUE`,
+          [trip.id]
+        );
+
         for (let i = 0; i < body.pickupPoints.length; i++) {
           const stop = body.pickupPoints[i];
           const offset = stop.estimatedOffsetMinutes ?? (i + 1) * 10;
           if (stop.id && existingStops.some((e) => e.id === stop.id)) {
             await client.query(
               `UPDATE pickup_points
-               SET label = $1, address = $2, lat = $3, lng = $4, sequence_order = $5, estimated_offset_minutes = $6
+               SET label = $1, address = $2, lat = $3, lng = $4, sequence_order = $5,
+                   estimated_offset_minutes = $6, is_active = TRUE
                WHERE id = $7 AND trip_id = $8`,
-              [stop.label.trim(), stop.address.trim(), stop.lat, stop.lng, i + 1, offset, stop.id, trip.id]
+              [stop.label, stop.address, stop.lat, stop.lng, i + 1, offset, stop.id, trip.id]
             );
           } else {
             await client.query(
               `INSERT INTO pickup_points (
-                 trip_id, label, address, lat, lng, sequence_order, estimated_offset_minutes
-               ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-              [trip.id, stop.label.trim(), stop.address.trim(), stop.lat, stop.lng, i + 1, offset]
+                 trip_id, label, address, lat, lng, sequence_order, estimated_offset_minutes, is_active
+               ) VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)`,
+              [trip.id, stop.label, stop.address, stop.lat, stop.lng, i + 1, offset]
             );
           }
-          nextStopsForRoute.push({ lat: stop.lat, lng: stop.lng });
         }
       }
 
-      // Recalculate remaining booked seats after any removed-stop auto-refunds
       const remainingBookingsRes = await client.query<{ seats_booked: number }>(
         `SELECT COALESCE(SUM(seats_booked), 0)::int AS seats_booked
          FROM bookings
@@ -705,10 +889,10 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
         );
       }
 
-      const nextOriginName = isFromCampus ? trip.origin_name : (body.originName?.trim() ?? trip.origin_name);
+      const nextOriginName = isFromCampus ? trip.origin_name : (body.originName ?? trip.origin_name);
       const nextOriginLat = isFromCampus ? Number(trip.origin_lat) : (body.originLat ?? Number(trip.origin_lat));
       const nextOriginLng = isFromCampus ? Number(trip.origin_lng) : (body.originLng ?? Number(trip.origin_lng));
-      const nextDestName = isFromCampus ? (body.destinationName?.trim() ?? trip.destination_name) : trip.destination_name;
+      const nextDestName = isFromCampus ? (body.destinationName ?? trip.destination_name) : trip.destination_name;
       const nextDestLat = isFromCampus ? (body.destinationLat ?? Number(trip.destination_lat)) : Number(trip.destination_lat);
       const nextDestLng = isFromCampus ? (body.destinationLng ?? Number(trip.destination_lng)) : Number(trip.destination_lng);
       const nextAvailable = nextTotalSeats - remainingBookedSeats;
@@ -721,15 +905,9 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
       let nextTicketCost = trip.ticket_cost;
       let nextPayoutPhp = trip.payout_php;
 
-      if (endpointChanged || stopsChanged) {
-        const waypoints = [
-          { lat: nextOriginLat, lng: nextOriginLng },
-          ...nextStopsForRoute,
-          { lat: nextDestLat, lng: nextDestLng },
-        ];
-        const route = await computeDrivingRoute(waypoints);
-        nextDistanceKm = Number((route.distanceMeters / 1000).toFixed(2));
-        nextRouteGeojson = route.geojson;
+      if ((endpointChanged || stopsChanged) && precomputedRoute) {
+        nextDistanceKm = Number((precomputedRoute.distanceMeters / 1000).toFixed(2));
+        nextRouteGeojson = precomputedRoute.geojson;
         if (remainingBookedSeats === 0) {
           const tier = getTicketTierByDistance(nextDistanceKm);
           nextTicketColor = tier.color;
@@ -792,24 +970,19 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
       };
     });
 
-    await notifyTripParticipants(outcome.trip.id, outcome.trip.driver_id, 'trip:updated', {
-      tripId: outcome.trip.id,
-      originName: outcome.trip.origin_name,
-      departureTime: outcome.trip.departure_time,
-      scheduleUpdated: outcome.materialChangeForRiders,
-      refundedCount: outcome.refundedBookingsCount,
-    });
-
-    const io = getIo();
-    if (io) {
-      for (const riderId of outcome.refundedRiderIds) {
-        io.to(`user:${riderId}`).emit('trip:updated', {
-          tripId: outcome.trip.id,
-          originName: outcome.trip.origin_name,
-          refundedByStopRemoval: true,
-        });
-      }
-    }
+    await notifyTripParticipants(
+      outcome.trip.id,
+      outcome.trip.driver_id,
+      'trip:updated',
+      {
+        tripId: outcome.trip.id,
+        originName: outcome.trip.origin_name,
+        departureTime: outcome.trip.departure_time,
+        scheduleUpdated: outcome.materialChangeForRiders,
+        refundedCount: outcome.refundedBookingsCount,
+      },
+      outcome.refundedRiderIds
+    );
 
     const extraMsg =
       outcome.refundedBookingsCount > 0
@@ -829,15 +1002,16 @@ router.patch('/:id', requireAuth, async (req, res, next) => {
   }
 });
 
-router.post('/:id/complete', requireAuth, async (req, res, next) => {
+router.post('/:id/complete', requireAuth, pinVerifyLimiter, async (req, res, next) => {
   try {
+    const tripId = assertUuidParam(req.params.id, 'trip ID');
     const body = completeTripSchema.parse(req.body || {});
     const submittedPins = body.pins ?? {};
 
     const summary = await withTransaction(async (client) => {
       const tripRes = await client.query(
         'SELECT * FROM trips WHERE id = $1 AND driver_id = $2 FOR UPDATE',
-        [req.params.id, req.user!.id]
+        [tripId, req.user!.id]
       );
 
       if (tripRes.rowCount === 0) {
@@ -851,10 +1025,18 @@ router.post('/:id/complete', requireAuth, async (req, res, next) => {
       if (trip.status === 'CANCELLED') {
         throw new AppError(400, 'TRIP_CANCELLED', 'Cannot complete a cancelled trip.');
       }
+      if (trip.status !== 'IN_PROGRESS') {
+        throw new AppError(
+          400,
+          'TRIP_NOT_STARTED',
+          'Start the live trip first before completing it and claiming held tickets.'
+        );
+      }
 
       const bookingsRes = await client.query(
         `SELECT b.id, b.rider_id, b.tickets_escrowed, b.ticket_color, b.distance_km,
-                b.completion_pin, b.rider_confirmed, u.full_name AS rider_name
+                b.completion_pin, COALESCE(b.pin_attempts, 0) AS pin_attempts,
+                b.rider_confirmed, u.full_name AS rider_name
          FROM bookings b
          JOIN users u ON u.id = b.rider_id
          WHERE b.trip_id = $1 AND b.status IN ('CONFIRMED', 'BOARDED')
@@ -862,10 +1044,25 @@ router.post('/:id/complete', requireAuth, async (req, res, next) => {
         [trip.id]
       );
 
+      // Verify all active riders confirmed or matched PIN (with per-booking brute-force lockout)
       for (const booking of bookingsRes.rows) {
         if (!booking.rider_confirmed) {
+          if (Number(booking.pin_attempts) >= MAX_COMPLETION_PIN_ATTEMPTS) {
+            throw new AppError(
+              429,
+              'PIN_ATTEMPTS_EXCEEDED',
+              `Too many incorrect PIN attempts for ${booking.rider_name}. Please ask ${booking.rider_name} to tap "Confirm arrival" in their app.`
+            );
+          }
           const pin = String(submittedPins[booking.id] || '').trim();
           if (!booking.completion_pin || pin !== booking.completion_pin) {
+            if (pin.length > 0) {
+              // Persist failed attempt outside rollback by incrementing via standalone pool query
+              await query(
+                `UPDATE bookings SET pin_attempts = COALESCE(pin_attempts, 0) + 1 WHERE id = $1`,
+                [booking.id]
+              );
+            }
             throw new AppError(
               400,
               'COMPLETION_CONFIRMATION_REQUIRED',
@@ -875,8 +1072,14 @@ router.post('/:id/complete', requireAuth, async (req, res, next) => {
         }
       }
 
+      const driverBalRes = await client.query<{ ticket_balance: number }>(
+        'SELECT ticket_balance FROM users WHERE id = $1',
+        [trip.driver_id]
+      );
       let totalTicketsPaid = 0;
-      let driverBalanceAfter = 0;
+      let driverBalanceAfter = Number(driverBalRes.rows[0]?.ticket_balance ?? 0);
+      const isFromCampus = trip.trip_direction === 'FROM_CAMPUS';
+      const destinationLabel = isFromCampus ? trip.destination_name : 'Mapúa Intramuros';
 
       for (const booking of bookingsRes.rows) {
         await client.query(
@@ -892,7 +1095,7 @@ router.post('/:id/complete', requireAuth, async (req, res, next) => {
           txType: 'TRIP_PAYOUT',
           ticketColor: booking.ticket_color,
           delta: booking.tickets_escrowed,
-          description: `Trip payout (${booking.ticket_color} Ticket, ${Number(booking.distance_km || 0).toFixed(1)} km) from ${booking.rider_name} to Mapúa Intramuros`,
+          description: `Trip payout (${booking.ticket_color} Ticket, ${Number(booking.distance_km || 0).toFixed(1)} km) from ${booking.rider_name} → ${destinationLabel}`,
         });
 
         totalTicketsPaid += booking.tickets_escrowed;
@@ -909,6 +1112,7 @@ router.post('/:id/complete', requireAuth, async (req, res, next) => {
         completedBookingsCount: bookingsRes.rowCount ?? 0,
         totalTicketsPaid,
         driverBalanceAfter,
+        destinationLabel,
       };
     });
 
@@ -919,8 +1123,11 @@ router.post('/:id/complete', requireAuth, async (req, res, next) => {
     });
 
     res.json({
-      message: `Trip completed at Mapúa Intramuros! ${summary.totalTicketsPaid} Cardinal Tickets transferred to your wallet.`,
-      ...summary,
+      message: `Trip completed at ${summary.destinationLabel}! ${summary.totalTicketsPaid} Cardinal Tickets transferred to your wallet.`,
+      trip: summary.trip,
+      completedBookingsCount: summary.completedBookingsCount,
+      totalTicketsPaid: summary.totalTicketsPaid,
+      driverBalanceAfter: summary.driverBalanceAfter,
     });
   } catch (err) {
     next(err);
@@ -929,41 +1136,55 @@ router.post('/:id/complete', requireAuth, async (req, res, next) => {
 
 router.post('/:id/cancel', requireAuth, async (req, res, next) => {
   try {
+    const tripId = assertUuidParam(req.params.id, 'trip ID');
+
     const result = await withTransaction(async (client) => {
       const tripRes = await client.query(
         `SELECT * FROM trips WHERE id = $1 AND driver_id = $2 AND status = 'SCHEDULED' FOR UPDATE`,
-        [req.params.id, req.user!.id]
+        [tripId, req.user!.id]
       );
 
       if (tripRes.rowCount === 0) {
         throw new AppError(400, 'CANNOT_CANCEL_TRIP', 'Scheduled trip not found or already in progress.');
       }
 
+      const trip = tripRes.rows[0];
       const bookingsRes = await client.query(
         `SELECT id, rider_id, tickets_escrowed, ticket_color
          FROM bookings
          WHERE trip_id = $1 AND status IN ('CONFIRMED', 'BOARDED')
          FOR UPDATE`,
-        [req.params.id]
+        [tripId]
       );
 
+      const destLabel = trip.trip_direction === 'FROM_CAMPUS' ? trip.destination_name : 'Mapúa Intramuros';
+
       for (const b of bookingsRes.rows) {
-        await client.query(`UPDATE bookings SET status = 'REFUNDED' WHERE id = $1`, [b.id]);
+        await client.query(
+          `UPDATE bookings
+           SET status = 'REFUNDED',
+               cancellation_reason = 'Driver cancelled scheduled trip',
+               cancelled_at = NOW(),
+               refunded_tickets = $2,
+               driver_compensation_tickets = 0
+           WHERE id = $1`,
+          [b.id, b.tickets_escrowed]
+        );
         await applyTicketDelta(client, {
           userId: b.rider_id,
           counterpartyId: req.user!.id,
-          tripId: req.params.id,
+          tripId,
           bookingId: b.id,
           txType: 'BOOKING_REFUND',
           ticketColor: b.ticket_color,
           delta: b.tickets_escrowed,
-          description: 'Automatic ticket refund — driver cancelled scheduled trip to Mapúa Intramuros',
+          description: `Automatic 100% ticket refund — driver cancelled scheduled trip to ${destLabel}`,
         });
       }
 
       const cancelled = await client.query(
         `UPDATE trips SET status = 'CANCELLED' WHERE id = $1 RETURNING *`,
-        [req.params.id]
+        [tripId]
       );
 
       return { trip: cancelled.rows[0], refundedBookings: bookingsRes.rowCount ?? 0 };

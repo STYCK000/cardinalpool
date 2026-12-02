@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { HelpCircle, Ticket } from 'lucide-react';
 import { TICKET_TIERS, TicketColor, getTicketTierByColor } from '../config/ticketTiers';
 
@@ -27,21 +27,56 @@ export const TicketBadge: React.FC<{
 
 export const TicketTierLegend: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
   const [open, setOpen] = useState(false);
+  const [alignLeft, setAlignLeft] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    if (containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      setAlignLeft(rect.right < 300 && window.innerWidth - rect.left >= 260);
+    }
+    const onPointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
 
   if (compact) {
     return (
-      <div className="relative inline-block">
+      <div ref={containerRef} className="relative inline-block">
         <button
           type="button"
+          aria-expanded={open}
+          aria-haspopup="dialog"
           onClick={() => setOpen((v) => !v)}
-          className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-full border border-[var(--hig-separator)] bg-surface-2 px-3 py-1 text-[12px] font-medium text-slate-600 transition hover:bg-surface-3 hover:text-hig-label"
+          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full border border-[var(--hig-separator)] bg-surface-2 px-3 py-1 text-[12px] font-medium text-slate-600 transition hover:bg-surface-3 hover:text-hig-label"
         >
           <HelpCircle className="h-3.5 w-3.5" />
           Ticket Rates
         </button>
 
         {open && (
-          <div className="absolute right-0 z-30 mt-2 w-72 rounded-[16px] border border-[var(--hig-separator)] bg-hig-elevated p-3.5 shadow-hig-sheet">
+          <div
+            role="dialog"
+            aria-label="Distance Ticket Tiers"
+            className={`absolute z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-[16px] border border-[var(--hig-separator)] bg-hig-elevated p-3.5 shadow-hig-sheet animate-fade-in ${
+              alignLeft ? 'left-0' : 'right-0'
+            }`}
+          >
             <div className="mb-2.5 flex items-center justify-between text-[13px] font-semibold text-hig-label">
               <span className="inline-flex items-center gap-1.5">
                 <Ticket className="h-3.5 w-3.5 text-hig-accent" />

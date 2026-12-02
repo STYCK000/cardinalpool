@@ -7,17 +7,20 @@ import {
   Clock,
   Crosshair,
   KeyRound,
+  Lock,
   MapPin,
   MessageSquare,
   Navigation,
   Play,
   Radio,
   Share2,
+  ShieldAlert,
   Square,
   UserCheck,
   Users,
 } from 'lucide-react';
 import { LiveEtaSummary, LiveLocation, MAPUA_INTRAMUROS_COORDS, Trip } from '../types';
+import { evaluateClientTripStartWindow } from '../config/tripPolicies';
 import { apiRequest } from '../services/api';
 import { getTrackingSocket, joinTripRoom, leaveTripRoom } from '../services/socket';
 import { fetchRoadRoute } from '../services/geo';
@@ -35,6 +38,7 @@ import {
   stopIcon,
 } from './MapKit';
 import { TripChatPanel } from './TripChatPanel';
+import { RideSafetySheet } from './RideSafetySheet';
 import { TicketBadge } from './TicketBadge';
 import { Pill, Skeleton, Spinner, StatusPill, btn, cardCls } from './ui';
 
@@ -82,8 +86,15 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
   const [startingTrip, setStartingTrip] = useState(false);
   const [completingTrip, setCompletingTrip] = useState(false);
   const [pinInputs, setPinInputs] = useState<Record<string, string>>({});
+  const [safetyOpen, setSafetyOpen] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const watchIdRef = useRef<number | null>(null);
   const simTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const simulating = demoEnabled ? simState.running && simState.tripId === tripId : localSimulating;
 
@@ -171,6 +182,12 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
       }
     };
 
+    const handleReconnect = () => {
+      joinTripRoom(tripId);
+      void loadTripDetails(() => active);
+    };
+
+    socket.on('connect', handleReconnect);
     socket.on('trip:locations_snapshot', handleSnapshot);
     socket.on('location:broadcast', handleBroadcast);
     socket.on('eta:update', handleEtaUpdate);
@@ -181,6 +198,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
     return () => {
       active = false;
       leaveTripRoom(tripId);
+      socket.off('connect', handleReconnect);
       socket.off('trip:locations_snapshot', handleSnapshot);
       socket.off('location:broadcast', handleBroadcast);
       socket.off('eta:update', handleEtaUpdate);
@@ -271,10 +289,15 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
     }
   };
 
+  const lastGpsEmitAtRef = useRef<number>(0);
+
   const toggleRealGps = () => {
     if (sharingGps) {
-      if (watchIdRef.current !== null) navigator.geolocation.clearWatch(watchIdRef.current);
+      if (watchIdRef.current !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+      }
       watchIdRef.current = null;
+      lastGpsEmitAtRef.current = 0;
       setSharingGps(false);
       return;
     }
@@ -284,20 +307,47 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
       return;
     }
 
+    setActionErr(null);
     const socket = getTrackingSocket();
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
+        const now = Date.now();
+        if (now - lastGpsEmitAtRef.current < 4000) return;
+        lastGpsEmitAtRef.current = now;
+
+        const rawSpeed = pos.coords.speed;
+        const safeSpeedKmh =
+          typeof rawSpeed === 'number' && Number.isFinite(rawSpeed) && rawSpeed >= 0
+            ? Math.round(rawSpeed * 3.6 * 10) / 10
+            : undefined;
+        const rawHeading = pos.coords.heading;
+        const safeHeading =
+          typeof rawHeading === 'number' && Number.isFinite(rawHeading) && rawHeading >= 0 && rawHeading <= 360
+            ? rawHeading
+            : undefined;
+
         socket.emit('location:update', {
           tripId,
           role: isDriver ? 'DRIVER' : 'RIDER',
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
-          heading: pos.coords.heading ?? undefined,
-          speedKmh: pos.coords.speed ? pos.coords.speed * 3.6 : 24,
+          heading: safeHeading,
+          speedKmh: safeSpeedKmh,
         });
       },
-      () => setSharingGps(false),
-      { enableHighAccuracy: true, maximumAge: 3000 }
+      (err) => {
+        if (watchIdRef.current !== null && navigator.geolocation) {
+          navigator.geolocation.clearWatch(watchIdRef.current);
+          watchIdRef.current = null;
+        }
+        setActionErr(
+          err.code === 1
+            ? 'Location permission denied. Allow GPS access in your browser settings to share your live pin.'
+            : `Could not access GPS: ${err.message}`
+        );
+        setSharingGps(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 }
     );
     setSharingGps(true);
   };
@@ -515,6 +565,14 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
             )}
             <button
               type="button"
+              onClick={() => setSafetyOpen(true)}
+              className={btn('danger', 'sm')}
+            >
+              <ShieldAlert className="h-3.5 w-3.5" />
+              Safety
+            </button>
+            <button
+              type="button"
               onClick={async () => {
                 const etaStr =
                   campusEta?.driverToCampusMinutes != null
@@ -576,17 +634,25 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
               <Pill tone="green">Arrival confirmed</Pill>
             )}
 
-            {isDriver && trip.status === 'SCHEDULED' && (
-              <button
-                type="button"
-                disabled={startingTrip}
-                onClick={handleStartTrip}
-                className={btn('success', 'sm')}
-              >
-                {startingTrip && <Spinner className="h-3.5 w-3.5" />}
-                Start live trip
-              </button>
-            )}
+            {isDriver && trip.status === 'SCHEDULED' && (() => {
+              const startWindow = evaluateClientTripStartWindow(trip.departure_time, new Date(nowTick));
+              return (
+                <button
+                  type="button"
+                  disabled={startingTrip || !startWindow.allowed}
+                  title={!startWindow.allowed ? startWindow.hint : undefined}
+                  onClick={handleStartTrip}
+                  className={startWindow.allowed ? btn('success', 'sm') : btn('secondary', 'sm')}
+                >
+                  {startingTrip ? (
+                    <Spinner className="h-3.5 w-3.5" />
+                  ) : !startWindow.allowed ? (
+                    <Lock className="h-3.5 w-3.5" />
+                  ) : null}
+                  {startWindow.allowed ? 'Start live trip' : startWindow.buttonLabel}
+                </button>
+              );
+            })()}
           </div>
         </div>
       </div>
@@ -603,9 +669,9 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
       )}
 
       {/* Split Map + Tabbed Operations Panel (Chat / Stops & Riders) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-12 [&>*]:min-w-0">
         <div
-          className={`relative overflow-hidden rounded-[20px] border border-slate-200/90 shadow-card lg:col-span-7 ${
+          className={`relative min-w-0 overflow-hidden rounded-[20px] border border-slate-200/90 shadow-card lg:col-span-7 ${
             compact ? 'h-[320px] sm:h-[380px]' : 'h-[360px] sm:h-[500px]'
           }`}
         >
@@ -671,7 +737,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
                               </div>
                             )}
                             {pickupEtas[stop.id]?.driverToPickupMinutes != null && (
-                              <p className="font-semibold text-[#8F161D]">
+                              <p className="font-semibold text-hig-accent">
                                 Driver ETA {pickupEtas[stop.id].driverToPickupMinutes} min
                               </p>
                             )}
@@ -717,7 +783,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
 
                 {/* Synced Live Map Overlay Controls */}
                 {trip.status === 'IN_PROGRESS' && (
-                  <div className="pointer-events-none absolute inset-x-3 bottom-3 z-[420] flex items-center justify-between gap-2">
+                  <div className="pointer-events-none absolute inset-x-3 bottom-7 z-[420] flex items-center justify-between gap-2">
                     <span className="hig-glass pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11.5px] font-semibold text-hig-label">
                       <span
                         className={`h-2 w-2 rounded-full ${
@@ -753,7 +819,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
         </div>
 
         {/* Right Side Tabbed Panel: Chat vs Stops & Riders */}
-        <div className="flex flex-col lg:col-span-5">
+        <div className="flex min-w-0 flex-col lg:col-span-5">
           <div className="mb-2.5 flex items-center gap-1.5 rounded-full border border-slate-200 bg-surface-2 p-1 text-xs font-semibold">
             <button
               type="button"
@@ -782,7 +848,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
           </div>
 
           {sideTab === 'chat' ? (
-            <div className="flex-1">
+            <div className="min-w-0 flex-1">
               <TripChatPanel tripId={tripId} isDriver={isDriver} />
             </div>
           ) : (
@@ -885,6 +951,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
                                   type="text"
                                   inputMode="numeric"
                                   maxLength={4}
+                                  aria-label={`4-digit arrival PIN for ${b.rider_name || 'rider'}`}
                                   placeholder="4-digit PIN"
                                   value={pinInputs[b.id] || ''}
                                   onChange={(e) =>
@@ -893,7 +960,7 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
                                       [b.id]: e.target.value.replace(/\D/g, '').slice(0, 4),
                                     }))
                                   }
-                                  className="w-24 rounded-lg border border-slate-300 bg-surface px-2 py-1 text-center font-mono text-xs font-semibold tracking-widest text-slate-900 focus:border-[#9E1B22] focus:outline-none"
+                                  className="w-24 rounded-lg border border-slate-300 bg-surface px-2 py-1 text-center font-mono text-[16px] font-semibold tracking-widest text-slate-900 focus:border-[#9E1B22] focus:outline-none sm:text-xs"
                                 />
                               )}
                             </div>
@@ -920,6 +987,20 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
           )}
         </div>
       </div>
+
+      {trip && (
+        <RideSafetySheet
+          open={safetyOpen}
+          trip={trip}
+          booking={myBooking}
+          etaText={
+            campusEta?.driverToCampusMinutes != null
+              ? `${campusEta.driverToCampusMinutes} min to Mapúa Intramuros`
+              : null
+          }
+          onClose={() => setSafetyOpen(false)}
+        />
+      )}
     </div>
   );
 };

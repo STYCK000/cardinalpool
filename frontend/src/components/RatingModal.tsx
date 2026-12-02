@@ -53,7 +53,8 @@ export const RatingModal: React.FC<RatingModalProps> = ({
       comment.trim(),
     ]
       .filter(Boolean)
-      .join(' — ');
+      .join(' — ')
+      .slice(0, 400);
 
     try {
       const res = await apiRequest<{ message: string }>('/ratings', {
@@ -186,16 +187,17 @@ export const RatingModal: React.FC<RatingModalProps> = ({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
+            <label htmlFor="rating-comment" className="mb-1.5 block text-xs font-semibold text-slate-600">
               Additional comment (optional)
             </label>
             <textarea
+              id="rating-comment"
               rows={3}
-              maxLength={350}
+              maxLength={300}
               value={comment}
               onChange={(e) => setComment(e.target.value)}
               placeholder={`Share a quick note about ${targetName}...`}
-              className={`${inputCls} text-xs sm:text-xs`}
+              className={`${inputCls} sm:text-xs`}
             />
           </div>
 

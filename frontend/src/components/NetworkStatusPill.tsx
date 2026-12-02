@@ -68,7 +68,7 @@ export const NetworkStatusPill: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-[64px] z-[45] flex justify-center px-4"
+      className="pointer-events-none fixed inset-x-0 top-[64px] z-[65] flex justify-center px-4"
     >
       <div className="hig-glass pointer-events-auto inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold shadow-hig-glass">
         {showOffline ? (

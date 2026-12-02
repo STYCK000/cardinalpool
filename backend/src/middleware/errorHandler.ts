@@ -17,10 +17,12 @@ export class AppError extends Error {
 
 export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction): void {
   if (err instanceof ZodError) {
+    const details = err.errors.map((e) => ({ field: e.path.join('.'), message: e.message }));
+    const firstMsg = details[0]?.message;
     res.status(400).json({
       error: 'VALIDATION_ERROR',
-      message: 'Invalid request payload.',
-      details: err.errors.map((e) => ({ field: e.path.join('.'), message: e.message })),
+      message: firstMsg || 'Invalid request payload.',
+      details,
     });
     return;
   }
@@ -48,6 +50,22 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     res.status(409).json({
       error: 'CONFLICT',
       message: 'A duplicate record already exists.',
+    });
+    return;
+  }
+
+  if (pgErr?.code === '22P02') {
+    res.status(400).json({
+      error: 'INVALID_INPUT',
+      message: 'Invalid identifier or filter parameter.',
+    });
+    return;
+  }
+
+  if (pgErr?.code === '23514') {
+    res.status(400).json({
+      error: 'CONSTRAINT_VIOLATION',
+      message: 'Request violates a data integrity rule.',
     });
     return;
   }

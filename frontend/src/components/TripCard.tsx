@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
   Car,
   CheckCircle2,
   KeyRound,
+  Lock,
   MapPin,
   MessageSquare,
   Pencil,
@@ -20,7 +21,11 @@ import {
   getTicketTierByColor,
   getTicketTierByDistance,
 } from '../config/ticketTiers';
-import { formatDepartureCountdown, getTripHeadline } from '../config/tripPolicies';
+import {
+  evaluateClientTripStartWindow,
+  formatDepartureCountdown,
+  getTripHeadline,
+} from '../config/tripPolicies';
 import { TicketBadge, TicketTierLegend } from './TicketBadge';
 import { Pill, SelectMenu, Spinner, StatusPill, btn, cardCls } from './ui';
 
@@ -62,6 +67,12 @@ export const TripCard: React.FC<TripCardProps> = ({
   const [showCompletePanel, setShowCompletePanel] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [pinInputs, setPinInputs] = useState<Record<string, string>>({});
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const selectedStop =
     trip.pickup_points.find((p) => p.id === selectedPickupId) ?? trip.pickup_points[0];
@@ -352,6 +363,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                             type="text"
                             inputMode="numeric"
                             maxLength={4}
+                            aria-label={`4-digit arrival PIN for ${b.rider_name || 'rider'}`}
                             placeholder="4-digit PIN"
                             value={pinInputs[b.id] || ''}
                             onChange={(e) =>
@@ -360,7 +372,7 @@ export const TripCard: React.FC<TripCardProps> = ({
                                 [b.id]: e.target.value.replace(/\D/g, '').slice(0, 4),
                               }))
                             }
-                            className="w-28 rounded-lg border border-slate-300 bg-surface px-2.5 py-1.5 text-center font-mono text-sm font-semibold tracking-widest text-slate-900 focus:border-[#9E1B22] focus:outline-none focus:ring-2 focus:ring-[#9E1B22]/25"
+                            className="w-28 rounded-lg border border-slate-300 bg-surface px-2.5 py-1.5 text-center font-mono text-[16px] font-semibold tracking-widest text-slate-900 focus:border-[#9E1B22] focus:outline-none focus:ring-2 focus:ring-[#9E1B22]/25 sm:text-sm"
                           />
                         )}
                       </div>
@@ -423,7 +435,7 @@ export const TripCard: React.FC<TripCardProps> = ({
               return (
                 <label
                   key={stop.id}
-                  className={`relative my-1 flex items-center gap-3 rounded-xl border px-2.5 py-2 transition duration-150 focus-within:ring-2 focus-within:ring-[#9E1B22]/40 ${
+                  className={`relative my-1 flex items-center gap-3 rounded-xl border px-2.5 py-2 transition duration-150 focus-within:ring-2 focus-within:ring-hig-accent/40 ${
                     isOwnTrip ? 'cursor-default' : 'cursor-pointer'
                   } ${
                     selected
@@ -658,15 +670,36 @@ export const TripCard: React.FC<TripCardProps> = ({
         )}
 
         {isOwnTrip && trip.status === 'SCHEDULED' && onStartTrip && !confirmCancel && (
-          <button
-            type="button"
-            disabled={actionBusy === 'start'}
-            onClick={() => runAction('start', () => onStartTrip(trip.id))}
-            className={`ml-auto ${btn('success')} min-h-[48px]`}
-          >
-            {actionBusy === 'start' && <Spinner />}
-            Start live trip
-          </button>
+          (() => {
+            const startWindow = evaluateClientTripStartWindow(
+              trip.departure_time,
+              new Date(nowTick)
+            );
+            if (!startWindow.allowed) {
+              return (
+                <button
+                  type="button"
+                  disabled
+                  title={startWindow.hint}
+                  className={`ml-auto ${btn('secondary')} min-h-[48px]`}
+                >
+                  <Lock className="h-4 w-4 text-slate-400" />
+                  <span>{startWindow.buttonLabel}</span>
+                </button>
+              );
+            }
+            return (
+              <button
+                type="button"
+                disabled={actionBusy === 'start'}
+                onClick={() => runAction('start', () => onStartTrip(trip.id))}
+                className={`ml-auto ${btn('success')} min-h-[48px]`}
+              >
+                {actionBusy === 'start' && <Spinner />}
+                Start live trip
+              </button>
+            );
+          })()
         )}
 
         {isOwnTrip && trip.status === 'IN_PROGRESS' && onCompleteTrip && !showCompletePanel && (

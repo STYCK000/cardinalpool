@@ -50,8 +50,8 @@
     --emerald-50: 237 250 240;
     --emerald-100: 209 250 229;
     --emerald-200: 167 243 208;
-    --emerald-700: 36 138 61;
-    --emerald-800: 20 82 36;
+    --emerald-700: 21 112 53;
+    --emerald-800: 15 80 38;
     --emerald-900: 10 46 20;
     --red-50: 251 241 241;
     --red-200: 245 204 206;
@@ -78,7 +78,7 @@
     --surface-3: 58 58 60;
     --thumb: 58 58 60;
     --accent: 143 22 29;
-    --accent-ink: 204 73 82;
+    --accent-ink: 240 100 110;
     --bone: 245 245 247;
     --ash: 174 174 178;
 
@@ -135,9 +135,11 @@
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
   }
   body {
     @apply bg-paper font-sans text-slate-900 antialiased;
+    overflow-x: clip;
     text-rendering: optimizeLegibility;
     font-feature-settings: 'kern', 'liga', 'calt';
     overscroll-behavior-y: none;
@@ -147,6 +149,9 @@
   a,
   [role='button'] {
     touch-action: manipulation;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
   }
   h1,
   h2,
@@ -425,6 +430,13 @@
   80%,
   100% {
     transform: scale(1.7);
+    opacity: 0;
+  }
+}
+@keyframes ping {
+  75%,
+  100% {
+    transform: scale(2);
     opacity: 0;
   }
 }

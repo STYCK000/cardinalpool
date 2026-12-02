@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   CalendarDays,
@@ -6,12 +6,14 @@ import {
   ChevronRight,
   Clock,
   Compass,
+  Lock,
   MapPin,
   Navigation,
   Play,
   Plus,
 } from 'lucide-react';
 import { Trip, TripBookingItem } from '../types';
+import { evaluateClientTripStartWindow } from '../config/tripPolicies';
 import { Pill, StatusPill, btn, cardCls } from './ui';
 
 interface CommuteCalendarProps {
@@ -67,6 +69,12 @@ export const CommuteCalendar: React.FC<CommuteCalendarProps> = ({
     () => new Date(today.getFullYear(), today.getMonth(), 1)
   );
   const [startingId, setStartingId] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    const t = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => window.clearInterval(t);
+  }, []);
 
   // Next 7 days starting today
   const weekDays = useMemo(
@@ -417,22 +425,43 @@ export const CommuteCalendar: React.FC<CommuteCalendarProps> = ({
                     Resume Drive
                   </button>
                 ) : primaryDrivenTrip.status === 'SCHEDULED' && onStartTrip ? (
-                  <button
-                    type="button"
-                    disabled={startingId === primaryDrivenTrip.id}
-                    onClick={async () => {
-                      setStartingId(primaryDrivenTrip.id);
-                      try {
-                        await onStartTrip(primaryDrivenTrip.id);
-                      } finally {
-                        setStartingId(null);
-                      }
-                    }}
-                    className={`${btn('primary', 'sm')} min-h-[44px] shrink-0`}
-                  >
-                    <Play className="h-3.5 w-3.5 fill-current" />
-                    {startingId === primaryDrivenTrip.id ? 'Starting…' : 'Start Trip'}
-                  </button>
+                  (() => {
+                    const startWindow = evaluateClientTripStartWindow(
+                      primaryDrivenTrip.departure_time,
+                      new Date(nowTick)
+                    );
+                    if (!startWindow.allowed) {
+                      return (
+                        <button
+                          type="button"
+                          disabled
+                          title={startWindow.hint}
+                          className={`${btn('secondary', 'sm')} min-h-[44px] shrink-0`}
+                        >
+                          <Lock className="h-3.5 w-3.5 text-slate-400" />
+                          <span>{startWindow.buttonLabel}</span>
+                        </button>
+                      );
+                    }
+                    return (
+                      <button
+                        type="button"
+                        disabled={startingId === primaryDrivenTrip.id}
+                        onClick={async () => {
+                          setStartingId(primaryDrivenTrip.id);
+                          try {
+                            await onStartTrip(primaryDrivenTrip.id);
+                          } finally {
+                            setStartingId(null);
+                          }
+                        }}
+                        className={`${btn('primary', 'sm')} min-h-[44px] shrink-0`}
+                      >
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                        {startingId === primaryDrivenTrip.id ? 'Starting…' : 'Start Trip'}
+                      </button>
+                    );
+                  })()
                 ) : (
                   <button
                     type="button"

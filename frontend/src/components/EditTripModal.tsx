@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -118,6 +118,18 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
   const minSeats = Math.max(1, remainingBookedSeats);
   const maxSeats = isLocked ? Math.max(minSeats, trip.total_seats) : 8;
   const safeTotalSeats = Math.min(Math.max(totalSeats, minSeats), maxSeats);
+  const minEditDate = useMemo(
+    () => new Date(Date.now() + (isFullEdit ? 2 * 60 : 30) * 60 * 1000),
+    [isFullEdit]
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, submitting]);
 
   const originalDepMs = new Date(trip.departure_time).getTime();
   const nextDepMs = new Date(departureLocal).getTime();
@@ -217,21 +229,39 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
       notes,
     };
 
+    const stopsDirty =
+      pickups.length !== trip.pickup_points.length ||
+      pickups.some((p, idx) => {
+        const orig = trip.pickup_points[idx];
+        if (!orig) return true;
+        return (
+          p.id !== orig.id ||
+          p.label.trim() !== orig.label ||
+          (p.address.trim() || p.label.trim()) !== orig.address ||
+          Math.abs(p.lat - Number(orig.lat)) > 1e-5 ||
+          Math.abs(p.lng - Number(orig.lng)) > 1e-5
+        );
+      });
+
     if (!isLocked) {
       const depDate = new Date(departureLocal);
       if (Number.isNaN(depDate.getTime())) {
         setError('Please select a valid departure date and time.');
         return;
       }
-      payload.departureTime = depDate.toISOString();
-      payload.pickupPoints = pickups.map((p, idx) => ({
-        ...(p.id ? { id: p.id } : {}),
-        label: p.label.trim(),
-        address: p.address.trim() || p.label.trim(),
-        lat: p.lat,
-        lng: p.lng,
-        estimatedOffsetMinutes: p.estimatedOffsetMinutes || (idx + 1) * 10,
-      }));
+      if (Math.abs(depDate.getTime() - new Date(trip.departure_time).getTime()) >= 60 * 1000) {
+        payload.departureTime = depDate.toISOString();
+      }
+      if (stopsDirty) {
+        payload.pickupPoints = pickups.map((p, idx) => ({
+          ...(p.id ? { id: p.id } : {}),
+          label: p.label.trim(),
+          address: p.address.trim() || p.label.trim(),
+          lat: p.lat,
+          lng: p.lng,
+          estimatedOffsetMinutes: p.estimatedOffsetMinutes || (idx + 1) * 10,
+        }));
+      }
     }
 
     if (isFullEdit) {
@@ -279,10 +309,13 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
       role="dialog"
       aria-modal="true"
       aria-labelledby="edit-trip-title"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !submitting) onClose();
+      }}
     >
       <form
         onSubmit={handleSubmit}
-        className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-[24px] border border-slate-200 bg-surface shadow-lift"
+        className="relative flex max-h-[94dvh] w-full max-w-2xl flex-col overflow-hidden rounded-[24px] border border-slate-200 bg-surface shadow-lift"
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-200/80 px-5 py-4 sm:px-6">
           <div>
@@ -299,13 +332,13 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
             type="button"
             onClick={onClose}
             aria-label="Close edit trip modal"
-            className="rounded-full p-1.5 text-slate-500 transition hover:bg-surface-2 hover:text-slate-900"
+            className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-surface-2 hover:text-slate-900"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+        <div className="flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
           {/* Active Fairness Phase Banner */}
           <div className="rounded-2xl border border-slate-200 bg-surface-2 p-4 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -329,7 +362,7 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
           {/* Origin (Full Edit only) */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className={labelCls}>
+              <label htmlFor="edit-trip-origin" className={labelCls}>
                 {isGoingHome ? 'Final destination' : 'Starting point'}
               </label>
               {!isFullEdit && (
@@ -362,7 +395,9 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <div className="mb-1.5 flex items-center justify-between">
-                <label className="text-xs font-medium text-slate-600">Departure date &amp; time</label>
+                <label htmlFor="edit-trip-departure" className="text-xs font-medium text-slate-600">
+                  Departure date &amp; time
+                </label>
                 {isProtected && (
                   <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
                     Max ±60 min shift
@@ -388,9 +423,10 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
                 </div>
               ) : (
                 <DateTimePicker
+                  id="edit-trip-departure"
                   value={departureLocal}
                   onChange={setDepartureLocal}
-                  minDate={new Date(Date.now() + 30 * 60 * 1000)}
+                  minDate={minEditDate}
                 />
               )}
               {isProtected && shiftMinutes !== 0 && (
@@ -408,10 +444,11 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
             </div>
 
             <div>
-              <label className={labelCls}>
+              <label htmlFor="edit-trip-seats" className={labelCls}>
                 Total seats {isLocked ? '(close unsold only)' : `(min ${minSeats})`}
               </label>
               <SelectMenu
+                id="edit-trip-seats"
                 variant="field"
                 ariaLabel="Total seats"
                 value={String(safeTotalSeats)}
@@ -476,33 +513,33 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
                     </div>
 
                     {!isLocked && (
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex shrink-0 items-center gap-0.5">
                         <button
                           type="button"
                           onClick={() => handleMoveStop(idx, -1)}
                           disabled={idx === 0}
                           aria-label="Move stop earlier"
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-surface disabled:opacity-30"
+                          className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-slate-500 transition hover:bg-surface disabled:cursor-not-allowed disabled:opacity-30"
                         >
-                          <ArrowUp className="h-3.5 w-3.5" />
+                          <ArrowUp className="h-4 w-4" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleMoveStop(idx, 1)}
                           disabled={idx === pickups.length - 1}
                           aria-label="Move stop later"
-                          className="rounded-lg p-1.5 text-slate-500 hover:bg-surface disabled:opacity-30"
+                          className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-slate-500 transition hover:bg-surface disabled:cursor-not-allowed disabled:opacity-30"
                         >
-                          <ArrowDown className="h-3.5 w-3.5" />
+                          <ArrowDown className="h-4 w-4" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleRemoveStop(idx)}
                           disabled={stopLocked || pickups.length <= 1}
                           aria-label="Remove stop"
-                          className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50 disabled:opacity-30"
+                          className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-rose-600 transition hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-30"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     )}
@@ -513,7 +550,7 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
 
             {!isLocked && pickups.length < 10 && (
               <div className="space-y-1">
-                <label className="flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                <label htmlFor="edit-trip-add-stop" className="flex items-center gap-1 text-[11px] font-medium text-slate-500">
                   <MapPin className="h-3 w-3 text-accent" />
                   Add another pick-up stop
                 </label>
@@ -554,7 +591,7 @@ export const EditTripModal: React.FC<EditTripModalProps> = ({ trip, onClose, onS
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/80 bg-surface-2/60 px-5 py-3.5 sm:px-6">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/80 bg-surface-2/60 px-5 pb-[max(14px,env(safe-area-inset-bottom))] pt-3.5 sm:px-6 sm:py-3.5">
           <button type="button" onClick={onClose} disabled={submitting} className={btn('secondary', 'sm')}>
             Cancel
           </button>

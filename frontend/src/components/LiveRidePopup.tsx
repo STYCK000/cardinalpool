@@ -8,12 +8,14 @@ import {
   MessageSquare,
   Navigation,
   Share2,
+  ShieldAlert,
   X,
 } from 'lucide-react';
 import { LiveEtaSummary, Trip, TripBookingItem } from '../types';
 import { getTrackingSocket, joinTripRoom, leaveTripRoom } from '../services/socket';
 import { shareLiveTripDetails } from '../utils/shareTrip';
 import { LiveTripMap } from './LiveTripMap';
+import { RideSafetySheet } from './RideSafetySheet';
 import { SheetHandle, btn } from './ui';
 
 interface LiveRidePopupProps {
@@ -39,6 +41,7 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
 }) => {
   const [expanded, setExpanded] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [safetyOpen, setSafetyOpen] = useState(false);
   const [sharedFeedback, setSharedFeedback] = useState(false);
   const [etaSummary, setEtaSummary] = useState<LiveEtaSummary | null>(liveTrip.eta ?? null);
   const [pickupEtaMin, setPickupEtaMin] = useState<number | null>(
@@ -257,6 +260,18 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
                       )}
                       <button
                         type="button"
+                        onClick={() => {
+                          setExpanded(false);
+                          setSafetyOpen(true);
+                        }}
+                        aria-label="Open Ride Safety Toolkit"
+                        title="Ride Safety Toolkit"
+                        className="inline-flex h-[40px] w-[40px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-rose-500/35 bg-rose-500/[0.12] text-rose-700 shadow-sm transition hover:bg-rose-500/20 active:scale-[0.97] dark:text-[#FF6961]"
+                      >
+                        <ShieldAlert className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={async () => {
                           const outcome = await shareLiveTripDetails({
                             trip: liveTrip,
@@ -345,6 +360,13 @@ export const LiveRidePopup: React.FC<LiveRidePopupProps> = ({
           </div>
         </div>
       )}
+      <RideSafetySheet
+        open={safetyOpen}
+        trip={liveTrip}
+        booking={booking}
+        etaText={etaText}
+        onClose={() => setSafetyOpen(false)}
+      />
     </>
   );
 };

@@ -3,6 +3,7 @@ import { query, withTransaction } from '../config/db';
 import { TICKET_TIERS, TicketColor, getTicketTierByColor } from '../config/ticketTiers';
 import { requireAuth } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
+import { applyTicketDelta } from '../services/ticketService';
 
 const router = Router();
 
@@ -43,6 +44,7 @@ router.get('/', requireAuth, async (req, res, next) => {
                 p.label AS pickup_label,
                 p.address AS pickup_address,
                 t.destination_name,
+                t.trip_direction,
                 pr.status AS payout_status
          FROM ticket_transactions tx
          LEFT JOIN users cp ON cp.id = tx.counterparty_id
@@ -84,7 +86,9 @@ router.get('/', requireAuth, async (req, res, next) => {
                 CASE WHEN t.driver_id = $1 THEN 'DRIVER' ELSE 'RIDER' END AS my_role,
                 p.label AS pickup_label,
                 p.address AS pickup_address,
+                t.origin_name,
                 t.destination_name,
+                t.trip_direction,
                 t.departure_time,
                 b.distance_km,
                 b.ticket_color,
@@ -163,11 +167,26 @@ router.get('/', requireAuth, async (req, res, next) => {
   }
 });
 
+/**
+ * POST /api/wallet/payout-requests
+ * Atomically reserves and deducts redeemable tickets from the driver's wallet up front
+ * so earned tickets cannot be spent as a Rider AND cashed out as PHP (closing double-spend).
+ */
 router.post('/payout-requests', requireAuth, async (req, res, next) => {
   try {
     const driverId = req.user!.id;
 
     const created = await withTransaction(async (client) => {
+      // Lock driver balance row first to prevent concurrent rider spending during payout turn-in
+      const userRes = await client.query<{ ticket_balance: number }>(
+        'SELECT ticket_balance FROM users WHERE id = $1 FOR UPDATE',
+        [driverId]
+      );
+      if (userRes.rowCount === 0) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'Driver account not found.');
+      }
+      const currentBalance = Number(userRes.rows[0].ticket_balance ?? 0);
+
       const bookingsRes = await client.query(
         `SELECT b.id, b.ticket_color, b.seats_booked, b.tickets_escrowed, b.payout_php
          FROM bookings b
@@ -205,17 +224,33 @@ router.post('/payout-requests', requireAuth, async (req, res, next) => {
         totalCashPhp += Number(b.payout_php || tier.payoutPhp * seats);
       }
 
+      if (currentBalance < totalTickets) {
+        throw new AppError(
+          400,
+          'INSUFFICIENT_TICKET_BALANCE_FOR_PAYOUT',
+          `You need ${totalTickets} tickets in your wallet to turn in these completed rides, but you currently have ${currentBalance} (some earned tickets were spent on rides).`
+        );
+      }
+
       const totalTicketCards = greenCount + blueCount + goldCount;
 
       const reqRes = await client.query(
         `INSERT INTO payout_requests (
            driver_id, green_count, blue_count, gold_count,
-           total_ticket_cards, total_tickets, total_cash_php, status
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING')
+           total_ticket_cards, total_tickets, total_cash_php, status, notes
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', 'TICKETS_RESERVED_ON_REQUEST')
          RETURNING *`,
         [driverId, greenCount, blueCount, goldCount, totalTicketCards, totalTickets, totalCashPhp]
       );
       const payoutRequest = reqRes.rows[0];
+
+      // Atomically deduct turned-in tickets right away so they cannot be double-spent
+      await applyTicketDelta(client, {
+        userId: driverId,
+        txType: 'PAYOUT_DISPENSED',
+        delta: -totalTickets,
+        description: `Turned in ${totalTickets} Cardinal Tickets for cash payout (₱${totalCashPhp.toLocaleString()}) — ${greenCount} Green, ${blueCount} Blue, ${goldCount} Gold`,
+      });
 
       const bookingIds = bookingsRes.rows.map((r) => r.id);
       await client.query(
@@ -227,7 +262,7 @@ router.post('/payout-requests', requireAuth, async (req, res, next) => {
     });
 
     res.status(201).json({
-      message: `Payout request submitted for ${created.total_ticket_cards} ticket(s) (₱${created.total_cash_php.toLocaleString()}). Status: Pending verification.`,
+      message: `Payout request submitted for ${created.total_ticket_cards} ride ticket(s) (₱${created.total_cash_php.toLocaleString()}). Tickets reserved — status: Pending verification.`,
       payoutRequest: created,
     });
   } catch (err) {

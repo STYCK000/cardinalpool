@@ -1,11 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CalendarClock,
   Car,
   ChevronRight,
+  Clock,
   Compass,
   KeyRound,
+  Lock,
   MapPin,
   MessageSquare,
   Navigation,
@@ -19,8 +21,13 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Trip, TripBookingItem, TripDirection, UserProfile } from '../types';
+import { useDemoMode } from '../context/DemoModeContext';
 import { getTicketTierByColor } from '../config/ticketTiers';
-import { formatDepartureCountdown, getTripHeadline } from '../config/tripPolicies';
+import {
+  evaluateClientTripStartWindow,
+  formatDepartureCountdown,
+  getTripHeadline,
+} from '../config/tripPolicies';
 import { ActiveTab } from './Navbar';
 import { CommuteCalendar } from './CommuteCalendar';
 import { TicketBadge } from './TicketBadge';
@@ -68,10 +75,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onStartTrip,
   onOpenActiveDrive,
 }) => {
+  const { demoEnabled } = useDemoMode();
   const [query, setQuery] = useState('');
   const [startingDriveId, setStartingDriveId] = useState<string | null>(null);
   const heroDirection: TripDirection = 'TO_CAMPUS';
   const [goingHomeNote, setGoingHomeNote] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
   const isDriverMode = user.active_mode === 'DRIVER';
   const firstName = user.full_name.trim().split(/\s+/)[0] || 'Mapúan';
   const greeting = getTimeGreeting();
@@ -152,7 +166,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       label: liveBooking ? 'Live Ride' : 'Activity',
       hint: liveBooking
         ? 'Follow your live route and arrival time'
-        : `${activeBookings.length} upcoming booking${activeBookings.length === 1 ? '' : 's'}`,
+        : `${activeBookings.length} upcoming ride${activeBookings.length === 1 ? '' : 's'}`,
       Icon: liveBooking ? Radio : Car,
       accentCls: liveBooking
         ? `bg-gradient-to-b from-[#34C759] to-[#1F8A3B] ${iconSurfaceBase}`
@@ -179,7 +193,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
     },
   ];
 
-  const needsVerification = !user.email_verified || !user.campus_id_verified;
+  const needsDriverVerification = isDriverMode && !user.driver_verified && !demoEnabled;
+  const needsVerification = !user.email_verified || !user.campus_id_verified || needsDriverVerification;
 
   const accountSummaryBlock = (
     <div className="space-y-3 pt-1">
@@ -187,18 +202,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('wallet')}
-          className={`${cardCls} hig-card-interactive group relative flex min-h-[86px] cursor-pointer flex-col justify-between overflow-hidden rounded-[18px] border-[#C98204]/25 p-4 text-left active:scale-[0.98] dark:border-[var(--hig-separator)]`}
+          className={`${cardCls} hig-card-interactive group relative flex min-h-[86px] cursor-pointer flex-col justify-between overflow-hidden rounded-[18px] border-[#C98204]/25 px-3 py-3.5 text-left active:scale-[0.98] dark:border-[var(--hig-separator)] sm:p-4`}
         >
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#F59E0B]/[0.15] via-[#F59E0B]/[0.04] to-transparent dark:from-[#FFD60A]/[0.08] dark:via-transparent"
           />
-          <div className="relative flex items-center justify-between gap-2 text-[13px] font-medium text-slate-600 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1.5">
-              <Ticket className="h-4 w-4 text-hig-gold" />
-              Tickets
+          <div className="relative flex items-center justify-between gap-1 text-[12px] font-medium text-slate-600 dark:text-slate-400 sm:gap-2 sm:text-[13px]">
+            <span className="inline-flex min-w-0 items-center gap-1 sm:gap-1.5">
+              <Ticket className="h-3.5 w-3.5 shrink-0 text-hig-gold sm:h-4 sm:w-4" />
+              <span className="whitespace-nowrap">Tickets</span>
             </span>
-            <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" />
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 sm:h-4 sm:w-4" />
           </div>
           <div className="relative font-display text-[26px] font-bold tabular-nums leading-none tracking-[-0.025em] text-hig-label">
             {user.ticket_balance}
@@ -208,18 +223,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('activity')}
-          className={`${cardCls} hig-card-interactive group relative flex min-h-[86px] cursor-pointer flex-col justify-between overflow-hidden rounded-[18px] border-[#8F161D]/20 p-4 text-left active:scale-[0.98] dark:border-[var(--hig-separator)]`}
+          className={`${cardCls} hig-card-interactive group relative flex min-h-[86px] cursor-pointer flex-col justify-between overflow-hidden rounded-[18px] border-[#8F161D]/20 px-3 py-3.5 text-left active:scale-[0.98] dark:border-[var(--hig-separator)] sm:p-4`}
         >
           <div
             aria-hidden
             className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#8F161D]/[0.13] via-[#8F161D]/[0.03] to-transparent dark:from-[#9E1B22]/[0.13] dark:via-transparent"
           />
-          <div className="relative flex items-center justify-between gap-2 text-[13px] font-medium text-slate-600 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1.5">
-              <Car className="h-4 w-4 text-hig-accent" />
-              Upcoming
+          <div className="relative flex items-center justify-between gap-1 text-[12px] font-medium text-slate-600 dark:text-slate-400 sm:gap-2 sm:text-[13px]">
+            <span className="inline-flex min-w-0 items-center gap-1 sm:gap-1.5">
+              <Car className="h-3.5 w-3.5 shrink-0 text-hig-accent sm:h-4 sm:w-4" />
+              <span className="whitespace-nowrap">
+                {isDriverMode ? 'Upcoming Drives' : 'Upcoming Rides'}
+              </span>
             </span>
-            <ChevronRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" />
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400 transition group-hover:translate-x-0.5 sm:h-4 sm:w-4" />
           </div>
           <div className="relative font-display text-[26px] font-bold tabular-nums leading-none tracking-[-0.025em] text-hig-label">
             {isDriverMode ? activeDrivenTrips.length : activeBookings.length}
@@ -245,12 +262,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </span>
             <div className="min-w-0">
               <div className="truncate text-[14px] font-semibold text-hig-label">
-                Verify Your Mapúa Account
+                {needsDriverVerification ? "Verify Driver's License to Post Trips" : 'Verify Your Mapúa Account'}
               </div>
               <div className="truncate text-[13px] text-slate-500">
                 {!user.email_verified
                   ? 'Confirm your Mapúa email in Profile.'
-                  : "Add your Campus ID or Driver's License for verified badges."}
+                  : needsDriverVerification
+                    ? 'Upload your LTO license photo in Profile → Verification Center.'
+                    : "Add your Campus ID or Driver's License for verified badges."}
               </div>
             </div>
           </div>
@@ -365,53 +384,84 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </div>
 
-          <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--hig-separator)] pt-4">
-            {nextDriven.status === 'IN_PROGRESS' ? (
-              <button
-                type="button"
-                onClick={() => (onOpenActiveDrive ? onOpenActiveDrive() : onOpenTripWorkspace(nextDriven.id))}
-                className={`${btn('success')} min-h-[48px] flex-1`}
-              >
-                <Navigation className="h-4 w-4" />
-                Resume Active Drive
-              </button>
-            ) : onStartTrip ? (
-              <button
-                type="button"
-                disabled={startingDriveId === nextDriven.id}
-                onClick={async () => {
-                  setStartingDriveId(nextDriven.id);
-                  try {
-                    await onStartTrip(nextDriven.id);
-                  } finally {
-                    setStartingDriveId(null);
-                  }
-                }}
-                className={`${btn('primary')} min-h-[48px] flex-1`}
-              >
-                <Play className="h-4 w-4 fill-current" />
-                {startingDriveId === nextDriven.id ? 'Starting…' : 'Start Live Trip'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onOpenTripWorkspace(nextDriven.id)}
-                className={`${btn('primary')} min-h-[48px] flex-1`}
-              >
-                <MapPin className="h-4 w-4" />
-                Open Live View
-              </button>
-            )}
+          {(() => {
+            const startWindow = evaluateClientTripStartWindow(
+              nextDriven.departure_time,
+              new Date(nowTick)
+            );
+            return (
+              <div className="mt-5 space-y-2 border-t border-[var(--hig-separator)] pt-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  {nextDriven.status === 'IN_PROGRESS' ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenActiveDrive ? onOpenActiveDrive() : onOpenTripWorkspace(nextDriven.id)
+                      }
+                      className={`${btn('success')} min-h-[48px] flex-1`}
+                    >
+                      <Navigation className="h-4 w-4" />
+                      Resume Active Drive
+                    </button>
+                  ) : onStartTrip ? (
+                    startWindow.allowed ? (
+                      <button
+                        type="button"
+                        disabled={startingDriveId === nextDriven.id}
+                        onClick={async () => {
+                          setStartingDriveId(nextDriven.id);
+                          try {
+                            await onStartTrip(nextDriven.id);
+                          } finally {
+                            setStartingDriveId(null);
+                          }
+                        }}
+                        className={`${btn('primary')} min-h-[48px] flex-1`}
+                      >
+                        <Play className="h-4 w-4 fill-current" />
+                        {startingDriveId === nextDriven.id ? 'Starting…' : 'Start Live Trip'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled
+                        title={startWindow.hint}
+                        className={`${btn('secondary')} min-h-[48px] flex-1`}
+                      >
+                        <Lock className="h-4 w-4 shrink-0 text-slate-400" />
+                        <span className="truncate">{startWindow.buttonLabel}</span>
+                      </button>
+                    )
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onOpenTripWorkspace(nextDriven.id)}
+                      className={`${btn('primary')} min-h-[48px] flex-1`}
+                    >
+                      <MapPin className="h-4 w-4" />
+                      Open Live View
+                    </button>
+                  )}
 
-            <button
-              type="button"
-              onClick={() => onOpenChat(nextDriven.id)}
-              className={`${btn('secondary')} min-h-[48px]`}
-            >
-              <MessageSquare className="h-4 w-4" />
-              Chat
-            </button>
-          </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenChat(nextDriven.id)}
+                    className={`${btn('secondary')} min-h-[48px]`}
+                  >
+                    <MessageSquare className="h-4 w-4" />
+                    Chat
+                  </button>
+                </div>
+
+                {nextDriven.status === 'SCHEDULED' && onStartTrip && !startWindow.allowed && (
+                  <p className="flex items-center gap-1.5 text-[12px] text-slate-500">
+                    <Clock className="h-3.5 w-3.5 shrink-0 text-hig-gold" />
+                    <span>{startWindow.hint}</span>
+                  </p>
+                )}
+              </div>
+            );
+          })()}
         </div>
       ) : (
         <div className={`${cardCls} relative flex flex-1 flex-col justify-between overflow-hidden rounded-[22px] border-[#8F161D]/25 bg-gradient-to-br from-hig-elevated via-hig-elevated to-[#8F161D]/[0.08] p-5 dark:border-[#9E1B22]/30 dark:to-[#8F161D]/[0.20]`}>
@@ -529,14 +579,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       onChange={(e) => setQuery(e.target.value)}
                       placeholder="Search pick-up area"
                       aria-label="Search pick-up area"
-                      className="min-h-[44px] w-full rounded-full border-[1.5px] border-white/20 bg-white/95 py-2.5 pl-10 pr-4 text-[15px] text-[#1D1D1F] placeholder:text-[#5C5C61] shadow-sm transition duration-150 focus:border-[#FFD60A] focus:bg-white focus:outline-none focus:ring-[3px] focus:ring-[#FFD60A]/30 dark:border-white/15 dark:bg-[#1C1C1E]/95 dark:text-[#F5F5F7] dark:placeholder:text-[#AEAEB2] dark:focus:bg-[#1C1C1E]"
+                      className="min-h-[44px] w-full rounded-full border-[1.5px] border-white/20 bg-white/95 py-2.5 pl-10 pr-4 text-[16px] text-[#1D1D1F] placeholder:text-[#5C5C61] shadow-sm transition duration-150 focus:border-[#FFD60A] focus:bg-white focus:outline-none focus:ring-[3px] focus:ring-[#FFD60A]/30 dark:border-white/15 dark:bg-[#1C1C1E]/95 dark:text-[#F5F5F7] dark:placeholder:text-[#AEAEB2] dark:focus:bg-[#1C1C1E] sm:text-[15px]"
                     />
                   </div>
                   <button
                     type="submit"
+                    aria-label="Find rides"
                     className={`${btn('light')} shrink-0 shadow-[0_6px_18px_rgba(0,0,0,0.22)]`}
                   >
-                    Find
+                    <span>
+                      Find<span className="hidden sm:inline"> Rides</span>
+                    </span>
                     <ArrowRight className="h-4 w-4 text-[#8F161D]" />
                   </button>
                 </form>

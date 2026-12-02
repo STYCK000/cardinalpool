@@ -11,6 +11,8 @@ export interface AuthUser {
   universityRole: 'STUDENT' | 'FACULTY';
   activeMode: 'RIDER' | 'DRIVER';
   canDrive: boolean;
+  driverVerified: boolean;
+  campusIdVerified: boolean;
   isAdmin: boolean;
   emailVerified: boolean;
 }
@@ -32,10 +34,13 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
 
     const token = authHeader.slice(7);
-    const payload = jwt.verify(token, env.jwtSecret) as { sub: string };
+    const payload = jwt.verify(token, env.jwtSecret, {
+      algorithms: ['HS256'],
+    }) as { sub: string; tv?: number };
 
     const result = await query(
-      `SELECT id, email, full_name, university_role, active_mode, can_drive, is_admin, email_verified
+      `SELECT id, email, full_name, university_role, active_mode, can_drive, is_admin,
+              email_verified, campus_id_verified, driver_verified, COALESCE(token_version, 0) AS token_version
        FROM users WHERE id = $1`,
       [payload.sub]
     );
@@ -46,8 +51,16 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
 
     const row = result.rows[0];
-    const allowSkip = process.env.ALLOW_VERIFICATION_SKIP !== 'false';
-    if (!row.email_verified && !allowSkip) {
+    // Reject sessions issued prior to the user's most recent password change/reset
+    if (typeof payload.tv === 'number' && payload.tv !== Number(row.token_version ?? 0)) {
+      res.status(401).json({
+        error: 'SESSION_REVOKED',
+        message: 'Your password was recently changed. Please sign in again.',
+      });
+      return;
+    }
+
+    if (!row.email_verified && !env.allowVerificationSkip) {
       res.status(403).json({
         error: 'EMAIL_NOT_VERIFIED',
         message: 'Please verify your Mapúa University institutional email before accessing CardiRide.',
@@ -61,13 +74,15 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       fullName: row.full_name,
       universityRole: row.university_role,
       activeMode: row.active_mode,
-      canDrive: row.can_drive,
+      canDrive: Boolean(row.can_drive),
+      driverVerified: Boolean(row.driver_verified),
+      campusIdVerified: Boolean(row.campus_id_verified),
       isAdmin: isAdminUser(row),
-      emailVerified: row.email_verified,
+      emailVerified: Boolean(row.email_verified),
     };
 
     next();
-  } catch (err) {
+  } catch {
     res.status(401).json({ error: 'INVALID_TOKEN', message: 'Session expired or invalid session.' });
   }
 }
@@ -80,6 +95,14 @@ export function requireDriverCapability(req: Request, res: Response, next: NextF
     });
     return;
   }
+  if (env.requireVerifiedDriverToPost && !req.user.driverVerified) {
+    res.status(403).json({
+      error: 'DRIVER_VERIFICATION_REQUIRED',
+      message:
+        "Submit your LTO Driver's License photo in Profile -> Verification Center and wait for admin approval before posting live trips.",
+    });
+    return;
+  }
   next();
 }
 
@@ -87,7 +110,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
   if (!req.user?.isAdmin) {
     res.status(403).json({
       error: 'ADMIN_ACCESS_REQUIRED',
-      message: 'Admin / operator privileges are required to manage driver ticket payouts.',
+      message: 'Admin privileges are required to access this operation.',
     });
     return;
   }

@@ -20,7 +20,9 @@ import { BrandMark, CrimsonTrails, btn, cardCls } from './ui';
 
 interface AboutViewProps {
   isAuthenticated: boolean;
+  isDriverMode?: boolean;
   onPrimaryAction: () => void;
+  onOpenLegal?: (tab: 'terms' | 'privacy') => void;
 }
 
 const PILLARS = [
@@ -78,11 +80,16 @@ const RIDER_CAPABILITIES = [
 const DRIVER_CAPABILITIES = [
   { Icon: Car, text: 'Save your vehicle details in Profile to turn on Driver mode.' },
   { Icon: MapPin, text: 'Add pick-up stops along your usual drive to Intramuros.' },
-  { Icon: MessageSquare, text: 'Message riders in trip chat and mark each pickup.' },
+  { Icon: MessageSquare, text: 'Message riders in trip chat and mark each pick-up.' },
   { Icon: Banknote, text: 'Redeem collected tickets for fixed cash payouts.' },
 ] as const;
 
-export const AboutView: React.FC<AboutViewProps> = ({ isAuthenticated, onPrimaryAction }) => {
+export const AboutView: React.FC<AboutViewProps> = ({
+  isAuthenticated,
+  isDriverMode = false,
+  onPrimaryAction,
+  onOpenLegal,
+}) => {
   return (
     <div className="space-y-8 pb-6 sm:space-y-10">
       {/* Mapúa Cardinal Gradient Hero Stage */}
@@ -114,7 +121,7 @@ export const AboutView: React.FC<AboutViewProps> = ({ isAuthenticated, onPrimary
             <button type="button" onClick={onPrimaryAction} className={btn('light')}>
               {isAuthenticated ? (
                 <>
-                  Explore Rides
+                  {isDriverMode ? 'Post a Trip' : 'Explore Rides'}
                   <ArrowRight className="h-4 w-4 text-[#8F161D]" />
                 </>
               ) : (
@@ -265,6 +272,28 @@ export const AboutView: React.FC<AboutViewProps> = ({ isAuthenticated, onPrimary
         </div>
 
         <TicketTierLegend />
+
+        {onOpenLegal && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--hig-separator)] pt-4 text-[13px] text-slate-500">
+            <span>Mapúa University Intramuros Campus Pilot · Protected under RA 10173</span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onOpenLegal('terms')}
+                className="cursor-pointer font-semibold text-hig-accent underline-offset-2 hover:underline"
+              >
+                Terms of Service
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenLegal('privacy')}
+                className="cursor-pointer font-semibold text-hig-accent underline-offset-2 hover:underline"
+              >
+                Privacy Policy
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

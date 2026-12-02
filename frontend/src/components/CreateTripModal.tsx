@@ -37,7 +37,11 @@ import { TicketBadge, TicketTierLegend } from './TicketBadge';
 import { DateTimePicker } from './DateTimePicker';
 import { LocationSearchField } from './LocationSearchField';
 
-const LAST_ROUTE_KEY = 'cardiride_last_route_v1';
+const LAST_ROUTE_KEY_PREFIX = 'cardiride_last_route_v1';
+
+function getLastRouteKey(userId?: string | null): string {
+  return userId ? `${LAST_ROUTE_KEY_PREFIX}:${userId}` : LAST_ROUTE_KEY_PREFIX;
+}
 
 type WizardStep = 1 | 2 | 3;
 
@@ -255,9 +259,9 @@ function buildQuickDepartureSlots(): QuickDepartureSlot[] {
   ];
 }
 
-function loadLastRoute(): SavedRouteDraft | null {
+function loadLastRoute(userId?: string | null): SavedRouteDraft | null {
   try {
-    const raw = localStorage.getItem(LAST_ROUTE_KEY);
+    const raw = localStorage.getItem(getLastRouteKey(userId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SavedRouteDraft;
     if (parsed?.origin?.name && Array.isArray(parsed.pickups) && parsed.pickups.length > 0) {
@@ -276,7 +280,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
 }) => {
   const { user } = useAuth();
   const quickSlots = useMemo(() => buildQuickDepartureSlots(), []);
-  const lastRoute = useMemo(() => loadLastRoute(), []);
+  const lastRoute = useMemo(() => loadLastRoute(user?.id), [user?.id]);
 
   const seededSchedule = useMemo(() => {
     if (!initialDate) {
@@ -335,9 +339,15 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
     ...CORRIDOR_PRESETS[0].pickups.map((p) => [p.lat, p.lng] as [number, number]),
     MAPUA_INTRAMUROS_COORDS,
   ]);
-  const [routeDistanceKm, setRouteDistanceKm] = useState<number>(11.2);
+  const [routeDistanceKm, setRouteDistanceKm] = useState<number>(0);
   const [routeDurationMin, setRouteDurationMin] = useState<number>(34);
   const [loadingRoute, setLoadingRoute] = useState(false);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const [suggesting, setSuggesting] = useState(false);
   const [suggestNote, setSuggestNote] = useState<string | null>(null);
@@ -361,7 +371,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
     if (Number.isNaN(dep.getTime())) {
       return { valid: false, hoursAhead: 0, label: 'Choose a valid departure date and time.' };
     }
-    const diffMs = dep.getTime() - Date.now();
+    const diffMs = dep.getTime() - nowTick;
     const hoursAhead = diffMs / (1000 * 60 * 60);
     if (hoursAhead < 12) {
       return {
@@ -377,7 +387,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
       hoursAhead,
       label: `Scheduled ${wholeHrs}h ${remMin > 0 ? `${remMin}m ` : ''}from now · Meets the 12-hour pre-booking window.`,
     };
-  }, [departureLocal]);
+  }, [departureLocal, nowTick]);
 
   // Snap route along real Manila roads via OSRM
   const pickupSignature = pickups.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join('|');
@@ -388,12 +398,14 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
       ...pickups.map((p) => ({ lat: p.lat, lng: p.lng })),
       { lat: MAPUA_INTRAMUROS_COORDS[0], lng: MAPUA_INTRAMUROS_COORDS[1] },
     ];
+    // Reset stale route distance so if OSRM times out after origin changes, fallbackKm is always accurate
+    setRouteDistanceKm(0);
     setLoadingRoute(true);
     fetchRoadRoute(waypoints)
       .then((res) => {
         if (!active) return;
         setRoadCoords(res.coordinates);
-        if (res.distanceKm > 0) setRouteDistanceKm(res.distanceKm);
+        setRouteDistanceKm(res.distanceKm > 0 ? res.distanceKm : 0);
         if (res.durationMinutes > 0) setRouteDurationMin(res.durationMinutes);
         if (res.legDurationsMinutes.length >= pickups.length && pickups.length > 0) {
           let cumulative = 0;
@@ -487,16 +499,24 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
         setOriginQuery(place.name);
         setMapPinMode('PICKUP');
       } else {
-        setPickups((prev) => [
-          ...prev,
-          {
-            label: place.name,
-            address: place.address,
-            lat: place.lat,
-            lng: place.lng,
-            estimatedOffsetMinutes: (prev.length + 1) * 10,
-          },
-        ]);
+        if (pickups.length >= 10) {
+          setError('You can add up to 10 pick-up stops per trip.');
+          return;
+        }
+        setPickups((prev) =>
+          prev.length >= 10
+            ? prev
+            : [
+                ...prev,
+                {
+                  label: place.name,
+                  address: place.address,
+                  lat: place.lat,
+                  lng: place.lng,
+                  estimatedOffsetMinutes: (prev.length + 1) * 10,
+                },
+              ]
+        );
       }
     } finally {
       setResolvingPin(false);
@@ -505,16 +525,24 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
 
   const handleAddPickupFromSearch = (place: GeoPlace) => {
     setError(null);
-    setPickups((prev) => [
-      ...prev,
-      {
-        label: place.name,
-        address: place.address,
-        lat: place.lat,
-        lng: place.lng,
-        estimatedOffsetMinutes: (prev.length + 1) * 10,
-      },
-    ]);
+    if (pickups.length >= 10) {
+      setError('You can add up to 10 pick-up stops per trip.');
+      return;
+    }
+    setPickups((prev) =>
+      prev.length >= 10
+        ? prev
+        : [
+            ...prev,
+            {
+              label: place.name,
+              address: place.address,
+              lat: place.lat,
+              lng: place.lng,
+              estimatedOffsetMinutes: (prev.length + 1) * 10,
+            },
+          ]
+    );
     setPickupQuery('');
   };
 
@@ -594,7 +622,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
       });
       try {
         const draft: SavedRouteDraft = { origin, pickups, totalSeats, notes };
-        localStorage.setItem(LAST_ROUTE_KEY, JSON.stringify(draft));
+        localStorage.setItem(getLastRouteKey(user?.id), JSON.stringify(draft));
       } catch {
         // ignore quota
       }
@@ -802,11 +830,11 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
           </nav>
 
           {/* Scrollable Step Body */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+          <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
             {error && (
               <div
                 role="alert"
-                className="mb-4 flex items-start gap-2 rounded-[14px] border border-rose-500/35 bg-rose-50 px-3.5 py-2.5 text-[13px] font-medium text-rose-800 dark:bg-rose-500/15 dark:text-rose-200 animate-fade-in"
+                className="mb-4 flex items-start gap-2 rounded-[14px] border border-rose-500/35 bg-rose-50 px-3.5 py-2.5 text-[13px] font-medium text-rose-800 dark:bg-rose-500/15 animate-fade-in"
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{error}</span>
@@ -842,7 +870,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="relative h-[220px] overflow-hidden rounded-[20px] border border-[var(--hig-separator)] sm:h-[290px] lg:h-[470px] [&_.leaflet-container]:cursor-crosshair">
+                  <div className="relative h-[200px] overflow-hidden rounded-[20px] border border-[var(--hig-separator)] sm:h-[290px] lg:h-[470px] [&_.leaflet-container]:cursor-crosshair">
                     {resolvingPin && (
                       <div className="pointer-events-none absolute left-1/2 top-3 z-[500] -translate-x-1/2">
                         <span className="hig-glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[12px] font-semibold text-hig-label">
@@ -1275,7 +1303,12 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
                       <button
                         key={chip}
                         type="button"
-                        onClick={() => setNotes((prev) => (prev ? `${prev} · ${chip}` : chip))}
+                        onClick={() =>
+                          setNotes((prev) => {
+                            const next = prev ? `${prev} · ${chip}` : chip;
+                            return next.slice(0, 240);
+                          })
+                        }
                         className="min-h-[36px] cursor-pointer rounded-full border border-[var(--hig-separator)] bg-surface-2 px-3 text-[12px] font-medium text-slate-600 transition hover:bg-surface-3 hover:text-hig-label"
                       >
                         + {chip}
@@ -1447,7 +1480,7 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
           </div>
 
           {/* Sticky Thumb-Friendly Wizard Footer (48px+ Controls) */}
-          <div className="flex items-center justify-between gap-3 border-t border-[var(--hig-separator)] bg-hig-elevated px-4 py-3.5 sm:px-6">
+          <div className="flex items-center justify-between gap-3 border-t border-[var(--hig-separator)] bg-hig-elevated px-4 pb-[max(14px,env(safe-area-inset-bottom))] pt-3.5 sm:px-6 sm:py-3.5">
             {step > 1 ? (
               <button
                 type="button"

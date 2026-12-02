@@ -639,7 +639,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
           onClick={applyEarliestValid}
           className="min-h-[36px] cursor-pointer py-1 text-[13px] font-semibold text-hig-accent transition hover:underline"
         >
-          Earliest (+{minHoursFromNow}h)
+          {minDate ? 'Earliest Allowed' : `Earliest (+${minHoursFromNow}h)`}
         </button>
         <button
           type="button"
@@ -685,7 +685,7 @@ export const DateTimePicker: React.FC<DateTimePickerProps> = ({
                 if (e.target === e.currentTarget) setOpen(false);
               }}
             >
-              <div className="max-h-[90vh] w-full overflow-y-auto rounded-t-[28px] border-t border-[var(--hig-separator)] bg-hig-elevated shadow-hig-sheet animate-sheet-in">
+              <div className="max-h-[90dvh] w-full overflow-y-auto overscroll-contain rounded-t-[28px] border-t border-[var(--hig-separator)] bg-hig-elevated pb-[max(8px,env(safe-area-inset-bottom))] shadow-hig-sheet animate-sheet-in">
                 <div className="sticky top-0 z-30 border-b border-[var(--hig-separator)] bg-hig-elevated">
                   <SheetHandle />
                   <div className="flex items-center justify-between px-4 pb-3 pt-1">

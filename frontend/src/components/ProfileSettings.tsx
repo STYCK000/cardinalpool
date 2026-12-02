@@ -5,12 +5,16 @@ import {
   CheckCircle2,
   Clock,
   FileCheck2,
+  FileText,
   FlaskConical,
+  KeyRound,
+  LogOut,
   MailCheck,
   Minus,
   Monitor,
   Moon,
   Plus,
+  ShieldAlert,
   ShieldCheck,
   Star,
   Sun,
@@ -62,16 +66,17 @@ const THEME_OPTIONS: Array<{
   label: string;
   Icon: React.ComponentType<{ className?: string; strokeWidth?: string | number }>;
 }> = [
-  { id: 'dark', label: 'Obsidian', Icon: Moon },
-  { id: 'light', label: 'Daylight', Icon: Sun },
+  { id: 'dark', label: 'Dark', Icon: Moon },
+  { id: 'light', label: 'Light', Icon: Sun },
   { id: 'system', label: 'System', Icon: Monitor },
 ];
 
 export const ProfileSettings: React.FC<{
   refreshSignal?: number;
   onOpenDemoControls?: () => void;
-}> = ({ refreshSignal = 0, onOpenDemoControls }) => {
-  const { user, canToggleDemo, toggleDemoMode, refreshUser, setSession } = useAuth();
+  onOpenLegal?: (tab: 'terms' | 'privacy') => void;
+}> = ({ refreshSignal = 0, onOpenDemoControls, onOpenLegal }) => {
+  const { user, canToggleDemo, toggleDemoMode, refreshUser, setSession, logout } = useAuth();
   const { demoEnabled } = useDemoMode();
   const { preference, setPreference } = useTheme();
   const themeIndex = THEME_OPTIONS.findIndex((o) => o.id === preference);
@@ -93,11 +98,43 @@ export const ProfileSettings: React.FC<{
   const [activeDocForm, setActiveDocForm] = useState<VerificationType | null>(null);
   const [docNumber, setDocNumber] = useState('');
   const [docImage, setDocImage] = useState<string | null>(null);
+  const [docConsent, setDocConsent] = useState(false);
   const [submittingDoc, setSubmittingDoc] = useState(false);
   const [verifyNotice, setVerifyNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [otpInput, setOtpInput] = useState('');
   const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
+
+  // Account security & privacy state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordNotice, setPasswordNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [erasureConfirmOpen, setErasureConfirmOpen] = useState(false);
+  const [submittingErasure, setSubmittingErasure] = useState(false);
+  const [erasureNotice, setErasureNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Keep local form state synced whenever active account or profile changes (e.g. Demo <-> Live switch)
+  useEffect(() => {
+    if (!user) return;
+    setFullName(user.full_name || '');
+    setDepartment(user.department || '');
+    setVehicleMake(user.vehicle_make || '');
+    setVehicleModel(user.vehicle_model || '');
+    setVehicleColor(user.vehicle_color || '');
+    setVehiclePlate(user.vehicle_plate_number || '');
+    setSeatCapacity(user.vehicle_seat_capacity || 3);
+  }, [
+    user?.id,
+    user?.full_name,
+    user?.department,
+    user?.vehicle_make,
+    user?.vehicle_model,
+    user?.vehicle_color,
+    user?.vehicle_plate_number,
+    user?.vehicle_seat_capacity,
+  ]);
 
   const loadVerifications = () => {
     apiRequest<{ requests?: VerificationRequestItem[] }>('/users/verifications')
@@ -154,6 +191,20 @@ export const ProfileSettings: React.FC<{
   const handleSubmitVerification = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeDocForm) return;
+    if (!docImage) {
+      setVerifyNotice({
+        type: 'error',
+        text: 'Please upload a clear photo of your ID or LTO Driver\'s License before submitting.',
+      });
+      return;
+    }
+    if (!docConsent) {
+      setVerifyNotice({
+        type: 'error',
+        text: 'Please confirm data privacy consent (RA 10173) before uploading your document photo.',
+      });
+      return;
+    }
     setVerifyNotice(null);
     setSubmittingDoc(true);
     try {
@@ -162,18 +213,73 @@ export const ProfileSettings: React.FC<{
         body: JSON.stringify({
           verificationType: activeDocForm,
           documentNumber: docNumber.trim(),
-          documentImage: docImage ?? undefined,
+          documentImage: docImage,
         }),
       });
       setVerifyNotice({ type: 'success', text: res.message });
       setActiveDocForm(null);
       setDocNumber('');
       setDocImage(null);
+      setDocConsent(false);
       loadVerifications();
     } catch (err) {
       setVerifyNotice({ type: 'error', text: (err as Error).message });
     } finally {
       setSubmittingDoc(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordNotice(null);
+    if (newPassword.length < 8) {
+      setPasswordNotice({ type: 'error', text: 'New password must be at least 8 characters.' });
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordNotice({ type: 'error', text: 'New passwords do not match.' });
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      const res = await apiRequest<{ message: string; token?: string }>('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      if (res.token && !demoEnabled) {
+        setSession(res.token, user);
+      }
+      setPasswordNotice({ type: 'success', text: res.message });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+    } catch (err) {
+      setPasswordNotice({ type: 'error', text: (err as Error).message });
+    } finally {
+      setChangingPassword(false);
+    }
+  };
+
+  const handleRequestErasure = async () => {
+    setSubmittingErasure(true);
+    setErasureNotice(null);
+    try {
+      await apiRequest('/support/reports', {
+        method: 'POST',
+        body: JSON.stringify({
+          category: 'ACCOUNT_ERASURE',
+          details: `[Account Deactivation & RA 10173 Data Erasure] User ${user.full_name} (${user.email}, ID ${user.university_id_number}) requested account deactivation and erasure of personal verification data.`,
+        }),
+      });
+      setErasureConfirmOpen(false);
+      setErasureNotice({
+        type: 'success',
+        text: 'Deactivation and RA 10173 data erasure request submitted. Campus administrators will process your request and confirm by email.',
+      });
+    } catch (err) {
+      setErasureNotice({ type: 'error', text: (err as Error).message });
+    } finally {
+      setSubmittingErasure(false);
     }
   };
 
@@ -187,13 +293,21 @@ export const ProfileSettings: React.FC<{
     setError(null);
 
     try {
-      const payload: Record<string, unknown> = { fullName, department };
-      if (vehicleMake && vehicleModel && vehicleColor && vehiclePlate) {
+      const vFields = [vehicleMake.trim(), vehicleModel.trim(), vehicleColor.trim(), vehiclePlate.trim()];
+      const filledVehicleCount = vFields.filter(Boolean).length;
+      if (filledVehicleCount > 0 && filledVehicleCount < 4) {
+        setError('Please complete all four vehicle fields (make, model, color, and plate number) to save your vehicle.');
+        setSaving(false);
+        return;
+      }
+
+      const payload: Record<string, unknown> = { fullName: fullName.trim(), department: department.trim() };
+      if (filledVehicleCount === 4) {
         payload.vehicle = {
-          make: vehicleMake,
-          model: vehicleModel,
-          color: vehicleColor,
-          plateNumber: vehiclePlate,
+          make: vehicleMake.trim(),
+          model: vehicleModel.trim(),
+          color: vehicleColor.trim(),
+          plateNumber: vehiclePlate.trim(),
           seatCapacity: Number(seatCapacity),
         };
       }
@@ -288,11 +402,11 @@ export const ProfileSettings: React.FC<{
             }`}
           >
             <p>{verifyNotice.text}</p>
-            {devOtpHint && (
+            {import.meta.env.DEV && devOtpHint && (
               <button
                 type="button"
                 onClick={() => setOtpInput(devOtpHint)}
-                className="mt-1.5 inline-block rounded border border-emerald-500/40 bg-white/80 px-2 py-0.5 font-mono font-bold tracking-widest text-emerald-900 dark:bg-black/30 dark:text-emerald-200"
+                className="mt-1.5 inline-block rounded border border-emerald-500/40 bg-white/80 px-2 py-0.5 font-mono font-bold tracking-widest text-emerald-900 dark:bg-black/30 dark:text-[#30D158]"
               >
                 Dev OTP: {devOtpHint} (fill)
               </button>
@@ -318,10 +432,11 @@ export const ProfileSettings: React.FC<{
                 inputMode="numeric"
                 maxLength={6}
                 required
+                aria-label="6-digit email verification code"
                 placeholder="Enter 6-digit code"
                 value={otpInput}
                 onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                className="min-h-[44px] w-40 rounded-[12px] border-[1.5px] border-transparent bg-hig-elevated px-3 py-1.5 text-center font-mono text-sm font-bold tracking-[0.25em] text-hig-label focus:border-hig-accent focus:outline-none focus:ring-[3px] focus:ring-[var(--hig-accent-ring)]"
+                className="min-h-[44px] w-40 rounded-[12px] border-[1.5px] border-transparent bg-hig-elevated px-3 py-1.5 text-center font-mono text-[16px] font-bold tracking-[0.25em] text-hig-label focus:border-hig-accent focus:outline-none focus:ring-[3px] focus:ring-[var(--hig-accent-ring)] sm:text-sm"
               />
               <button
                 type="submit"
@@ -366,6 +481,7 @@ export const ProfileSettings: React.FC<{
                   setActiveDocForm('CAMPUS_ID');
                   setDocNumber(user.university_id_number);
                   setDocImage(null);
+                  setDocConsent(false);
                 }}
                 className={btn('secondary', 'sm')}
               >
@@ -402,6 +518,7 @@ export const ProfileSettings: React.FC<{
                   setActiveDocForm('DRIVER_LICENSE');
                   setDocNumber('');
                   setDocImage(null);
+                  setDocConsent(false);
                 }}
                 className={btn('secondary', 'sm')}
               >
@@ -446,19 +563,19 @@ export const ProfileSettings: React.FC<{
               </div>
               <div>
                 <label htmlFor="doc-photo" className={labelCls}>
-                  Photo (Optional)
+                  Document Photo (Required)
                 </label>
                 <label
                   htmlFor="doc-photo"
                   className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-dashed border-slate-300 bg-hig-elevated px-3 py-2.5 text-[13px] font-medium text-slate-600 transition hover:border-hig-accent hover:text-hig-label"
                 >
                   <Upload className="h-3.5 w-3.5 text-hig-accent" />
-                  {docImage ? 'Replace Photo' : 'Upload Photo'}
+                  {docImage ? 'Replace Photo' : 'Upload Clear Photo'}
                 </label>
                 <input
                   id="doc-photo"
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   className="sr-only"
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
@@ -479,11 +596,46 @@ export const ProfileSettings: React.FC<{
                 className="max-h-40 rounded-xl border border-slate-200 object-contain"
               />
             )}
+
+            <div className="rounded-[12px] border border-[var(--hig-separator)] bg-hig-elevated p-3 text-[12px] leading-relaxed text-slate-600">
+              <p>
+                <strong>Data Privacy Notice (RA 10173):</strong> Your{' '}
+                {activeDocForm === 'CAMPUS_ID' ? 'Mapúa Campus ID' : "LTO Driver's License"} photo is used solely to verify your identity for the Mapúa campus carpool pilot. Access is strictly limited to designated CardiRide administrators and is never shown to riders or other drivers.
+              </p>
+              <label className="mt-2.5 flex cursor-pointer items-start gap-2 font-medium text-hig-label">
+                <input
+                  type="checkbox"
+                  checked={docConsent}
+                  onChange={(e) => setDocConsent(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#8F161D]"
+                />
+                <span>
+                  I consent to processing this document photo under the{' '}
+                  {onOpenLegal ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenLegal('privacy')}
+                      className="cursor-pointer font-semibold text-hig-accent underline-offset-2 hover:underline"
+                    >
+                      CardiRide Data Privacy Policy (RA 10173)
+                    </button>
+                  ) : (
+                    'CardiRide Data Privacy Policy (RA 10173)'
+                  )}
+                  .
+                </span>
+              </label>
+            </div>
+
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setActiveDocForm(null)} className={btn('ghost', 'sm')}>
                 Cancel
               </button>
-              <button type="submit" disabled={submittingDoc || !docNumber.trim()} className={btn('primary', 'sm')}>
+              <button
+                type="submit"
+                disabled={submittingDoc || !docNumber.trim() || !docImage || !docConsent}
+                className={btn('primary', 'sm')}
+              >
                 {submittingDoc && <Spinner className="h-3.5 w-3.5" />}
                 Submit for Review
               </button>
@@ -691,7 +843,7 @@ export const ProfileSettings: React.FC<{
         <div>
           <h3 className="text-[17px] font-semibold tracking-[-0.01em] text-hig-label">Appearance</h3>
           <p className="mt-1 text-[13px] text-slate-500">
-            Obsidian reduces glare for night drives. Daylight offers crisp contrast outdoors.
+            Dark mode reduces glare for night drives. Light mode offers crisp contrast outdoors.
           </p>
         </div>
         <div
@@ -801,6 +953,190 @@ export const ProfileSettings: React.FC<{
             ))}
           </div>
         )}
+      </section>
+
+      {/* Account Security & Change Password */}
+      <section className={`${cardCls} space-y-4 p-5 sm:p-6`}>
+        <div>
+          <h3 className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.01em] text-hig-label">
+            <KeyRound className="h-4 w-4 text-hig-accent" />
+            Account Security
+          </h3>
+          <p className="mt-1 text-[13px] text-slate-500">
+            Update your password anytime. Changing your password signs out older sessions on other devices.
+          </p>
+        </div>
+
+        {passwordNotice && (
+          <div
+            role={passwordNotice.type === 'error' ? 'alert' : 'status'}
+            className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+              passwordNotice.type === 'success'
+                ? 'border-emerald-500/30 bg-emerald-50 text-emerald-900'
+                : 'border-rose-500/30 bg-rose-50 text-rose-800'
+            }`}
+          >
+            {passwordNotice.text}
+          </div>
+        )}
+
+        <form onSubmit={handleChangePassword} className="space-y-3">
+          <div>
+            <label htmlFor="sec-current-pw" className={labelCls}>
+              Current password
+            </label>
+            <input
+              id="sec-current-pw"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Enter current password"
+              className={inputCls}
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="sec-new-pw" className={labelCls}>
+                New password
+              </label>
+              <input
+                id="sec-new-pw"
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="At least 8 characters"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label htmlFor="sec-confirm-pw" className={labelCls}>
+                Confirm new password
+              </label>
+              <input
+                id="sec-confirm-pw"
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                placeholder="Re-enter new password"
+                className={inputCls}
+              />
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={changingPassword || !currentPassword || !newPassword || !confirmNewPassword}
+              className={`${btn('secondary', 'sm')} w-full sm:w-auto`}
+            >
+              {changingPassword && <Spinner className="h-3.5 w-3.5" />}
+              Update Password
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* Legal, Data Privacy (RA 10173) & Account Controls */}
+      <section className={`${cardCls} space-y-4 p-5 sm:p-6`}>
+        <div>
+          <h3 className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.01em] text-hig-label">
+            <FileText className="h-4 w-4 text-hig-accent" />
+            Privacy &amp; Account Controls
+          </h3>
+          <p className="mt-1 text-[13px] text-slate-500">
+            Review pilot terms, exercise your Philippine Data Privacy Act (RA 10173) rights, or sign out.
+          </p>
+        </div>
+
+        {onOpenLegal && (
+          <div className="hig-grouped-list">
+            <button
+              type="button"
+              onClick={() => onOpenLegal('terms')}
+              className="hig-grouped-row flex min-h-[48px] w-full cursor-pointer items-center justify-between px-4 py-3 text-left text-[14px] font-medium text-hig-label transition hover:bg-surface-2"
+            >
+              <span>Terms of Service</span>
+              <span className="text-[12px] text-slate-500">View →</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenLegal('privacy')}
+              className="hig-grouped-row flex min-h-[48px] w-full cursor-pointer items-center justify-between px-4 py-3 text-left text-[14px] font-medium text-hig-label transition hover:bg-surface-2"
+            >
+              <span>Data Privacy Policy (RA 10173)</span>
+              <span className="text-[12px] text-slate-500">View →</span>
+            </button>
+          </div>
+        )}
+
+        {erasureNotice && (
+          <div
+            role={erasureNotice.type === 'error' ? 'alert' : 'status'}
+            className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+              erasureNotice.type === 'success'
+                ? 'border-emerald-500/30 bg-emerald-50 text-emerald-900'
+                : 'border-rose-500/30 bg-rose-50 text-rose-800'
+            }`}
+          >
+            {erasureNotice.text}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--hig-separator)] pt-4">
+          {!erasureConfirmOpen ? (
+            <button
+              type="button"
+              onClick={() => setErasureConfirmOpen(true)}
+              className={btn('ghost', 'sm')}
+            >
+              <ShieldAlert className="h-4 w-4 text-rose-600" />
+              Request Account Deactivation / Data Erasure
+            </button>
+          ) : (
+            <div className="w-full space-y-2.5 rounded-[14px] border border-rose-500/30 bg-rose-500/[0.06] p-3.5 text-[12.5px] text-slate-600">
+              <p className="font-medium text-hig-label">
+                Submit a RA 10173 deactivation and data erasure request?
+              </p>
+              <p>
+                Our campus pilot administrators will verify no active trips or pending payouts remain, then deactivate your account and erase uploaded ID photos.
+              </p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setErasureConfirmOpen(false)}
+                  className={btn('secondary', 'sm')}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={submittingErasure}
+                  onClick={handleRequestErasure}
+                  className={btn('danger', 'sm')}
+                >
+                  {submittingErasure && <Spinner className="h-3.5 w-3.5" />}
+                  Confirm Request
+                </button>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={logout}
+            className={`${btn('danger', 'sm')} ml-auto`}
+          >
+            <LogOut className="h-4 w-4" />
+            Sign Out
+          </button>
+        </div>
       </section>
     </div>
   );

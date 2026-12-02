@@ -4,13 +4,15 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { env } from './config/env';
+import { query } from './config/db';
 import {
   MAPUA_INTRAMUROS_DESTINATION,
   MAPUA_DEPARTMENTS,
   MIN_ADVANCE_BOOKING_HOURS,
 } from './config/constants';
 import { TICKET_TIERS } from './config/ticketTiers';
-import { errorHandler } from './middleware/errorHandler';
+import { AppError, errorHandler } from './middleware/errorHandler';
+import { apiLimiter } from './middleware/rateLimit';
 import authRoutes from './routes/authRoutes';
 import userRoutes from './routes/userRoutes';
 import tripRoutes from './routes/tripRoutes';
@@ -19,6 +21,7 @@ import walletRoutes from './routes/walletRoutes';
 import ratingRoutes from './routes/ratingRoutes';
 import chatRoutes from './routes/chatRoutes';
 import adminRoutes from './routes/adminRoutes';
+import supportRoutes from './routes/supportRoutes';
 
 function resolveFrontendDistDir(): string | null {
   const candidates = [
@@ -44,6 +47,8 @@ export function createApp() {
   const frontendDistDir =
     env.serveFrontend || env.isProduction ? resolveFrontendDistDir() : null;
 
+  const isHttpsFrontend = env.isProduction && env.frontendUrl.startsWith('https://');
+
   app.use(
     helmet({
       crossOriginEmbedderPolicy: false,
@@ -51,8 +56,8 @@ export function createApp() {
         ? {
             directives: {
               defaultSrc: ["'self'"],
-              scriptSrc: ["'self'", "'unsafe-inline'"],
-              styleSrc: ["'self'", "'unsafe-inline'", 'https://unpkg.com'],
+              scriptSrc: ["'self'"],
+              styleSrc: ["'self'", "'unsafe-inline'"],
               imgSrc: [
                 "'self'",
                 'data:',
@@ -61,7 +66,7 @@ export function createApp() {
                 'https://*.arcgisonline.com',
                 'https://server.arcgisonline.com',
                 'https://tile.openstreetmap.org',
-                'https://unpkg.com',
+                'https://*.tile.openstreetmap.org',
               ],
               connectSrc: [
                 "'self'",
@@ -72,39 +77,69 @@ export function createApp() {
                 'https://nominatim.openstreetmap.org',
                 'https://*.basemaps.cartocdn.com',
                 'https://*.arcgisonline.com',
+                ...env.frontendOrigins.filter((o) => o.startsWith('http')),
               ],
               fontSrc: ["'self'", 'data:'],
               objectSrc: ["'none'"],
               baseUri: ["'self'"],
               frameAncestors: ["'self'"],
+              upgradeInsecureRequests: isHttpsFrontend ? [] : null,
             },
           }
         : undefined,
     })
   );
 
-  app.use(
-    cors({
+  // Per-request CORS middleware supporting same-origin Host in single-container deployments
+  app.use((req, res, next) => {
+    const corsMiddleware = cors({
       origin(origin, callback) {
         if (!origin) return callback(null, true);
-        if (env.frontendOrigins.includes(origin) || env.frontendOrigins.includes('*')) {
+        const normalized = origin.trim().replace(/\/+$/, '');
+        if (env.frontendOrigins.includes(normalized) || env.frontendOrigins.includes('*')) {
           return callback(null, true);
         }
-        return callback(new Error(`CORS origin blocked: ${origin}`));
+        // Automatically allow same-origin requests when serving frontend & API from one host
+        const reqHost = req.get('host');
+        if (frontendDistDir && reqHost) {
+          try {
+            const parsedOrigin = new URL(normalized);
+            if (parsedOrigin.host === reqHost) {
+              return callback(null, true);
+            }
+          } catch {
+            // fall through to reject
+          }
+        }
+        return callback(new AppError(403, 'CORS_ORIGIN_BLOCKED', `Origin not allowed: ${origin}`));
       },
       credentials: true,
-    })
-  );
-  app.use(express.json({ limit: '3mb' }));
-
-  app.get('/api/health', (_req, res) => {
-    res.json({
-      status: 'ok',
-      service: 'CardiRide API',
-      environment: env.nodeEnv,
-      destination: MAPUA_INTRAMUROS_DESTINATION,
-      timestamp: new Date().toISOString(),
     });
+    corsMiddleware(req, res, next);
+  });
+
+  app.use(express.json({ limit: '2mb' }));
+
+  app.get('/api/health', async (_req, res) => {
+    try {
+      await query('SELECT 1');
+      res.json({
+        status: 'ok',
+        database: 'connected',
+        service: 'CardiRide API',
+        environment: env.nodeEnv,
+        destination: MAPUA_INTRAMUROS_DESTINATION,
+        timestamp: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.error('[Health] PostgreSQL ping failed:', (err as Error).message);
+      res.status(503).json({
+        status: 'degraded',
+        database: 'disconnected',
+        service: 'CardiRide API',
+        timestamp: new Date().toISOString(),
+      });
+    }
   });
 
   app.get('/api/meta', (_req, res) => {
@@ -113,10 +148,12 @@ export function createApp() {
       departments: MAPUA_DEPARTMENTS,
       allowedDomains: ['mymail.mapua.edu.ph', 'mapua.edu.ph'],
       minAdvanceBookingHours: MIN_ADVANCE_BOOKING_HOURS,
+      requireVerifiedDriverToPost: env.requireVerifiedDriverToPost,
       ticketTiers: TICKET_TIERS,
     });
   });
 
+  app.use('/api', apiLimiter);
   app.use('/api/auth', authRoutes);
   app.use('/api/users', userRoutes);
   app.use('/api/trips', tripRoutes);
@@ -125,6 +162,7 @@ export function createApp() {
   app.use('/api/ratings', ratingRoutes);
   app.use('/api/chat', chatRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/support', supportRoutes);
 
   // Serve built SPA bundle in single-service production deployments (SERVE_FRONTEND=true)
   if (frontendDistDir) {

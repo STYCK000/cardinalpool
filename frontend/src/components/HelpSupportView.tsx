@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -13,12 +13,14 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import { Pill, btn, cardCls, inputCls } from './ui';
+import { SupportReportCategory, SupportReportItem } from '../types';
+import { apiRequest } from '../services/api';
+import { Pill, Spinner, StatusPill, btn, cardCls, inputCls } from './ui';
 
 interface HelpSupportViewProps {
   onOpenGuidelines: () => void;
   onOpenAbout: () => void;
+  onOpenLegal?: (tab: 'terms' | 'privacy') => void;
 }
 
 type FaqCategory = 'ALL' | 'BOOKING' | 'TICKETS' | 'SAFETY' | 'DRIVERS';
@@ -87,30 +89,40 @@ const FAQ_ITEMS: Array<{
   },
 ];
 
-const ISSUE_TOPICS = [
-  'Lost item left in car',
-  'Driver or rider no-show',
-  'Ticket escrow / refund issue',
-  'Safety or conduct concern',
-  'Account or ID verification help',
-] as const;
+const ISSUE_TOPICS: Array<{ label: string; category: SupportReportCategory }> = [
+  { label: 'Lost item left in car', category: 'LOST_ITEM' },
+  { label: 'Driver or rider no-show', category: 'DRIVER_CONCERN' },
+  { label: 'Ticket escrow / refund issue', category: 'TICKET_ISSUE' },
+  { label: 'Safety or conduct concern', category: 'SAFETY' },
+  { label: 'Account or ID verification help', category: 'OTHER' },
+];
 
 const CAMPUS_ADDRESS = 'Mapúa University Intramuros, 658 Muralla St, Intramuros, Manila 1002';
-const SUPPORT_EMAIL = 'cardiride.support@mapua.edu.ph';
+const SUPPORT_EMAIL =
+  (import.meta.env.VITE_SUPPORT_EMAIL as string | undefined)?.trim() ||
+  'brcdelacruz@mymail.mapua.edu.ph';
 
 export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
   onOpenGuidelines,
   onOpenAbout,
+  onOpenLegal,
 }) => {
-  const { user } = useAuth();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<FaqCategory>('ALL');
   const [openFaqId, setOpenFaqId] = useState<string | null>(FAQ_ITEMS[0].id);
   const [copiedAddress, setCopiedAddress] = useState(false);
 
-  const [issueTopic, setIssueTopic] = useState<string>(ISSUE_TOPICS[0]);
+  const [issueTopic, setIssueTopic] = useState<string>(ISSUE_TOPICS[0].label);
   const [issueDetails, setIssueDetails] = useState('');
-  const [reportNotice, setReportNotice] = useState<string | null>(null);
+  const [submittingReport, setSubmittingReport] = useState(false);
+  const [reportNotice, setReportNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [myReports, setMyReports] = useState<SupportReportItem[]>([]);
+
+  useEffect(() => {
+    apiRequest<{ reports?: SupportReportItem[] }>('/support/reports/me')
+      .then((res) => setMyReports(Array.isArray(res?.reports) ? res.reports : []))
+      .catch(() => {});
+  }, []);
 
   const filteredFaqs = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -136,33 +148,38 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = issueDetails.trim();
-    if (!trimmed) return;
-    const summary = [
-      `CardiRide Support Report`,
-      `Topic: ${issueTopic}`,
-      `Reporter: ${user?.full_name || 'Mapúa Member'} (${user?.email || 'unauthenticated'})`,
-      `Details: ${trimmed}`,
-      `Timestamp: ${new Date().toLocaleString()}`,
-    ].join('\n');
-
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(summary);
-      copied = true;
-    } catch {
-      copied = false;
+    if (trimmed.length < 10) {
+      setReportNotice({
+        type: 'error',
+        text: 'Please provide at least 10 characters describing what happened.',
+      });
+      return;
     }
-
-    const mailto = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
-      `[CardiRide] ${issueTopic}`
-    )}&body=${encodeURIComponent(summary)}`;
-    window.location.href = mailto;
-    setReportNotice(
-      copied
-        ? 'Support email drafted and report summary copied to your clipboard.'
-        : 'Support email drafted for Mapúa CardiRide Support.'
-    );
-    setIssueDetails('');
+    setSubmittingReport(true);
+    setReportNotice(null);
+    const topicMeta = ISSUE_TOPICS.find((t) => t.label === issueTopic) ?? ISSUE_TOPICS[0];
+    try {
+      const res = await apiRequest<{
+        message: string;
+        referenceCode?: string;
+        report?: SupportReportItem;
+      }>('/support/reports', {
+        method: 'POST',
+        body: JSON.stringify({
+          category: topicMeta.category,
+          details: `[${topicMeta.label}] ${trimmed}`,
+        }),
+      });
+      setReportNotice({ type: 'success', text: res.message });
+      setIssueDetails('');
+      if (res.report) {
+        setMyReports((prev) => [res.report!, ...prev]);
+      }
+    } catch (err) {
+      setReportNotice({ type: 'error', text: (err as Error).message });
+    } finally {
+      setSubmittingReport(false);
+    }
   };
 
   return (
@@ -180,6 +197,15 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
             <FileText className="h-3.5 w-3.5 text-hig-accent" />
             Community Guidelines
           </button>
+          {onOpenLegal && (
+            <button
+              type="button"
+              onClick={() => onOpenLegal('privacy')}
+              className={btn('secondary', 'sm')}
+            >
+              Terms &amp; Privacy
+            </button>
+          )}
           <button type="button" onClick={onOpenAbout} className={btn('ghost', 'sm')}>
             About CardiRide
           </button>
@@ -350,17 +376,21 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
                 Report an Issue or Lost Item
               </h2>
               <p className="mt-0.5 text-[13px] text-slate-500">
-                Drafts a pre-filled support ticket with your account details and copies a backup to your clipboard.
+                Logged directly to the Mapúa CardiRide Support Desk with a tracked reference code.
               </p>
             </div>
           </div>
 
           {reportNotice && (
             <div
-              role="status"
-              className="rounded-[12px] border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-[12.5px] font-medium text-emerald-800 dark:text-[#30D158]"
+              role={reportNotice.type === 'error' ? 'alert' : 'status'}
+              className={`rounded-[12px] border px-3.5 py-2.5 text-[12.5px] font-medium ${
+                reportNotice.type === 'success'
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-[#30D158]'
+                  : 'border-rose-500/35 bg-rose-50 text-rose-800'
+              }`}
             >
-              {reportNotice}
+              {reportNotice.text}
             </div>
           )}
 
@@ -368,20 +398,20 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
             <div className="space-y-1.5">
               <span className="block text-[12.5px] font-semibold text-slate-500">Topic</span>
               <div className="flex flex-wrap gap-1.5">
-                {ISSUE_TOPICS.map((topic) => {
-                  const selected = issueTopic === topic;
+                {ISSUE_TOPICS.map(({ label }) => {
+                  const selected = issueTopic === label;
                   return (
                     <button
-                      key={topic}
+                      key={label}
                       type="button"
-                      onClick={() => setIssueTopic(topic)}
-                      className={`min-h-[34px] cursor-pointer rounded-full border px-3 py-1 text-[12px] font-medium transition ${
+                      onClick={() => setIssueTopic(label)}
+                      className={`min-h-[38px] cursor-pointer rounded-full border px-3 py-1.5 text-[12px] font-medium transition ${
                         selected
                           ? 'border-hig-accent bg-hig-accent-tint text-hig-accent'
                           : 'border-[var(--hig-separator)] bg-surface-2 text-slate-500 hover:text-hig-label'
                       }`}
                     >
-                      {topic}
+                      {label}
                     </button>
                   );
                 })}
@@ -399,23 +429,53 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
                 id="help-issue-details"
                 rows={4}
                 required
-                maxLength={600}
+                minLength={10}
+                maxLength={1500}
                 value={issueDetails}
                 onChange={(e) => setIssueDetails(e.target.value)}
                 placeholder="Include the date, route or driver name, and what happened…"
-                className={`${inputCls} resize-none text-[13.5px]`}
+                className={`${inputCls} resize-none sm:text-[13.5px]`}
               />
             </div>
 
             <button
               type="submit"
-              disabled={!issueDetails.trim()}
+              disabled={submittingReport || issueDetails.trim().length < 10}
               className={`${btn('primary')} min-h-[46px] w-full`}
             >
-              <Send className="h-4 w-4" />
-              Send Support Report
+              {submittingReport ? <Spinner className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+              Submit Support Report
             </button>
           </form>
+
+          {myReports.length > 0 && (
+            <div className="space-y-2 border-t border-[var(--hig-separator)] pt-4">
+              <div className="text-[12.5px] font-semibold text-slate-500">
+                Your Recent Reports ({myReports.length})
+              </div>
+              <div className="space-y-2">
+                {myReports.slice(0, 4).map((rep) => (
+                  <div
+                    key={rep.id}
+                    className="rounded-[12px] border border-[var(--hig-separator)] bg-surface-2 px-3.5 py-2.5 text-[12.5px]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-semibold text-slate-500">
+                        CR-{rep.id.slice(0, 8).toUpperCase()}
+                      </span>
+                      <StatusPill status={rep.status} />
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-hig-label">{rep.details}</p>
+                    {rep.admin_notes && (
+                      <p className="mt-1 text-[11.5px] text-emerald-700">
+                        Response: {rep.admin_notes}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
       </div>
     </div>

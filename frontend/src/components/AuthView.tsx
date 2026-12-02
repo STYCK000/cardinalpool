@@ -47,25 +47,36 @@ const DEPARTMENTS = [
   'School of Mechanical and Manufacturing Engineering (MME)',
   'School of Architecture, Industrial Design, and the Built Environment (ARIDBE)',
   'School of Information Technology (SOIT)',
+  'School of Health Sciences (SOHS)',
   'School of Media Studies (SMS)',
   'School of Social Sciences and Education (SSSE)',
   'E.T. Yuchengco School of Business (ETYSB)',
   'Senior High School (SHS)',
+  'Administration / Campus Operations',
 ];
 
 interface AuthViewProps {
   onOpenAbout?: () => void;
   onOpenGuidelines?: () => void;
+  onOpenLegal?: (tab: 'terms' | 'privacy') => void;
 }
 
-export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuidelines }) => {
+export const AuthView: React.FC<AuthViewProps> = ({
+  onOpenAbout,
+  onOpenGuidelines,
+  onOpenLegal,
+}) => {
   const { login, setSession, enterDemoMode } = useAuth();
   const { resolved, setPreference } = useTheme();
   const [mode, setMode] = useState<'login' | 'register' | 'verify' | 'reset'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [resetStep, setResetStep] = useState<'request' | 'confirm'>('request');
+  const [resetOtp, setResetOtp] = useState('');
+  const [devResetOtp, setDevResetOtp] = useState<string | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [acceptedLegal, setAcceptedLegal] = useState(false);
   const [otpCode, setOtpCode] = useState('');
   const [devOtp, setDevOtp] = useState<string | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -142,6 +153,23 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
     }
   };
 
+  const handleResendResetCode = async () => {
+    if (!email.trim() || resendCooldown > 0) return;
+    setError(null);
+    setInfo(null);
+    try {
+      const res = await apiRequest<{ message: string; devOtp?: string; devResetOtp?: string }>('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      });
+      setInfo(res.message);
+      setDevResetOtp(res.devResetOtp ?? res.devOtp ?? null);
+      setResendCooldown(45);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -155,13 +183,23 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
         } catch (err) {
           const msg = (err as Error).message;
           if (msg.toLowerCase().includes('verify your mapúa')) {
-            setInfo('Your Mapúa email is not verified yet. Enter your 6-digit code or skip for now.');
+            const allowSkip =
+              import.meta.env.DEV || import.meta.env.VITE_ALLOW_SKIP_VERIFY === 'true';
+            setInfo(
+              allowSkip
+                ? 'Your Mapúa email is not verified yet. Enter your 6-digit code or verify later.'
+                : 'Your Mapúa email is not verified yet. Enter the 6-digit code sent to your inbox.'
+            );
             setMode('verify');
             return;
           }
           throw err;
         }
       } else if (mode === 'register') {
+        if (!acceptedLegal) {
+          setError('Please agree to the Terms of Service and Data Privacy Policy (RA 10173) to create an account.');
+          return;
+        }
         const payload: Record<string, unknown> = {
           email,
           password,
@@ -202,16 +240,35 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
         );
         setSession(res.token, res.user);
       } else if (mode === 'reset') {
+        if (resetStep === 'request') {
+          const res = await apiRequest<{ message: string; devOtp?: string; devResetOtp?: string }>('/auth/forgot-password', {
+            method: 'POST',
+            body: JSON.stringify({ email }),
+          });
+          setInfo(res.message);
+          setDevResetOtp(res.devResetOtp ?? res.devOtp ?? null);
+          setResetOtp('');
+          setResetStep('confirm');
+          setResendCooldown(45);
+          return;
+        }
+        if (resetOtp.trim().length !== 6) {
+          setError('Enter the 6-digit password reset code sent to your Mapúa email.');
+          return;
+        }
         if (newPassword !== confirmPassword) {
           setError('Passwords do not match.');
           return;
         }
         const res = await apiRequest<{ message: string }>('/auth/reset-password', {
           method: 'POST',
-          body: JSON.stringify({ email, newPassword }),
+          body: JSON.stringify({ email, otp: resetOtp.trim(), newPassword }),
         });
         setInfo(res.message);
         setPassword('');
+        setResetOtp('');
+        setDevResetOtp(null);
+        setResetStep('request');
         setNewPassword('');
         setConfirmPassword('');
         setMode('login');
@@ -246,7 +303,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
   ];
 
   return (
-    <div className="min-h-screen bg-paper lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+    <div className="min-h-dvh bg-paper lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       {/* Editorial night-drive / daylight stage */}
       <aside className="relative hidden overflow-hidden bg-[#5B1427] text-[#FDFCF9] dark:border-r dark:border-[#EDE8E0]/[0.11] dark:bg-[#0A0909] dark:text-[#EDE8E0] lg:flex lg:flex-col lg:justify-between lg:p-12 xl:p-16">
         <CrimsonTrails variant="auth" />
@@ -322,7 +379,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
       </aside>
 
       {/* Form side */}
-      <div className="flex min-h-screen flex-col bg-paper dark:bg-[#100E0E] lg:min-h-0">
+      <div className="flex min-h-dvh flex-col bg-paper dark:bg-[#100E0E] lg:min-h-0">
         {/* Mobile editorial header */}
         <div className="relative overflow-hidden bg-[#5B1427] px-5 py-5 text-[#FDFCF9] dark:bg-[#0A0909] dark:text-[#EDE8E0] lg:hidden">
           <CrimsonTrails variant="hero" />
@@ -341,8 +398,8 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
             <button
               type="button"
               onClick={() => setPreference(resolved === 'dark' ? 'light' : 'dark')}
-              aria-label={resolved === 'dark' ? 'Switch to daylight mode' : 'Switch to obsidian dark mode'}
-              className="rounded-full border border-[#FDFCF9]/25 bg-black/20 p-2 text-[#FDFCF9] transition hover:bg-black/30 dark:border-[#EDE8E0]/15 dark:bg-[#191616] dark:text-[#EDE8E0] dark:hover:bg-[#242020]"
+              aria-label={resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-[#FDFCF9]/25 bg-black/20 text-[#FDFCF9] transition hover:bg-black/30 dark:border-[#EDE8E0]/15 dark:bg-[#191616] dark:text-[#EDE8E0] dark:hover:bg-[#242020]"
             >
               {resolved === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -354,25 +411,25 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
           <button
             type="button"
             onClick={() => setPreference(resolved === 'dark' ? 'light' : 'dark')}
-            title={resolved === 'dark' ? 'Switch to daylight mode' : 'Switch to obsidian dark mode'}
-            aria-label={resolved === 'dark' ? 'Switch to daylight mode' : 'Switch to obsidian dark mode'}
-            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-surface px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:text-slate-900"
+            title={resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-surface px-3.5 py-1.5 text-xs font-medium text-slate-600 transition hover:text-slate-900"
           >
             {resolved === 'dark' ? (
               <>
                 <Sun className="h-3.5 w-3.5" />
-                Daylight
+                Light
               </>
             ) : (
               <>
                 <Moon className="h-3.5 w-3.5" />
-                Obsidian
+                Dark
               </>
             )}
           </button>
         </div>
 
-        <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-8 sm:py-10">
+        <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-8 sm:py-10">
           {!isVerify && !isReset ? (
             <div
               role="tablist"
@@ -408,10 +465,13 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
               type="button"
               onClick={() => {
                 setMode('login');
+                setResetStep('request');
+                setResetOtp('');
+                setDevResetOtp(null);
                 setError(null);
                 setInfo(null);
               }}
-              className="mb-5 inline-flex w-fit items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-slate-900"
+              className="mb-5 inline-flex min-h-[36px] w-fit cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-500 transition hover:text-slate-900"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to sign in
@@ -423,7 +483,9 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
               {isVerify
                 ? 'Verify Your Mapúa Email'
                 : isReset
-                  ? 'Reset Password'
+                  ? resetStep === 'request'
+                    ? 'Reset Password'
+                    : 'Enter Reset Code'
                   : isRegister
                     ? 'Create Your Account'
                     : 'Welcome Back'}
@@ -434,7 +496,9 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
                   ? `Enter the 6-digit code sent to ${email || 'your Mapúa email'}, or verify later from Profile.`
                   : `Enter the 6-digit code sent to ${email || 'your Mapúa email'} to activate your account.`
                 : isReset
-                  ? 'Enter your Mapúa email to set a new password.'
+                  ? resetStep === 'request'
+                    ? 'Enter your Mapúa email and we will send you a 6-digit reset code.'
+                    : `Enter the 6-digit code sent to ${email || 'your Mapúa email'} and choose a new password.`
                   : isRegister
                     ? 'New accounts include 100 starting tickets.'
                     : 'Sign in with your Mapúa email to find or post a ride.'}
@@ -459,19 +523,31 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
               <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
               <div className="space-y-1.5">
                 <p>{info}</p>
-                {devOtp && isVerify && (
+                {import.meta.env.DEV && devOtp && isVerify && (
                   <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
                     <span className="font-medium">Dev OTP:</span>
                     <button
                       type="button"
                       onClick={() => setOtpCode(devOtp)}
-                      className="rounded-md border border-emerald-500/40 bg-white/80 px-2 py-0.5 font-mono font-bold tracking-widest text-emerald-900 hover:bg-white dark:bg-black/30 dark:text-emerald-200"
+                      className="rounded-md border border-emerald-500/40 bg-white/80 px-2 py-0.5 font-mono font-bold tracking-widest text-emerald-900 hover:bg-white dark:bg-black/30 dark:text-[#30D158]"
                     >
                       {devOtp} (fill)
                     </button>
                   </div>
                 )}
-                {devVerifyUrl && (
+                {import.meta.env.DEV && devResetOtp && isReset && resetStep === 'confirm' && (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5 text-xs">
+                    <span className="font-medium">Dev Reset OTP:</span>
+                    <button
+                      type="button"
+                      onClick={() => setResetOtp(devResetOtp)}
+                      className="rounded-md border border-emerald-500/40 bg-white/80 px-2 py-0.5 font-mono font-bold tracking-widest text-emerald-900 hover:bg-white dark:bg-black/30 dark:text-[#30D158]"
+                    >
+                      {devResetOtp} (fill)
+                    </button>
+                  </div>
+                )}
+                {import.meta.env.DEV && devVerifyUrl && (
                   <a
                     href={devVerifyUrl}
                     className="inline-block text-xs font-semibold underline underline-offset-2"
@@ -529,8 +605,34 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
               </div>
             )}
 
-            {isReset && (
+            {isReset && resetStep === 'confirm' && (
               <>
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label htmlFor="auth-reset-otp" className="text-xs font-medium tracking-[-0.01em] text-slate-600">
+                      6-digit reset code
+                    </label>
+                    <button
+                      type="button"
+                      disabled={resendCooldown > 0}
+                      onClick={handleResendResetCode}
+                      className="cursor-pointer text-xs font-semibold text-accent transition hover:underline disabled:opacity-45"
+                    >
+                      {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}
+                    </button>
+                  </div>
+                  <input
+                    id="auth-reset-otp"
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    maxLength={6}
+                    placeholder="000000"
+                    value={resetOtp}
+                    onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className={`${inputCls} text-center font-mono text-lg font-bold tracking-[0.35em]`}
+                  />
+                </div>
                 <div>
                   <label htmlFor="auth-new-password" className={labelCls}>
                     New password
@@ -545,13 +647,13 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
                       placeholder="At least 8 characters"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      className={`${inputCls} pr-11`}
+                      className={`${inputCls} pr-12`}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition hover:text-slate-900"
+                      className="absolute right-0.5 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:text-slate-900"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -587,10 +689,13 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
                       type="button"
                       onClick={() => {
                         setMode('reset');
+                        setResetStep('request');
+                        setResetOtp('');
+                        setDevResetOtp(null);
                         setError(null);
                         setInfo(null);
                       }}
-                      className="text-xs font-semibold text-accent transition hover:underline"
+                      className="cursor-pointer text-xs font-semibold text-accent transition hover:underline"
                     >
                       Forgot password?
                     </button>
@@ -606,13 +711,13 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
                     placeholder="At least 8 characters"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className={`${inputCls} pr-11`}
+                    className={`${inputCls} pr-12`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 transition hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9E1B22]"
+                    className="absolute right-0.5 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hig-accent"
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -774,6 +879,34 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
                   </div>
                 </div>
               </Collapse>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[var(--hig-separator)] bg-surface-2/70 p-3 text-[12.5px] leading-snug text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={acceptedLegal}
+                  onChange={(e) => setAcceptedLegal(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#8F161D]"
+                />
+                <span>
+                  I agree to the{' '}
+                  <button
+                    type="button"
+                    onClick={() => onOpenLegal?.('terms')}
+                    className="cursor-pointer font-semibold text-hig-accent underline-offset-2 hover:underline"
+                  >
+                    Terms of Service
+                  </button>{' '}
+                  and{' '}
+                  <button
+                    type="button"
+                    onClick={() => onOpenLegal?.('privacy')}
+                    className="cursor-pointer font-semibold text-hig-accent underline-offset-2 hover:underline"
+                  >
+                    Data Privacy Policy (RA 10173)
+                  </button>
+                  .
+                </span>
+              </label>
             </Collapse>
 
             <button type="submit" disabled={submitting} className={`${btn('primary')} w-full py-3`}>
@@ -784,7 +917,9 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
                 : isVerify
                   ? 'Verify & Sign In'
                   : isReset
-                    ? 'Update password'
+                    ? resetStep === 'request'
+                      ? 'Send 6-Digit Reset Code'
+                      : 'Update Password'
                     : isRegister
                       ? 'Create Account'
                       : 'Sign In'}
@@ -865,7 +1000,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
               <ShieldCheck className="h-3.5 w-3.5 text-accent" />
               Only @mymail.mapua.edu.ph and @mapua.edu.ph emails work.
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-1 text-center text-xs">
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 pt-1 text-center text-xs">
               {onOpenAbout && (
                 <button
                   type="button"
@@ -881,8 +1016,26 @@ export const AuthView: React.FC<AuthViewProps> = ({ onOpenAbout, onOpenGuideline
                   onClick={onOpenGuidelines}
                   className="cursor-pointer font-medium text-slate-500 underline-offset-4 transition hover:text-hig-label hover:underline"
                 >
-                  Community Guidelines &amp; Privacy
+                  Community Guidelines
                 </button>
+              )}
+              {onOpenLegal && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenLegal('terms')}
+                    className="cursor-pointer font-medium text-slate-500 underline-offset-4 transition hover:text-hig-label hover:underline"
+                  >
+                    Terms of Service
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenLegal('privacy')}
+                    className="cursor-pointer font-medium text-slate-500 underline-offset-4 transition hover:text-hig-label hover:underline"
+                  >
+                    Privacy (RA 10173)
+                  </button>
+                </>
               )}
             </div>
           </form>

@@ -1,3 +1,5 @@
+import crypto from 'crypto';
+
 export type TicketColor = 'GREEN' | 'BLUE' | 'GOLD';
 
 export interface TicketTierConfig {
@@ -57,5 +59,5 @@ export function getTicketTierByColor(color: string | null | undefined): TicketTi
 }
 
 export function generateCompletionPin(): string {
-  return String(Math.floor(1000 + Math.random() * 9000));
+  return String(crypto.randomInt(1000, 10000));
 }

@@ -71,11 +71,21 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver, 
       if (msg.trip_id !== tripId) return;
       setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
     };
+    const handleReconnect = () => {
+      if (!active) return;
+      apiRequest<{ messages: TripChatMessage[] }>(`/chat/${tripId}`)
+        .then((res) => {
+          if (active) setMessages(res.messages);
+        })
+        .catch(() => {});
+    };
 
     socket.on('chat:message', handleIncoming);
+    socket.on('connect', handleReconnect);
     return () => {
       active = false;
       socket.off('chat:message', handleIncoming);
+      socket.off('connect', handleReconnect);
     };
   }, [tripId]);
 
@@ -116,8 +126,8 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver, 
     <section
       className={
         embedded
-          ? 'flex h-full min-h-0 flex-1 flex-col overflow-hidden'
-          : `${cardCls} flex h-full flex-col overflow-hidden`
+          ? 'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden'
+          : `${cardCls} flex h-full min-w-0 flex-col overflow-hidden`
       }
     >
       {!embedded && (
@@ -147,7 +157,7 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver, 
           </p>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col justify-between">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col justify-between">
           {/* Message Feed */}
           <div
             className={`flex-1 space-y-3 overflow-y-auto bg-paper/40 p-4 sm:p-5 ${
@@ -198,14 +208,14 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver, 
           </div>
 
           {/* Quick-reply chips */}
-          <div className="flex flex-wrap gap-1.5 border-t border-slate-200/80 bg-surface px-4 pt-3">
+          <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto border-t border-slate-200/80 bg-surface px-4 pt-3 sm:flex-wrap">
             {quickReplies.map((chip) => (
               <button
                 key={chip}
                 type="button"
                 disabled={sending}
                 onClick={() => sendMessage(chip)}
-                className="rounded-full border border-slate-200 bg-surface-2 px-3 py-1.5 text-[12px] font-medium text-slate-600 transition hover:border-[#9E1B22]/50 hover:text-slate-900 active:scale-95"
+                className="shrink-0 whitespace-nowrap rounded-full border border-slate-200 bg-surface-2 px-3 py-1.5 text-[12px] font-medium text-slate-600 transition hover:border-[#9E1B22]/50 hover:text-slate-900 active:scale-95"
               >
                 {chip}
               </button>
@@ -219,6 +229,7 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver, 
             <input
               type="text"
               maxLength={500}
+              aria-label={isDriver ? 'Message riders' : 'Message driver'}
               value={text}
               onChange={(e) => setText(e.target.value)}
               placeholder={isDriver ? 'Message riders...' : 'Message driver...'}
@@ -227,7 +238,7 @@ export const TripChatPanel: React.FC<TripChatPanelProps> = ({ tripId, isDriver, 
             <button
               type="submit"
               disabled={sending || !text.trim()}
-              className={btn('primary', 'sm')}
+              className={`${btn('primary', 'sm')} min-h-[44px] shrink-0`}
             >
               {sending ? <Spinner className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5" />}
               Send

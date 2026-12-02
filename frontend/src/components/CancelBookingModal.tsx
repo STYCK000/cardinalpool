@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, CheckCircle2, Clock, ShieldCheck, Ticket, X } from 'lucide-react';
 import { TripBookingItem } from '../types';
 import { evaluateClientCancellationPolicy } from '../config/tripPolicies';
@@ -56,12 +57,23 @@ export const CancelBookingModal: React.FC<CancelBookingModalProps> = ({
     }
   };
 
-  return (
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose, submitting]);
+
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-[75] flex items-end justify-center bg-black/60 backdrop-blur-sm animate-overlay-in sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cancel-booking-title"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !submitting) onClose();
+      }}
     >
       <div className="relative w-full max-w-lg overflow-hidden rounded-t-[28px] border border-[var(--hig-separator)] bg-hig-elevated shadow-hig-sheet animate-sheet-in sm:rounded-[22px]">
         <SheetHandle />
@@ -177,6 +189,7 @@ export const CancelBookingModal: React.FC<CancelBookingModalProps> = ({
             <input
               type="text"
               maxLength={200}
+              aria-label="Note for the driver"
               value={customReason}
               onChange={(e) => setCustomReason(e.target.value)}
               placeholder="Add a note for the driver"
@@ -194,7 +207,7 @@ export const CancelBookingModal: React.FC<CancelBookingModalProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--hig-separator)] bg-surface-2/60 px-5 py-3.5 sm:px-6">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--hig-separator)] bg-surface-2/60 px-5 pb-[max(14px,env(safe-area-inset-bottom))] pt-3.5 sm:px-6 sm:pb-3.5">
           <button type="button" onClick={onClose} disabled={submitting} className={btn('secondary', 'sm')}>
             Keep Seat
           </button>
@@ -211,4 +224,6 @@ export const CancelBookingModal: React.FC<CancelBookingModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : null;
 };

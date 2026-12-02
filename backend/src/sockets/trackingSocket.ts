@@ -3,7 +3,8 @@ import { Server, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { query } from '../config/db';
-import { calculateDynamicEta } from '../services/etaService';
+import { calculateDynamicEta, LiveEtaSummary } from '../services/etaService';
+import { isValidLatLng, isValidUuid, sanitizeSpeedKmh } from '../utils/validation';
 
 interface AuthedSocket extends Socket {
   userId?: string;
@@ -12,17 +13,72 @@ interface AuthedSocket extends Socket {
 
 interface LocationPayload {
   tripId: string;
-  role: 'DRIVER' | 'RIDER';
+  role?: 'DRIVER' | 'RIDER';
   lat: number;
   lng: number;
-  heading?: number;
-  speedKmh?: number;
+  heading?: number | null;
+  speedKmh?: number | null;
 }
 
 let ioInstance: Server | null = null;
 
+// Per-trip OSRM ETA recalculation throttle (minimum 10s between recalculations per active trip)
+const lastEtaCalcByTrip = new Map<string, number>();
+const ETA_MIN_INTERVAL_MS = 10_000;
+
 export function getIo(): Server | null {
   return ioInstance;
+}
+
+async function resolveSocketParticipantRole(
+  tripId: string,
+  userId: string
+): Promise<{
+  role: 'DRIVER' | 'RIDER';
+  originLat: number;
+  originLng: number;
+  destinationLat: number;
+  destinationLng: number;
+  tripStatus: string;
+} | null> {
+  const tripRes = await query<{
+    driver_id: string;
+    origin_lat: number;
+    origin_lng: number;
+    destination_lat: number;
+    destination_lng: number;
+    status: string;
+  }>(
+    `SELECT driver_id, origin_lat, origin_lng, destination_lat, destination_lng, status
+     FROM trips WHERE id = $1`,
+    [tripId]
+  );
+  if (tripRes.rowCount === 0) return null;
+
+  const trip = tripRes.rows[0];
+  const base = {
+    originLat: Number(trip.origin_lat),
+    originLng: Number(trip.origin_lng),
+    destinationLat: Number(trip.destination_lat),
+    destinationLng: Number(trip.destination_lng),
+    tripStatus: trip.status,
+  };
+
+  if (trip.driver_id === userId) {
+    return { role: 'DRIVER', ...base };
+  }
+
+  const bookingRes = await query(
+    `SELECT id FROM bookings
+     WHERE trip_id = $1 AND rider_id = $2 AND status IN ('CONFIRMED', 'BOARDED', 'COMPLETED')
+     LIMIT 1`,
+    [tripId, userId]
+  );
+  if ((bookingRes.rowCount ?? 0) > 0) {
+    return { role: 'RIDER', ...base };
+  }
+
+  return null;
 }
 
 /**
@@ -32,7 +88,14 @@ export function getIo(): Server | null {
 export function initTrackingSocket(httpServer: HttpServer): Server {
   const io = new Server(httpServer, {
     cors: {
-      origin: env.frontendOrigins.length === 1 ? env.frontendOrigins[0] : env.frontendOrigins,
+      origin(origin, callback) {
+        if (!origin) return callback(null, true);
+        const normalized = origin.trim().replace(/\/+$/, '');
+        if (env.frontendOrigins.includes(normalized) || env.frontendOrigins.includes('*')) {
+          return callback(null, true);
+        }
+        return callback(new Error(`Socket CORS origin blocked: ${origin}`));
+      },
       methods: ['GET', 'POST'],
       credentials: true,
     },
@@ -49,18 +112,35 @@ export function initTrackingSocket(httpServer: HttpServer): Server {
         return next(new Error('UNAUTHORIZED'));
       }
 
-      const payload = jwt.verify(token, env.jwtSecret) as { sub: string };
-      const userRes = await query(
-        'SELECT id, full_name, email_verified FROM users WHERE id = $1',
+      const payload = jwt.verify(token, env.jwtSecret, {
+        algorithms: ['HS256'],
+      }) as { sub: string; tv?: number };
+
+      const userRes = await query<{
+        id: string;
+        full_name: string;
+        email_verified: boolean;
+        token_version: number;
+      }>(
+        `SELECT id, full_name, email_verified, COALESCE(token_version, 0) AS token_version
+         FROM users WHERE id = $1`,
         [payload.sub]
       );
-      const allowSkip = process.env.ALLOW_VERIFICATION_SKIP !== 'false';
-      if (userRes.rowCount === 0 || (!userRes.rows[0].email_verified && !allowSkip)) {
+
+      if (userRes.rowCount === 0) {
         return next(new Error('UNAUTHORIZED'));
       }
 
-      socket.userId = userRes.rows[0].id;
-      socket.userName = userRes.rows[0].full_name;
+      const user = userRes.rows[0];
+      if (typeof payload.tv === 'number' && payload.tv !== Number(user.token_version ?? 0)) {
+        return next(new Error('UNAUTHORIZED'));
+      }
+      if (!user.email_verified && !env.allowVerificationSkip) {
+        return next(new Error('UNAUTHORIZED'));
+      }
+
+      socket.userId = user.id;
+      socket.userName = user.full_name;
       next();
     } catch {
       next(new Error('INVALID_TOKEN'));
@@ -73,10 +153,20 @@ export function initTrackingSocket(httpServer: HttpServer): Server {
     }
 
     socket.on('trip:join', async (tripId: string) => {
-      if (!tripId) return;
-      socket.join(`trip:${tripId}`);
+      if (!socket.userId || !isValidUuid(tripId)) return;
 
       try {
+        const participant = await resolveSocketParticipantRole(tripId, socket.userId);
+        if (!participant) {
+          socket.emit('trip:access_denied', {
+            tripId,
+            message: 'Only the driver and confirmed riders can subscribe to live trip telemetry.',
+          });
+          return;
+        }
+
+        socket.join(`trip:${tripId}`);
+
         const locRes = await query(
           `SELECT l.trip_id, l.user_id, l.role, l.lat, l.lng, l.heading, l.speed_kmh, l.updated_at, u.full_name
            FROM live_locations l
@@ -88,60 +178,71 @@ export function initTrackingSocket(httpServer: HttpServer): Server {
 
         // Immediately emit current ETAs so Driver & Rider maps sync on first frame
         const driverRow = locRes.rows.find((r) => r.role === 'DRIVER');
-        let driverPos: { lat: number; lng: number } | null = driverRow
+        const driverPos = driverRow
           ? { lat: Number(driverRow.lat), lng: Number(driverRow.lng) }
-          : null;
-        let speedKmh: number | null = driverRow?.speed_kmh != null ? Number(driverRow.speed_kmh) : null;
+          : { lat: participant.originLat, lng: participant.originLng };
+        const destinationPos = {
+          lat: participant.destinationLat,
+          lng: participant.destinationLng,
+        };
+        const speedKmh = sanitizeSpeedKmh(
+          driverRow?.speed_kmh != null ? Number(driverRow.speed_kmh) : null
+        );
 
-        if (!driverPos) {
-          const tripRes = await query<{ origin_lat: number; origin_lng: number }>(
-            'SELECT origin_lat, origin_lng FROM trips WHERE id = $1',
-            [tripId]
-          );
-          if (tripRes.rows[0]) {
-            driverPos = {
-              lat: Number(tripRes.rows[0].origin_lat),
-              lng: Number(tripRes.rows[0].origin_lng),
-            };
-          }
-        }
-
-        if (driverPos) {
-          const pickupsRes = await query(
-            'SELECT id, label, lat, lng FROM pickup_points WHERE trip_id = $1 ORDER BY sequence_order ASC',
-            [tripId]
-          );
-          const pickupEtas: Record<string, Awaited<ReturnType<typeof calculateDynamicEta>>> = {};
-          for (const stop of pickupsRes.rows) {
-            pickupEtas[stop.id] = await calculateDynamicEta({
-              driverPos,
-              pickupPos: { lat: Number(stop.lat), lng: Number(stop.lng) },
-              currentSpeedKmh: speedKmh,
-            });
-          }
-          const campusEta = await calculateDynamicEta({
+        const pickupsRes = await query(
+          `SELECT id, label, lat, lng
+           FROM pickup_points
+           WHERE trip_id = $1 AND is_active = TRUE
+           ORDER BY sequence_order ASC`,
+          [tripId]
+        );
+        const pickupEtas: Record<string, LiveEtaSummary> = {};
+        for (const stop of pickupsRes.rows) {
+          pickupEtas[stop.id] = await calculateDynamicEta({
             driverPos,
+            pickupPos: { lat: Number(stop.lat), lng: Number(stop.lng) },
+            destinationPos,
             currentSpeedKmh: speedKmh,
           });
-          socket.emit('eta:update', {
-            tripId,
-            campusEta,
-            pickupEtas,
-          });
         }
+        const campusEta = await calculateDynamicEta({
+          driverPos,
+          destinationPos,
+          currentSpeedKmh: speedKmh,
+        });
+        socket.emit('eta:update', {
+          tripId,
+          campusEta,
+          pickupEtas,
+        });
       } catch (err) {
         console.error('[Socket] trip:join snapshot failed:', err);
       }
     });
 
     socket.on('trip:leave', (tripId: string) => {
-      if (tripId) socket.leave(`trip:${tripId}`);
+      if (isValidUuid(tripId)) socket.leave(`trip:${tripId}`);
     });
 
     socket.on('location:update', async (payload: LocationPayload) => {
       try {
-        if (!socket.userId || !payload?.tripId) return;
-        if (typeof payload.lat !== 'number' || typeof payload.lng !== 'number') return;
+        if (!socket.userId || !payload || !isValidUuid(payload.tripId)) return;
+        if (!isValidLatLng(payload.lat, payload.lng)) return;
+
+        const participant = await resolveSocketParticipantRole(payload.tripId, socket.userId);
+        if (!participant) return;
+        if (participant.tripStatus === 'COMPLETED' || participant.tripStatus === 'CANCELLED') return;
+
+        // Always derive role server-side so riders cannot spoof DRIVER markers
+        const safeRole = participant.role;
+        const safeSpeedKmh = sanitizeSpeedKmh(payload.speedKmh);
+        const safeHeading =
+          typeof payload.heading === 'number' &&
+          Number.isFinite(payload.heading) &&
+          payload.heading >= 0 &&
+          payload.heading <= 360
+            ? payload.heading
+            : null;
 
         await query(
           `INSERT INTO live_locations (trip_id, user_id, role, lat, lng, heading, speed_kmh, updated_at)
@@ -157,11 +258,11 @@ export function initTrackingSocket(httpServer: HttpServer): Server {
           [
             payload.tripId,
             socket.userId,
-            payload.role,
+            safeRole,
             payload.lat,
             payload.lng,
-            payload.heading ?? null,
-            payload.speedKmh ?? null,
+            safeHeading,
+            safeSpeedKmh,
           ]
         );
 
@@ -169,32 +270,49 @@ export function initTrackingSocket(httpServer: HttpServer): Server {
           trip_id: payload.tripId,
           user_id: socket.userId,
           full_name: socket.userName,
-          role: payload.role,
+          role: safeRole,
           lat: payload.lat,
           lng: payload.lng,
-          heading: payload.heading ?? null,
-          speed_kmh: payload.speedKmh ?? null,
+          heading: safeHeading,
+          speed_kmh: safeSpeedKmh,
           updated_at: new Date().toISOString(),
         });
 
-        if (payload.role === 'DRIVER') {
+        if (safeRole === 'DRIVER') {
+          const now = Date.now();
+          const lastCalc = lastEtaCalcByTrip.get(payload.tripId) || 0;
+          if (now - lastCalc < ETA_MIN_INTERVAL_MS) {
+            return;
+          }
+          lastEtaCalcByTrip.set(payload.tripId, now);
+
+          const destinationPos = {
+            lat: participant.destinationLat,
+            lng: participant.destinationLng,
+          };
+
           const pickupsRes = await query(
-            'SELECT id, label, lat, lng FROM pickup_points WHERE trip_id = $1 ORDER BY sequence_order ASC',
+            `SELECT id, label, lat, lng
+             FROM pickup_points
+             WHERE trip_id = $1 AND is_active = TRUE
+             ORDER BY sequence_order ASC`,
             [payload.tripId]
           );
 
-          const pickupEtas: Record<string, Awaited<ReturnType<typeof calculateDynamicEta>>> = {};
+          const pickupEtas: Record<string, LiveEtaSummary> = {};
           for (const stop of pickupsRes.rows) {
             pickupEtas[stop.id] = await calculateDynamicEta({
               driverPos: { lat: payload.lat, lng: payload.lng },
-              pickupPos: { lat: stop.lat, lng: stop.lng },
-              currentSpeedKmh: payload.speedKmh ?? null,
+              pickupPos: { lat: Number(stop.lat), lng: Number(stop.lng) },
+              destinationPos,
+              currentSpeedKmh: safeSpeedKmh,
             });
           }
 
           const campusEta = await calculateDynamicEta({
             driverPos: { lat: payload.lat, lng: payload.lng },
-            currentSpeedKmh: payload.speedKmh ?? null,
+            destinationPos,
+            currentSpeedKmh: safeSpeedKmh,
           });
 
           io.to(`trip:${payload.tripId}`).emit('eta:update', {

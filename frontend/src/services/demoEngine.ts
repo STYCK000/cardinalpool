@@ -20,6 +20,7 @@ import {
   estimateRoadDistanceKm,
   getTicketTierByDistance,
 } from '../config/ticketTiers';
+import { evaluateClientTripStartWindow } from '../config/tripPolicies';
 import { fetchRoadRoute, haversineKm } from './geo';
 
 import { ALLOW_PUBLIC_DEMO } from '../config/admin';
@@ -322,7 +323,9 @@ function upsertDemoLocation(world: DemoWorldState, tripId: string, loc: LiveLoca
 
 function createSeededDemoWorld(): DemoWorldState {
   const now = Date.now();
-  const in25Min = new Date(now + 25 * 60 * 1000).toISOString();
+  // Seed primary demo trip 12 minutes ahead (inside the 20-min pre-departure start window)
+  // so Driver Demo can start immediately while tomorrow's (+16h) trip shows the locked state.
+  const in12Min = new Date(now + 12 * 60 * 1000).toISOString();
   const in16Hours = new Date(now + 16 * 60 * 60 * 1000);
   in16Hours.setMinutes(0, 0, 0);
   const in19Hours = new Date(now + 19 * 60 * 60 * 1000);
@@ -474,7 +477,7 @@ function createSeededDemoWorld(): DemoWorldState {
       destination_lat: MAPUA_INTRAMUROS_COORDS[0],
       destination_lng: MAPUA_INTRAMUROS_COORDS[1],
       trip_direction: 'TO_CAMPUS',
-      departure_time: in25Min,
+      departure_time: in12Min,
       total_seats: 4,
       available_seats: 1,
       distance_km: 11.2,
@@ -1595,6 +1598,10 @@ export async function handleDemoApiRequest<T>(
     const tripId = tripStartMatch[1];
     const trip = world.trips.find((t) => t.id === tripId && t.driver_id === currentUser.id);
     if (!trip) throw new Error('Trip not found or you are not the driver.');
+    const startWindow = evaluateClientTripStartWindow(trip.departure_time);
+    if (!startWindow.allowed) {
+      throw new Error(startWindow.hint);
+    }
     trip.status = 'IN_PROGRESS';
     const existingDriver = (world.liveLocations[trip.id] || []).find((l) => l.role === 'DRIVER');
     const driverLoc: LiveLocation = existingDriver || {
@@ -2243,6 +2250,55 @@ export async function handleDemoApiRequest<T>(
     return {
       message: `Granted ${amount} Cardinal Tickets to ${target.full_name} (Demo).`,
       userId: target.id,
+    } as T;
+  }
+
+  if (cleanPath === '/support/reports' && method === 'POST') {
+    const refCode = `CR-${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+    return {
+      message: `Report ${refCode} received! Mapúa CardiRide support has logged your request.`,
+      referenceCode: refCode,
+      report: {
+        id: `demo-rep-${Date.now()}`,
+        category: String(body.category || 'OTHER'),
+        details: String(body.details || ''),
+        status: 'OPEN',
+        created_at: new Date().toISOString(),
+      },
+    } as T;
+  }
+
+  if (cleanPath === '/support/reports/me' && method === 'GET') {
+    return { reports: [] } as T;
+  }
+
+  if (cleanPath === '/support/admin/reports' && method === 'GET') {
+    return { reports: [] } as T;
+  }
+
+  if (cleanPath === '/auth/change-password' && method === 'POST') {
+    return {
+      message: 'Password updated! Other active sessions have been signed out (Demo).',
+      token: 'demo-token',
+    } as T;
+  }
+
+  const noShowMatch = cleanPath.match(/^\/bookings\/([^/]+)\/no-show$/);
+  if (noShowMatch && method === 'POST') {
+    const bookingId = noShowMatch[1];
+    const target = world.bookings.find((b) => b.id === bookingId);
+    if (target) {
+      target.status = 'CANCELLED';
+      saveDemoWorld(world);
+      demoSocketBus.dispatch('booking:updated', {
+        tripId: target.trip_id,
+        bookingId: target.id,
+        status: 'CANCELLED',
+        markedNoShow: true,
+      });
+    }
+    return {
+      message: `${target?.rider_name || 'Passenger'} marked as no-show. You can now complete the trip.`,
     } as T;
   }
 

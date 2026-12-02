@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   Car,
   CheckCircle2,
@@ -48,6 +48,15 @@ export const DemoControlDrawer: React.FC<DemoControlDrawerProps> = ({
     runSimEvent,
     resetDemo,
   } = useDemoMode();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 

@@ -42,6 +42,10 @@ DO $$ BEGIN
   );
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
+DO $$ BEGIN
+  CREATE TYPE verification_status AS ENUM ('PENDING', 'VERIFIED', 'REJECTED');
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
 -- ============================================================================
 -- 1. USERS TABLE
 -- Strictly enforces Mapúa University institutional email domains:
@@ -59,13 +63,20 @@ CREATE TABLE IF NOT EXISTS users (
   active_mode                   user_mode NOT NULL DEFAULT 'RIDER',
   can_drive                     BOOLEAN NOT NULL DEFAULT FALSE,
   is_admin                      BOOLEAN NOT NULL DEFAULT FALSE,
+  token_version                 INTEGER NOT NULL DEFAULT 0,
 
   -- Institutional email verification
   email_verified                BOOLEAN NOT NULL DEFAULT FALSE,
   verification_token            VARCHAR(128),
   verification_token_expires_at TIMESTAMPTZ,
   verification_otp_hash         VARCHAR(128),
+  email_verification_attempts   INTEGER NOT NULL DEFAULT 0,
   verification_last_sent_at     TIMESTAMPTZ,
+
+  -- Password reset OTP state
+  password_reset_otp_hash       VARCHAR(128),
+  password_reset_expires_at     TIMESTAMPTZ,
+  password_reset_attempts       INTEGER NOT NULL DEFAULT 0,
 
   -- Campus ID & Driver verification badges
   campus_id_verified            BOOLEAN NOT NULL DEFAULT FALSE,
@@ -99,30 +110,30 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_email ON users (LOWER(email));
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_university_id_norm ON users (UPPER(TRIM(university_id_number)));
 CREATE INDEX IF NOT EXISTS idx_users_verification_token ON users (verification_token) WHERE verification_token IS NOT NULL;
 
 -- ============================================================================
 -- 2. TRIPS TABLE
--- All trips terminate at the single fixed destination:
---   Mapúa University - Intramuros (658 Muralla St, Intramuros, Manila)
---   Coordinates: 14.5902, 120.9787
+-- Bidirectional Mapúa University Intramuros carpools:
+--   - TO_CAMPUS:   Destination is fixed at Mapúa Intramuros (14.5902, 120.9787)
+--   - FROM_CAMPUS: Origin is fixed at Mapúa Intramuros (14.5902, 120.9787)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS trips (
   id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   driver_id           UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  trip_direction      VARCHAR(20) NOT NULL DEFAULT 'TO_CAMPUS'
+                      CHECK (trip_direction IN ('TO_CAMPUS', 'FROM_CAMPUS')),
   origin_name         VARCHAR(200) NOT NULL,
   origin_lat          DOUBLE PRECISION NOT NULL CHECK (origin_lat BETWEEN -90 AND 90),
   origin_lng          DOUBLE PRECISION NOT NULL CHECK (origin_lng BETWEEN -180 AND 180),
 
-  -- Single fixed destination: Mapúa University Intramuros
-  destination_name    VARCHAR(200) NOT NULL DEFAULT 'Mapúa University - Intramuros (658 Muralla St, Intramuros, Manila)'
-                      CHECK (destination_name = 'Mapúa University - Intramuros (658 Muralla St, Intramuros, Manila)'),
-  destination_lat     DOUBLE PRECISION NOT NULL DEFAULT 14.5902
-                      CHECK (destination_lat = 14.5902),
-  destination_lng     DOUBLE PRECISION NOT NULL DEFAULT 120.9787
-                      CHECK (destination_lng = 120.9787),
+  destination_name    VARCHAR(200) NOT NULL DEFAULT 'Mapúa University - Intramuros (658 Muralla St, Intramuros, Manila)',
+  destination_lat     DOUBLE PRECISION NOT NULL DEFAULT 14.5902 CHECK (destination_lat BETWEEN -90 AND 90),
+  destination_lng     DOUBLE PRECISION NOT NULL DEFAULT 120.9787 CHECK (destination_lng BETWEEN -180 AND 180),
 
   departure_time      TIMESTAMPTZ NOT NULL,
+  schedule_updated_at TIMESTAMPTZ,
   total_seats         INTEGER NOT NULL CHECK (total_seats BETWEEN 1 AND 8),
   available_seats     INTEGER NOT NULL CHECK (available_seats >= 0 AND available_seats <= total_seats),
   distance_km         DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (distance_km >= 0),
@@ -134,15 +145,22 @@ CREATE TABLE IF NOT EXISTS trips (
   notes               TEXT,
 
   created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT chk_trips_campus_endpoint CHECK (
+    (trip_direction = 'TO_CAMPUS' AND ABS(destination_lat - 14.5902) < 0.001 AND ABS(destination_lng - 120.9787) < 0.001)
+    OR
+    (trip_direction = 'FROM_CAMPUS' AND ABS(origin_lat - 14.5902) < 0.001 AND ABS(origin_lng - 120.9787) < 0.001)
+  )
 );
 
 CREATE INDEX IF NOT EXISTS idx_trips_status_departure ON trips (status, departure_time);
 CREATE INDEX IF NOT EXISTS idx_trips_driver_id ON trips (driver_id);
+CREATE INDEX IF NOT EXISTS idx_trips_driver_status ON trips (driver_id, status);
 
 -- ============================================================================
 -- 3. PICKUP POINTS TABLE
--- Custom along-the-way pick-up stops defined by the driver for each trip
+-- Custom along-the-way pick-up / drop-off stops defined by the driver
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS pickup_points (
   id                        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -153,11 +171,13 @@ CREATE TABLE IF NOT EXISTS pickup_points (
   lng                       DOUBLE PRECISION NOT NULL CHECK (lng BETWEEN -180 AND 180),
   sequence_order            INTEGER NOT NULL CHECK (sequence_order >= 1),
   estimated_offset_minutes  INTEGER NOT NULL DEFAULT 0 CHECK (estimated_offset_minutes >= 0),
-  created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-
-  UNIQUE (trip_id, sequence_order)
+  is_active                 BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_pickup_points_active_order
+  ON pickup_points (trip_id, sequence_order)
+  WHERE is_active = TRUE;
 CREATE INDEX IF NOT EXISTS idx_pickup_points_trip_id ON pickup_points (trip_id, sequence_order);
 
 -- ============================================================================
@@ -191,23 +211,28 @@ CREATE INDEX IF NOT EXISTS idx_payout_requests_status ON payout_requests (status
 -- Tickets are held in escrow upon booking and released to the driver on completion.
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS bookings (
-  id                  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  trip_id             UUID NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
-  rider_id            UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  pickup_point_id     UUID NOT NULL REFERENCES pickup_points(id) ON DELETE RESTRICT,
-  seats_booked        INTEGER NOT NULL DEFAULT 1 CHECK (seats_booked >= 1),
-  distance_km         DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (distance_km >= 0),
-  ticket_color        ticket_color NOT NULL DEFAULT 'GREEN',
-  tickets_escrowed    INTEGER NOT NULL CHECK (tickets_escrowed > 0),
-  payout_php          INTEGER NOT NULL DEFAULT 50 CHECK (payout_php > 0),
-  completion_pin      VARCHAR(4),
-  rider_confirmed     BOOLEAN NOT NULL DEFAULT FALSE,
-  driver_redeemed     BOOLEAN NOT NULL DEFAULT FALSE,
-  payout_request_id   UUID REFERENCES payout_requests(id) ON DELETE SET NULL,
-  status              booking_status NOT NULL DEFAULT 'CONFIRMED',
-  booked_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id                          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  trip_id                     UUID NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+  rider_id                    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  pickup_point_id             UUID NOT NULL REFERENCES pickup_points(id) ON DELETE RESTRICT,
+  seats_booked                INTEGER NOT NULL DEFAULT 1 CHECK (seats_booked >= 1),
+  distance_km                 DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (distance_km >= 0),
+  ticket_color                ticket_color NOT NULL DEFAULT 'GREEN',
+  tickets_escrowed            INTEGER NOT NULL CHECK (tickets_escrowed > 0),
+  payout_php                  INTEGER NOT NULL DEFAULT 50 CHECK (payout_php > 0),
+  completion_pin              VARCHAR(4),
+  pin_attempts                INTEGER NOT NULL DEFAULT 0,
+  rider_confirmed             BOOLEAN NOT NULL DEFAULT FALSE,
+  driver_redeemed             BOOLEAN NOT NULL DEFAULT FALSE,
+  payout_request_id           UUID REFERENCES payout_requests(id) ON DELETE SET NULL,
+  status                      booking_status NOT NULL DEFAULT 'CONFIRMED',
+  cancellation_reason         TEXT,
+  cancelled_at                TIMESTAMPTZ,
+  refunded_tickets            INTEGER,
+  driver_compensation_tickets INTEGER,
+  booked_at                   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at                  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- Prevent duplicate active bookings by the same rider on the same trip
@@ -217,11 +242,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_active_rider_booking
 
 CREATE INDEX IF NOT EXISTS idx_bookings_rider_id ON bookings (rider_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_trip_id ON bookings (trip_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_pickup_point ON bookings (pickup_point_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_trip_status ON bookings (trip_id, status);
+CREATE INDEX IF NOT EXISTS idx_bookings_rider_status ON bookings (rider_id, status);
 CREATE INDEX IF NOT EXISTS idx_bookings_payout_request ON bookings (payout_request_id) WHERE payout_request_id IS NOT NULL;
 
 -- ============================================================================
 -- 6. TICKET TRANSACTIONS TABLE (Immutable Ledger)
--- Records every ticket movement: welcome bonus, booking escrow, driver payout, refunds, cash dispensing
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS ticket_transactions (
   id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -239,10 +266,10 @@ CREATE TABLE IF NOT EXISTS ticket_transactions (
 
 CREATE INDEX IF NOT EXISTS idx_ticket_tx_user_created ON ticket_transactions (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ticket_tx_trip_id ON ticket_transactions (trip_id);
+CREATE INDEX IF NOT EXISTS idx_ticket_tx_booking ON ticket_transactions (booking_id) WHERE booking_id IS NOT NULL;
 
 -- ============================================================================
 -- 7. LIVE LOCATIONS TABLE
--- Stores latest real-time GPS coordinates for drivers and booked riders
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS live_locations (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -298,10 +325,6 @@ CREATE INDEX IF NOT EXISTS idx_trip_ratings_trip ON trip_ratings (trip_id);
 -- ============================================================================
 -- 9B. CAMPUS ID & DRIVER DOCUMENT VERIFICATION REQUESTS
 -- ============================================================================
-DO $$ BEGIN
-  CREATE TYPE verification_status AS ENUM ('PENDING', 'VERIFIED', 'REJECTED');
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
-
 CREATE TABLE IF NOT EXISTS verification_requests (
   id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id            UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -318,6 +341,31 @@ CREATE TABLE IF NOT EXISTS verification_requests (
 
 CREATE INDEX IF NOT EXISTS idx_verification_requests_user ON verification_requests (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_verification_requests_status ON verification_requests (status, created_at ASC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_pending_verification
+  ON verification_requests (user_id, verification_type)
+  WHERE status = 'PENDING';
+
+-- ============================================================================
+-- 9C. SUPPORT, SAFETY & DATA ERASURE REPORTS
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS support_reports (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  trip_id      UUID REFERENCES trips(id) ON DELETE SET NULL,
+  category     VARCHAR(30) NOT NULL CHECK (
+    category IN ('SAFETY', 'LOST_ITEM', 'TICKET_ISSUE', 'DRIVER_CONCERN', 'ACCOUNT_ERASURE', 'TECHNICAL', 'OTHER')
+  ),
+  details      TEXT NOT NULL,
+  status       VARCHAR(20) NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'IN_REVIEW', 'RESOLVED')),
+  admin_notes  TEXT,
+  resolved_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+  resolved_at  TIMESTAMPTZ,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_support_reports_user ON support_reports (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_support_reports_status ON support_reports (status, created_at DESC);
 
 -- ============================================================================
 -- 10. DB-LEVEL GUARDRAIL TRIGGER FOR 12-HOUR ADVANCE BOOKING RULE
@@ -369,3 +417,9 @@ CREATE TRIGGER trg_bookings_updated_at BEFORE UPDATE ON bookings FOR EACH ROW EX
 
 DROP TRIGGER IF EXISTS trg_payout_requests_updated_at ON payout_requests;
 CREATE TRIGGER trg_payout_requests_updated_at BEFORE UPDATE ON payout_requests FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_verification_requests_updated_at ON verification_requests;
+CREATE TRIGGER trg_verification_requests_updated_at BEFORE UPDATE ON verification_requests FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_support_reports_updated_at ON support_reports;
+CREATE TRIGGER trg_support_reports_updated_at BEFORE UPDATE ON support_reports FOR EACH ROW EXECUTE FUNCTION set_updated_at();

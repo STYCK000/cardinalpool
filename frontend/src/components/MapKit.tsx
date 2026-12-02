@@ -165,6 +165,15 @@ export const SmoothCarMarker: React.FC<SmoothCarMarkerProps> = ({
 
     if (animRef.current !== null) cancelAnimationFrame(animRef.current);
 
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion || durationMs <= 0) {
+      marker.setLatLng(to);
+      prevPosRef.current = to;
+      return;
+    }
+
     const startTime = performance.now();
     const animate = (now: number) => {
       const t = Math.min(1, (now - startTime) / durationMs);
@@ -226,10 +235,13 @@ export const FollowCarController: React.FC<{
 
   useEffect(() => {
     if (!enabled || !position) return;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const currentZoom = map.getZoom();
-    map.panTo(position, { animate: true, duration: 0.65 });
+    map.panTo(position, { animate: !prefersReducedMotion, duration: prefersReducedMotion ? 0 : 0.65 });
     if (currentZoom < 14) {
-      map.setZoom(15, { animate: true });
+      map.setZoom(15, { animate: !prefersReducedMotion });
     }
   }, [enabled, position?.[0], position?.[1], recenterSignal, map]);
 

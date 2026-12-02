@@ -1,4 +1,9 @@
-import { MIN_ADVANCE_BOOKING_HOURS, MIN_ADVANCE_BOOKING_MS } from '../config/constants';
+import {
+  MIN_ADVANCE_BOOKING_HOURS,
+  MIN_ADVANCE_BOOKING_MS,
+  TRIP_START_EARLY_WINDOW_MINUTES,
+  TRIP_START_EARLY_WINDOW_MS,
+} from '../config/constants';
 
 export interface AdvanceBookingCheck {
   allowed: boolean;
@@ -55,6 +60,7 @@ export function validateAdvanceBookingWindow(
 
 export type CancellationTier =
   | 'DRIVER_MODIFIED_OPT_OUT'
+  | 'DRIVER_NO_SHOW_GRACE'
   | 'FREE_6H'
   | 'MODERATE_50'
   | 'LATE_25'
@@ -111,6 +117,20 @@ export function evaluateCancellationPolicy(params: {
       driverCompensationTickets: 0,
       hoursUntilDeparture,
       reason: 'Driver updated the trip after you booked — 100% penalty-free opt-out unlocked.',
+    };
+  }
+
+  // If scheduled departure passed by > 30 minutes and the driver still never started the trip,
+  // grant a full 100% refund instead of rewarding a no-show driver.
+  if (hoursUntilDeparture < -0.5) {
+    return {
+      allowed: true,
+      tier: 'DRIVER_NO_SHOW_GRACE',
+      refundPercent: 100,
+      refundTickets: tickets,
+      driverCompensationTickets: 0,
+      hoursUntilDeparture,
+      reason: 'Scheduled departure passed by 30+ minutes without starting — 100% ticket refund unlocked.',
     };
   }
 
@@ -198,5 +218,63 @@ export function evaluateTripEditWindow(
     phase: 'PRE_DEPARTURE_LOCK',
     hoursUntilDeparture,
     maxShiftMinutes: 0,
+  };
+}
+
+export interface TripStartWindowEvaluation {
+  allowed: boolean;
+  earlyWindowMinutes: number;
+  msUntilDeparture: number;
+  msUntilUnlock: number;
+  unlockAt: Date | null;
+  reason?: string;
+}
+
+/**
+ * Prevents drivers from starting a live trip hours/days early.
+ * Unlocks live departure starting TRIP_START_EARLY_WINDOW_MINUTES before scheduled departure
+ * (default 20 minutes) and stays open at/after scheduled departure so slight delays never lock out a ride.
+ */
+export function validateTripStartWindow(
+  departureTime: Date | string,
+  now: Date = new Date()
+): TripStartWindowEvaluation {
+  const dep = departureTime instanceof Date ? departureTime : new Date(departureTime);
+  if (Number.isNaN(dep.getTime())) {
+    return {
+      allowed: false,
+      earlyWindowMinutes: TRIP_START_EARLY_WINDOW_MINUTES,
+      msUntilDeparture: 0,
+      msUntilUnlock: 0,
+      unlockAt: null,
+      reason: 'Invalid scheduled departure time.',
+    };
+  }
+
+  const msUntilDeparture = dep.getTime() - now.getTime();
+  const unlockAt = new Date(dep.getTime() - TRIP_START_EARLY_WINDOW_MS);
+  const msUntilUnlock = Math.max(0, unlockAt.getTime() - now.getTime());
+
+  if (msUntilDeparture > TRIP_START_EARLY_WINDOW_MS) {
+    const unlockLabel = unlockAt.toLocaleTimeString('en-PH', {
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    return {
+      allowed: false,
+      earlyWindowMinutes: TRIP_START_EARLY_WINDOW_MINUTES,
+      msUntilDeparture,
+      msUntilUnlock,
+      unlockAt,
+      reason: `You can start this live trip starting at ${unlockLabel} (${TRIP_START_EARLY_WINDOW_MINUTES} minutes before scheduled departure).`,
+    };
+  }
+
+  return {
+    allowed: true,
+    earlyWindowMinutes: TRIP_START_EARLY_WINDOW_MINUTES,
+    msUntilDeparture,
+    msUntilUnlock: 0,
+    unlockAt,
   };
 }

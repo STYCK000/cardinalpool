@@ -13,6 +13,7 @@ import {
 import { NetworkStatusPill } from './components/NetworkStatusPill';
 import { PullToRefresh } from './components/PullToRefresh';
 import { CommunityGuidelinesModal } from './components/CommunityGuidelinesModal';
+import { LegalDocumentModal, LegalTab } from './components/LegalDocumentModal';
 import { RideExploreView } from './components/RideExploreView';
 import { ActivitySubTab, ActivityView } from './components/ActivityView';
 import type { CompletedTripSummary } from './components/ActiveDriveView';
@@ -136,9 +137,32 @@ export default function App() {
   const [createModalDateSeed, setCreateModalDateSeed] = useState<Date | null>(null);
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
   const [guidelinesOpen, setGuidelinesOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTab | null>(null);
   const [banner, setBanner] = useState<Banner>(null);
 
-  // Sync route state to URL hash so page refresh & browser Back/Forward work
+  const userId = user?.id ?? null;
+  const seenChatMsgIdsRef = useRef<Set<string>>(new Set());
+  const skipNextHistoryPushRef = useRef<boolean>(true);
+
+  // Handle /verify-email?token=... even if the user is already signed in
+  useEffect(() => {
+    if (!userId) return;
+    const params = new URLSearchParams(window.location.search);
+    const verifyToken = params.get('token');
+    if (window.location.pathname.includes('verify-email') && verifyToken) {
+      window.history.replaceState({}, '', '/' + (window.location.hash || '#home'));
+      void apiRequest<{ message: string }>(`/auth/verify-email?token=${encodeURIComponent(verifyToken)}`)
+        .then((res) => {
+          setBanner({ type: 'success', text: res.message });
+          void refreshUser();
+        })
+        .catch((err) => {
+          setBanner({ type: 'error', text: (err as Error).message });
+        });
+    }
+  }, [userId, refreshUser]);
+
+  // Sync route state to URL hash using pushState so mobile & desktop Back/Forward work naturally
   useEffect(() => {
     const nextHash =
       activeTab === 'activity'
@@ -149,26 +173,45 @@ export default function App() {
           ? `#messages/${selectedChatTripId}`
           : `#${activeTab}`;
     if (window.location.hash !== nextHash) {
-      window.history.replaceState(null, '', nextHash);
+      if (skipNextHistoryPushRef.current) {
+        skipNextHistoryPushRef.current = false;
+        window.history.replaceState(null, '', nextHash);
+      } else {
+        window.history.pushState(null, '', nextHash);
+      }
+    } else {
+      skipNextHistoryPushRef.current = false;
     }
   }, [activeTab, activitySubTab, selectedTripId, selectedChatTripId]);
 
   useEffect(() => {
-    const onHashChange = () => {
+    const syncFromHash = () => {
+      skipNextHistoryPushRef.current = true;
       const parsed = parseHashRoute();
       setActiveTab(parsed.tab);
       setActivitySubTab(parsed.subTab);
-      if (parsed.tripId) setSelectedTripId(parsed.tripId);
+      if (parsed.tab === 'messages') {
+        setSelectedChatTripId(parsed.tripId);
+      } else if (parsed.tripId) {
+        setSelectedTripId(parsed.tripId);
+      }
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('hashchange', syncFromHash);
+    window.addEventListener('popstate', syncFromHash);
+    return () => {
+      window.removeEventListener('hashchange', syncFromHash);
+      window.removeEventListener('popstate', syncFromHash);
+    };
   }, []);
 
   useEffect(() => {
     if (user?.active_mode === 'DRIVER' && activeTab === 'explore') {
       setActiveTab('home');
     }
-  }, [user?.active_mode, activeTab]);
+    if (user && activeTab === 'admin' && !isAdminAccount(user)) {
+      setActiveTab('home');
+    }
+  }, [user, activeTab]);
 
   // Trigger the Cardinal Gradient Overflow loading animation whenever transitioning
   // from the Login screen (AuthView) into the Main Menu (skipped on normal page refresh).
@@ -191,7 +234,10 @@ export default function App() {
         typeof window !== 'undefined' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      setActiveTab('home');
+      const currentParsed = parseHashRoute();
+      if (!window.location.hash || currentParsed.tab === 'about') {
+        setActiveTab('home');
+      }
 
       if (reducedMotion) {
         setSignInStage('loading');
@@ -217,7 +263,7 @@ export default function App() {
   }, []);
 
   const loadTripsAndBookings = useCallback(async () => {
-    if (!user) return;
+    if (!userId) return;
     try {
       const [tripsRes, myTripsRes, bookingsRes] = await Promise.all([
         apiRequest<{ trips: Trip[] }>('/trips'),
@@ -227,11 +273,12 @@ export default function App() {
       setTrips(tripsRes.trips);
       setMyDrivenTripsList(myTripsRes.trips);
       setMyBookings(bookingsRes.bookings);
+      const allKnown = [...tripsRes.trips, ...myTripsRes.trips];
       const activeOnly = tripsRes.trips.filter(
         (t) => t.status === 'SCHEDULED' || t.status === 'IN_PROGRESS'
       );
       setSelectedTripId((current) =>
-        current && activeOnly.some((t) => t.id === current) ? current : activeOnly[0]?.id ?? null
+        current && allKnown.some((t) => t.id === current) ? current : activeOnly[0]?.id ?? null
       );
       lastRefreshAtRef.current = Date.now();
     } catch (err) {
@@ -239,14 +286,14 @@ export default function App() {
     } finally {
       setTripsLoading(false);
     }
-  }, [user]);
+  }, [userId]);
 
   const refreshInFlightRef = useRef<boolean>(false);
   const initialTabMountRef = useRef<boolean>(true);
 
   const refreshAppData = useCallback(
     async (force = false) => {
-      if (!user || refreshInFlightRef.current) return;
+      if (!userId || refreshInFlightRef.current) return;
       if (!force && Date.now() - lastRefreshAtRef.current < PASSIVE_REFRESH_COOLDOWN_MS) {
         return;
       }
@@ -265,34 +312,39 @@ export default function App() {
         refreshInFlightRef.current = false;
       }
     },
-    [user, loadTripsAndBookings, refreshUser]
+    [userId, loadTripsAndBookings, refreshUser]
   );
 
-  useEffect(() => {
-    loadTripsAndBookings();
-  }, [loadTripsAndBookings]);
+  const refreshAppDataRef = useRef(refreshAppData);
+  refreshAppDataRef.current = refreshAppData;
 
-  // Automatic stale-while-revalidate refresh on every tab or Activity sub-tab switch
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
+    void loadTripsAndBookings();
+  }, [userId, loadTripsAndBookings]);
+
+  // Automatic stale-while-revalidate refresh ONLY when the user switches tab or Activity sub-tab
+  // (decoupled from mutable `user` object reference so prod latency >= 380ms never triggers a loop)
+  useEffect(() => {
+    if (!userId) return;
     if (initialTabMountRef.current) {
       initialTabMountRef.current = false;
       return;
     }
     if (activeTab === 'about') return;
-    void refreshAppData(true);
-  }, [activeTab, activitySubTab, user, refreshAppData]);
+    void refreshAppDataRef.current(true);
+  }, [activeTab, activitySubTab, userId]);
 
-  // Silent refresh when returning to the browser tab or focusing the window (e.g. switching Driver <-> Rider tabs)
+  // Silent refresh when returning to the browser tab or focusing the window
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        void refreshAppData(false);
+        void refreshAppDataRef.current(false);
       }
     };
     const onFocus = () => {
-      void refreshAppData(false);
+      void refreshAppDataRef.current(false);
     };
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
@@ -300,7 +352,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
     };
-  }, [user, refreshAppData]);
+  }, [userId]);
 
   // Listen for real-time trip & booking updates across tabs
   useEffect(() => {
@@ -380,8 +432,22 @@ export default function App() {
       });
     };
 
-    const onChatMessage = (msg: { trip_id?: string; sender_id?: string; sender_name?: string; message?: string }) => {
-      if (!msg?.trip_id || msg.sender_id === user.id) return;
+    const onChatMessage = (msg: {
+      id?: string;
+      trip_id?: string;
+      sender_id?: string;
+      sender_name?: string;
+      message?: string;
+    }) => {
+      if (!msg?.trip_id || msg.sender_id === userId) return;
+      if (msg.id) {
+        if (seenChatMsgIdsRef.current.has(msg.id)) return;
+        seenChatMsgIdsRef.current.add(msg.id);
+        if (seenChatMsgIdsRef.current.size > 400) {
+          const oldest = seenChatMsgIdsRef.current.values().next().value;
+          if (oldest) seenChatMsgIdsRef.current.delete(oldest);
+        }
+      }
       if (activeTab === 'messages' && selectedChatTripId === msg.trip_id) return;
       setUnreadChatByTrip((prev) => ({
         ...prev,
@@ -401,7 +467,7 @@ export default function App() {
       socket.off('user:verified', onUserVerified);
       socket.off('chat:message', onChatMessage);
     };
-  }, [user, loadTripsAndBookings, refreshUser, activeTab, selectedChatTripId]);
+  }, [userId, loadTripsAndBookings, refreshUser, activeTab, selectedChatTripId]);
 
   useEffect(() => {
     if (!banner) return;
@@ -433,7 +499,7 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-paper">
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-paper">
         <div className="animate-pulse">
           <BrandMark size="lg" />
         </div>
@@ -456,10 +522,14 @@ export default function App() {
     if (!user && activeTab === 'about') {
       return (
         <>
-          <div className="min-h-screen bg-paper">
+          <div className="min-h-dvh bg-paper">
             <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
               <Suspense fallback={<LazyViewFallback />}>
-                <AboutView isAuthenticated={false} onPrimaryAction={() => setActiveTab('explore')} />
+                <AboutView
+                  isAuthenticated={false}
+                  onPrimaryAction={() => setActiveTab('explore')}
+                  onOpenLegal={(tab) => setLegalTab(tab)}
+                />
               </Suspense>
             </main>
           </div>
@@ -473,10 +543,16 @@ export default function App() {
           <AuthView
             onOpenAbout={() => setActiveTab('about')}
             onOpenGuidelines={() => setGuidelinesOpen(true)}
+            onOpenLegal={(tab) => setLegalTab(tab)}
           />
           <CommunityGuidelinesModal
             open={guidelinesOpen}
             onClose={() => setGuidelinesOpen(false)}
+          />
+          <LegalDocumentModal
+            open={legalTab !== null}
+            initialTab={legalTab ?? 'terms'}
+            onClose={() => setLegalTab(null)}
           />
         </div>
         <SignInTransitionOverlay
@@ -490,6 +566,14 @@ export default function App() {
 
   const handleSwitchMode = async (next: UserMode) => {
     setBanner(null);
+    if (next === 'DRIVER' && !user.can_drive && !demoEnabled) {
+      setActiveTab('profile');
+      setBanner({
+        type: 'success',
+        text: 'Add your vehicle details and submit your LTO Driver\'s License in Profile to unlock Driver mode.',
+      });
+      return;
+    }
     setSwitchingMode(next);
     const minDelay = new Promise((resolve) => window.setTimeout(resolve, 420));
     try {
@@ -662,23 +746,31 @@ export default function App() {
 
   const handleOpenPostTrip = (initialDate?: Date) => {
     if (user.active_mode !== 'DRIVER') return;
-    if (user.can_drive) {
-      setCreateModalDateSeed(initialDate ?? null);
-      setShowCreateModal(true);
-    } else {
+    if (!user.can_drive) {
       setActiveTab('profile');
       setBanner({
         type: 'success',
         text: 'Add your vehicle details in Profile to start posting carpool trips.',
       });
+      return;
     }
+    if (!demoEnabled && !user.driver_verified) {
+      setActiveTab('profile');
+      setBanner({
+        type: 'error',
+        text: "Driver's license verification is required before posting live trips. Submit your LTO license photo in Profile -> Verification Center.",
+      });
+      return;
+    }
+    setCreateModalDateSeed(initialDate ?? null);
+    setShowCreateModal(true);
   };
 
   const isDriverLockInActive = Boolean(isDriverMode && liveDriven && !driverLockInMinimized);
 
   return (
     <>
-    <div className="flex min-h-dvh flex-col bg-paper">
+    <div className="flex min-h-dvh min-w-0 flex-col overflow-x-clip bg-paper">
       {!isDriverLockInActive && (
         <Navbar
           activeTab={activeTab}
@@ -736,9 +828,10 @@ export default function App() {
           booking={liveBooking}
           isDriver={livePopupTrip.driver_id === user.id}
           hideFloatingCard={
-            activeTab === 'activity' &&
-            activitySubTab === 'live' &&
-            selectedTripId === livePopupTrip.id
+            activeTab === 'messages' ||
+            (activeTab === 'activity' &&
+              activitySubTab === 'live' &&
+              selectedTripId === livePopupTrip.id)
           }
           onOpenInActivity={openTripWorkspace}
           onResumeActiveDrive={
@@ -757,8 +850,8 @@ export default function App() {
         onRefresh={() => refreshAppData(true)}
         disabled={isDriverLockInActive || activeTab === 'about'}
       >
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-32 pt-5 sm:px-6 sm:pt-6 md:pb-20 lg:px-8">
-          <div key={activeTab} className="animate-fade-in">
+        <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 pb-32 pt-5 sm:px-6 sm:pt-6 md:pb-20 lg:px-8">
+          <div key={activeTab} className="min-w-0 animate-fade-in">
           {activeTab === 'home' && (
             <HomeView
               user={user}
@@ -789,7 +882,7 @@ export default function App() {
               isDriverMode={isDriverMode}
               initialSearchQuery={exploreSearchSeed}
               initialDirectionFilter={exploreDirectionSeed}
-              onPostTrip={() => setShowCreateModal(true)}
+              onPostTrip={handleOpenPostTrip}
               onBook={handleBookSeat}
               onOpenTripWorkspace={openTripWorkspace}
             />
@@ -807,8 +900,9 @@ export default function App() {
               subTab={activitySubTab}
               onSubTabChange={setActivitySubTab}
               onSelectTrip={setSelectedTripId}
-              onPostTrip={() => setShowCreateModal(true)}
-              onGoExplore={() => setActiveTab('explore')}
+              onOpenTripWorkspace={openTripWorkspace}
+              onPostTrip={handleOpenPostTrip}
+              onGoExplore={() => setActiveTab(isDriverMode ? 'home' : 'explore')}
               onRefresh={async () => {
                 await refreshAppData(true);
               }}
@@ -861,16 +955,23 @@ export default function App() {
               <ProfileSettings
                 refreshSignal={refreshTick}
                 onOpenDemoControls={() => setDemoDrawerOpen(true)}
+                onOpenLegal={(tab) => setLegalTab(tab)}
               />
             )}
             {activeTab === 'help' && (
               <HelpSupportView
                 onOpenGuidelines={() => setGuidelinesOpen(true)}
                 onOpenAbout={() => setActiveTab('about')}
+                onOpenLegal={(tab) => setLegalTab(tab)}
               />
             )}
             {activeTab === 'about' && (
-              <AboutView isAuthenticated onPrimaryAction={() => setActiveTab('explore')} />
+              <AboutView
+                isAuthenticated
+                isDriverMode={isDriverMode}
+                onPrimaryAction={() => (isDriverMode ? handleOpenPostTrip() : setActiveTab('explore'))}
+                onOpenLegal={(tab) => setLegalTab(tab)}
+              />
             )}
           </Suspense>
         </div>
@@ -882,6 +983,12 @@ export default function App() {
       <CommunityGuidelinesModal
         open={guidelinesOpen}
         onClose={() => setGuidelinesOpen(false)}
+      />
+
+      <LegalDocumentModal
+        open={legalTab !== null}
+        initialTab={legalTab ?? 'terms'}
+        onClose={() => setLegalTab(null)}
       />
 
       {ratingTarget && (
@@ -946,6 +1053,7 @@ export default function App() {
           text={banner.text}
           raised={Boolean(
             livePopupTrip &&
+              activeTab !== 'messages' &&
               !(activeTab === 'activity' && activitySubTab === 'live' && selectedTripId === livePopupTrip.id)
           )}
           onClose={() => setBanner(null)}

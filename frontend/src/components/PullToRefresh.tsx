@@ -94,7 +94,7 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
         pullingRef.current = false;
         if (!refreshing) setPullPx(0);
       }}
-      className="relative flex flex-1 flex-col"
+      className="relative flex min-w-0 flex-1 flex-col"
     >
       {/* Orbital Apple/Cardinal pull indicator */}
       <div

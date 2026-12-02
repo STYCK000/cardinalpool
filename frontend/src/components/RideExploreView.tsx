@@ -490,16 +490,16 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search area, stop, or driver"
                 aria-label="Filter rides by area, stop, or driver"
-                className="min-h-[44px] w-full rounded-full border-[1.5px] border-transparent bg-hig-tertiary py-2 pl-10 pr-9 text-[15px] text-hig-label placeholder:text-hig-label-secondary transition duration-150 focus:border-hig-accent focus:bg-hig-elevated focus:outline-none focus:ring-[3px] focus:ring-[var(--hig-accent-ring)]"
+                className="min-h-[44px] w-full rounded-full border-[1.5px] border-transparent bg-hig-tertiary py-2 pl-10 pr-9 text-[16px] text-hig-label placeholder:text-hig-label-secondary transition duration-150 focus:border-hig-accent focus:bg-hig-elevated focus:outline-none focus:ring-[3px] focus:ring-[var(--hig-accent-ring)] sm:text-[15px]"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-2.5 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-surface-2 hover:text-hig-label"
+                  className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-surface-2 hover:text-hig-label"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4" />
                 </button>
               )}
             </div>
@@ -596,7 +596,7 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
             type="button"
             onClick={() => setGoingHomeWipNote(false)}
             aria-label="Dismiss"
-            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-amber-800/70 hover:bg-amber-200/50 hover:text-amber-900"
+            className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-amber-800/70 hover:bg-amber-200/50 hover:text-amber-900"
           >
             <X className="h-4 w-4" />
           </button>
@@ -629,7 +629,7 @@ export const RideExploreView: React.FC<RideExploreViewProps> = ({
         >
           {isDriverMode
             ? 'Be the first to post a ride to Intramuros.'
-            : 'Switch to Driver mode in your Account menu to post the first ride.'}
+            : 'Switch to Driver mode in the top bar or Account menu to post the first ride.'}
         </EmptyState>
       ) : filteredTrips.length === 0 ? (
         <EmptyState

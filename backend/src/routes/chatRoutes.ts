@@ -4,11 +4,16 @@ import { query } from '../config/db';
 import { requireAuth } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
 import { getIo } from '../sockets/trackingSocket';
+import { assertUuidParam } from '../utils/validation';
 
 const router = Router();
 
 const sendMessageSchema = z.object({
-  message: z.string().trim().min(1, 'Message cannot be empty.').max(500, 'Message is too long (max 500 chars).'),
+  message: z
+    .string()
+    .trim()
+    .min(1, 'Message cannot be empty.')
+    .max(500, 'Message is too long (max 500 chars).'),
 });
 
 async function resolveTripParticipantRole(
@@ -91,11 +96,11 @@ router.get('/threads', requireAuth, async (req, res, next) => {
 
 /**
  * GET /api/chat/:tripId
- * Returns chat history for a trip (accessible only to the trip's driver and booked riders).
+ * Returns the latest 200 messages chronologically (accessible only to the trip's driver and booked riders).
  */
 router.get('/:tripId', requireAuth, async (req, res, next) => {
   try {
-    const tripId = req.params.tripId;
+    const tripId = assertUuidParam(req.params.tripId, 'trip ID');
     const role = await resolveTripParticipantRole(tripId, req.user!.id);
     if (!role) {
       throw new AppError(
@@ -111,12 +116,12 @@ router.get('/:tripId', requireAuth, async (req, res, next) => {
        FROM trip_messages m
        JOIN users u ON u.id = m.sender_id
        WHERE m.trip_id = $1
-       ORDER BY m.created_at ASC
+       ORDER BY m.created_at DESC
        LIMIT 200`,
       [tripId]
     );
 
-    res.json({ role, messages: msgRes.rows });
+    res.json({ role, messages: msgRes.rows.reverse() });
   } catch (err) {
     next(err);
   }
@@ -124,11 +129,11 @@ router.get('/:tripId', requireAuth, async (req, res, next) => {
 
 /**
  * POST /api/chat/:tripId
- * Persists a chat message and broadcasts it in real time via Socket.IO to everyone in the trip room.
+ * Persists a chat message and broadcasts it in real time via Socket.IO (deduplicated across trip + user rooms).
  */
 router.post('/:tripId', requireAuth, async (req, res, next) => {
   try {
-    const tripId = req.params.tripId;
+    const tripId = assertUuidParam(req.params.tripId, 'trip ID');
     const body = sendMessageSchema.parse(req.body);
     const role = await resolveTripParticipantRole(tripId, req.user!.id);
 
@@ -155,16 +160,18 @@ router.post('/:tripId', requireAuth, async (req, res, next) => {
 
     const io = getIo();
     if (io) {
-      io.to(`trip:${tripId}`).emit('chat:message', saved);
       const participantsRes = await query<{ user_id: string }>(
         `SELECT driver_id AS user_id FROM trips WHERE id = $1
          UNION
          SELECT rider_id AS user_id FROM bookings WHERE trip_id = $1 AND status IN ('CONFIRMED', 'BOARDED', 'COMPLETED')`,
         [tripId]
       );
+      // Chain rooms in a single broadcast operator so sockets in both trip & user rooms receive exactly one event
+      let broadcast = io.to(`trip:${tripId}`);
       for (const row of participantsRes.rows) {
-        io.to(`user:${row.user_id}`).emit('chat:message', saved);
+        broadcast = broadcast.to(`user:${row.user_id}`);
       }
+      broadcast.emit('chat:message', saved);
     }
 
     res.status(201).json({ message: saved });
