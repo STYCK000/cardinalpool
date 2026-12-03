@@ -283,17 +283,13 @@ export const CreateTripModal: React.FC<CreateTripModalProps> = ({
   const lastRoute = useMemo(() => loadLastRoute(user?.id), [user?.id]);
 
   const seededSchedule = useMemo(() => {
-    const safeInitialDate =
-      initialDate instanceof Date && !Number.isNaN(initialDate.getTime())
-        ? initialDate
-        : null;
-    if (!safeInitialDate) {
+    if (!initialDate) {
       return { quickId: quickSlots[0].id, localValue: quickSlots[0].localValue };
     }
     const candidate = new Date(
-      safeInitialDate.getFullYear(),
-      safeInitialDate.getMonth(),
-      safeInitialDate.getDate(),
+      initialDate.getFullYear(),
+      initialDate.getMonth(),
+      initialDate.getDate(),
       7,
       0,
       0,

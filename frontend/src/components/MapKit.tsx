@@ -255,8 +255,8 @@ export const BaseTiles: React.FC = () => {
 
   if (cartoKey) {
     const cartoUrl = isDark
-      ? `https://tile.openstreetmap.org/{z}/{x}/{y}.png`
-      : `https://tile.openstreetmap.org/{z}/{x}/{y}.png`;
+      ? `https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`
+      : `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cartoKey)}`;
 
     return (
       <TileLayer
