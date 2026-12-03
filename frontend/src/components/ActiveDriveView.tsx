@@ -36,6 +36,7 @@ import {
 } from '../types';
 import { apiRequest } from '../services/api';
 import { fetchRoadRoute, haversineKm } from '../services/geo';
+import { useLiveDriverRoute } from '../hooks/useLiveDriverRoute';
 import { getTrackingSocket, joinTripRoom, leaveTripRoom } from '../services/socket';
 import { useAuth } from '../context/AuthContext';
 import { useDemoMode } from '../context/DemoModeContext';
@@ -411,6 +412,13 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
     [liveLocations]
   );
 
+  const { activeCoords: liveRouteLatLngs } = useLiveDriverRoute({
+    trip,
+    plannedCoords: routeLatLngs,
+    liveDriver,
+    fastMode: demoEnabled && simState.speed === 2,
+  });
+
   const carPos: [number, number] = useMemo(() => {
     if (liveDriver) return [liveDriver.lat, liveDriver.lng];
     if (trip) return [trip.origin_lat, trip.origin_lng];
@@ -749,9 +757,12 @@ export const ActiveDriveView: React.FC<ActiveDriveViewProps> = ({
             />
 
             {routeLatLngs.length >= 2 && (
+              <Polyline positions={routeLatLngs} pathOptions={routeStyles.planned} />
+            )}
+            {liveRouteLatLngs.length >= 2 && (
               <>
-                <Polyline positions={routeLatLngs} pathOptions={routeStyles.casing} />
-                <Polyline positions={routeLatLngs} pathOptions={routeStyles.line} />
+                <Polyline positions={liveRouteLatLngs} pathOptions={routeStyles.casing} />
+                <Polyline positions={liveRouteLatLngs} pathOptions={routeStyles.line} />
               </>
             )}
 

@@ -299,6 +299,14 @@ export const BaseTiles: React.FC = () => {
 
 /** Luminous warm-bone casing under the Cardinal Red trail keeps routes crisp on both Dark and Light maps. */
 export const routeStyles = {
+  planned: {
+    color: '#8E8E93',
+    weight: 3.5,
+    opacity: 0.45,
+    dashArray: '6 8',
+    lineCap: 'round' as const,
+    lineJoin: 'round' as const,
+  },
   casing: { color: '#F5F5F7', weight: 8, opacity: 0.85, lineCap: 'round' as const, lineJoin: 'round' as const },
   line: { color: '#8F161D', weight: 5, opacity: 1, lineCap: 'round' as const, lineJoin: 'round' as const },
 };

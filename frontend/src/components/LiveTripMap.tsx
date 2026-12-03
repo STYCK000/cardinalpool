@@ -24,6 +24,7 @@ import { evaluateClientTripStartWindow } from '../config/tripPolicies';
 import { apiRequest } from '../services/api';
 import { getTrackingSocket, joinTripRoom, leaveTripRoom } from '../services/socket';
 import { fetchRoadRoute } from '../services/geo';
+import { useLiveDriverRoute } from '../hooks/useLiveDriverRoute';
 import { shareLiveTripDetails } from '../utils/shareTrip';
 import { useAuth } from '../context/AuthContext';
 import { useDemoMode } from '../context/DemoModeContext';
@@ -404,6 +405,13 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
   );
   const driverIsLive = Boolean(liveDriver);
 
+  const { activeCoords: activeRouteLatLngs } = useLiveDriverRoute({
+    trip,
+    plannedCoords: routeLatLngs,
+    liveDriver,
+    fastMode: demoEnabled && simState.speed === 2,
+  });
+
   const waitingBookings = useMemo(
     () => passengers.filter((b) => b.status === 'CONFIRMED'),
     [passengers]
@@ -691,8 +699,11 @@ export const LiveTripMap: React.FC<LiveTripMapProps> = ({
                     onUserDrag={() => setFollowCar(false)}
                   />
 
-                  <Polyline positions={routeLatLngs} pathOptions={routeStyles.casing} />
-                  <Polyline positions={routeLatLngs} pathOptions={routeStyles.line} />
+                  {routeLatLngs.length >= 2 && trip.status === 'IN_PROGRESS' && liveDriver && (
+                    <Polyline positions={routeLatLngs} pathOptions={routeStyles.planned} />
+                  )}
+                  <Polyline positions={activeRouteLatLngs} pathOptions={routeStyles.casing} />
+                  <Polyline positions={activeRouteLatLngs} pathOptions={routeStyles.line} />
 
                   <Marker position={[trip.origin_lat, trip.origin_lng]} icon={startIcon}>
                     <Popup>
