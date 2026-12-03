@@ -1,0 +1,17 @@
+# Surface Brief — CardiRide Web Application
+
+- **Scope:** Full CardiRide web application (`AuthView`, `App` shell, `Navbar`, `TripCard`, `BookingCard`, `CreateTripModal`, `LiveTripMap`, `TripChatPanel`, `WalletDashboard`, `AdminDispensingView`, `ProfileSettings`, `RatingModal`, `TicketBadge`).
+- **Visitor Mode:** Hybrid — **Persuade** at the unauthenticated `AuthView` threshold; **Operate** across all authenticated commuting, mapping, chat, wallet, and dispensing screens.
+- **Audience & Job:** Mapúa University Intramuros students (`@mymail.mapua.edu.ph`) and faculty (`@mapua.edu.ph`) pre-booking ≥24h carpools, tracking live ETAs, coordinating pickups in chat, managing distance tickets, and verifying/dispensing cash payouts.
+- **Constraints:** Preserve all backend API endpoints, payload shapes, Socket.IO events, and distance ticket tiers (`GREEN` / `BLUE` / `GOLD`). Default to dark obsidian (`#0A0909`) with an optional high-contrast daylight mode toggle.
+
+## Direction contract
+
+- **THESIS:** CardiRide trades generic white-and-cardinal SaaS cards for a **nocturnal Manila night-drive editorial** system—deep obsidian asphalt (`#0A0909`), diffused Cardinal Red (`#D62818`) motion-blur light trails and film grain on threshold/hero surfaces, and razor-sharp, high-contrast operational panels for live ETAs, routes, tickets, and chat.
+- **OWN-WORLD:** Deep obsidian ground (`#0A0909`), elevated charcoal layers (`#121010`, `#191616`, `#221E1E`), warm bone-white ink (`#EDE8E0`), muted warm ash (`#A39B91`), Cardinal Red (`#D62818`) accent and glows, tight-tracked `Archivo` grotesque typography, `JetBrains Mono` exclusively for plates/PINs/coordinates, and luminous color-coded distance tickets (`GREEN`, `BLUE`, `GOLD`). Daylight mode translates the same system to warm limestone bone (`#F4F1EA`) and deep ink (`#121010`).
+- **STORY:** A Mapúan arriving at the auth threshold feels the pulse of an evening Intramuros commute—verified campus-only trust, 24-hour certainty, and cashless distance tickets—signs in, immediately scans open rides by stop and ticket tier, tracks the car gliding along real streets with live ETAs and driver chat, and settles fares cleanly through escrow and PINs.
+- **FIRST VIEWPORT:**
+  - *Auth (`AuthView`)*: Asymmetric 12-column obsidian split—left atmospheric canvas with subtle analog film grain, flowing crimson motion-blur SVG light trails converging on Intramuros, warm-bone `Archivo` display headline (`Mapúans moving Mapúans.`), and three crisp institutional commitments; right high-contrast obsidian sign-in/register form with warm-bone inputs and Cardinal Red action.
+  - *App (`browse`)*: Compact single-row glass obsidian top bar (`Navbar`) above an editorial night-drive dispatch hero banner (crimson motion-blur trails, grain texture, route stats, quick search/tier filter) flowing directly into a 2-column grid of crisp route-timeline `TripCard`s.
+- **FORM:** Pinned whole by user brief (`seed: none (pinned)` — "crimson motion-blur light trails over deep obsidian black (#0A0909), subtle analog film grain on hero and auth surfaces, diffused Cardinal Red (#D62818) atmospheric glows, and warm bone-white (#EDE8E0) tight-tracked grotesque typography with quiet, minimal metadata").
+- **FINISH:** unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.

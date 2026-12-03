@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-30T16:20:00+08:00",
+  "title": "Design System: CardiRide",
+  "extensions": {
+    "colorMeta": {
+      "cardinal-red": {
+        "role": "primary",
+        "displayName": "Cardinal Red",
+        "canonical": "#D62818",
+        "tonalRamp": ["#2A100E", "#5A0D08", "#9E170C", "#C41E10", "#D62818", "#E03626", "#F26C5C", "#FADCD8"]
+      },
+      "obsidian-ground": {
+        "role": "neutral",
+        "displayName": "Obsidian Ground",
+        "canonical": "#0A0909",
+        "tonalRamp": ["#0A0909", "#131111", "#1A1717", "#242020", "#2E2928", "#443D3B", "#A8A097", "#EDE8E0"]
+      },
+      "warm-bone": {
+        "role": "neutral",
+        "displayName": "Warm Bone",
+        "canonical": "#EDE8E0",
+        "tonalRamp": ["#121010", "#342F2B", "#5E564F", "#827970", "#C4BDB4", "#DED8CE", "#EDE8E0", "#FAF7F2"]
+      },
+      "amber-gold": {
+        "role": "secondary",
+        "displayName": "Amber Gold",
+        "canonical": "#F5B841",
+        "tonalRamp": ["#2A1E0C", "#5E4315", "#A16207", "#C7800D", "#E59E1B", "#F5B841", "#F8C95C", "#FDE6A2"]
+      },
+      "ticket-green": {
+        "role": "tertiary",
+        "displayName": "Ticket Emerald",
+        "canonical": "#10B981",
+        "tonalRamp": ["#0C241B", "#164F3A", "#065F46", "#047857", "#10B981", "#34D399", "#6EE7B7", "#D1FAE5"]
+      },
+      "ticket-blue": {
+        "role": "tertiary",
+        "displayName": "Ticket Sky",
+        "canonical": "#38BDF8",
+        "tonalRamp": ["#0C2233", "#075985", "#0284C7", "#0EA5E9", "#38BDF8", "#7DD3FC", "#BAE6FD", "#E0F2FE"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Auth stage and Find Rides hero headlines." },
+      "headline": { "displayName": "Headline", "purpose": "Primary operational view headings." },
+      "title": { "displayName": "Title", "purpose": "Trip card origin routes and section headers." },
+      "body": { "displayName": "Body", "purpose": "UI descriptions, chat messages, and stop details." },
+      "label": { "displayName": "Label", "purpose": "Form labels, pills, and navigation tabs." }
+    },
+    "shadows": [
+      {
+        "name": "shadow-card",
+        "value": "0 0 0 1px rgba(237, 232, 224, 0.075), 0 8px 28px rgba(0, 0, 0, 0.52)",
+        "purpose": "Subtle elevation and hairline edge for obsidian cards."
+      },
+      {
+        "name": "shadow-lift",
+        "value": "0 0 0 1px rgba(237, 232, 224, 0.12), 0 20px 56px rgba(0, 0, 0, 0.78)",
+        "purpose": "Modals, floating popovers, toasts, and dispatch hero."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-apple",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Snappy state transitions and segmented thumb slides."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main booking, sign-in, publish, and confirmation actions.",
+      "html": "<button class=\"ds-btn-primary\">Book seat (10 tickets)</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 9999px; background: #D62818; color: #EDE8E0; padding: 10px 20px; font-family: Archivo, sans-serif; font-size: 14px; font-weight: 600; letter-spacing: -0.015em; border: none; cursor: pointer; transition: background-color 200ms ease, transform 160ms ease; } .ds-btn-primary:hover { background: #E03626; } .ds-btn-primary:active { transform: scale(0.98); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Utility actions such as Live route and ETA, Refresh, and Cancel.",
+      "html": "<button class=\"ds-btn-secondary\">Live route and ETA</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 9999px; background: #1A1717; color: #EDE8E0; border: 1px solid #2E2928; padding: 6px 14px; font-family: Archivo, sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color 200ms ease; } .ds-btn-secondary:hover { background: #242020; }"
+    },
+    {
+      "name": "Obsidian Card",
+      "kind": "card",
+      "refersTo": "card-surface",
+      "description": "Primary operational container for rides, bookings, telemetry, and chat.",
+      "html": "<div class=\"ds-card\">SM City North EDSA to Mapúa Intramuros</div>",
+      "css": ".ds-card { border-radius: 20px; background: #131111; color: #EDE8E0; border: 1px solid rgba(237, 232, 224, 0.085); padding: 20px; font-family: Archivo, sans-serif; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.52); }"
+    },
+    {
+      "name": "Input Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Standard form input in obsidian inset charcoal.",
+      "html": "<input class=\"ds-input\" placeholder=\"jdelacruz@mymail.mapua.edu.ph\" />",
+      "css": ".ds-input { width: 100%; border-radius: 12px; border: 1px solid #443D3B; background: #1A1717; color: #EDE8E0; padding: 10px 16px; font-family: Archivo, sans-serif; font-size: 14px; outline: none; transition: border-color 200ms ease, box-shadow 200ms ease; } .ds-input:focus { border-color: #D62818; box-shadow: 0 0 0 2px rgba(214, 40, 24, 0.25); }"
+    },
+    {
+      "name": "Distance Ticket Chip",
+      "kind": "chip",
+      "refersTo": "button-secondary",
+      "description": "Color-coded distance ticket indicator (Green, Blue, Gold).",
+      "html": "<span class=\"ds-ticket-blue\"><span class=\"ds-dot\"></span>Blue Ticket (5 – 12 km)</span>",
+      "css": ".ds-ticket-blue { display: inline-flex; align-items: center; gap: 6px; border-radius: 9999px; background: rgba(56, 189, 248, 0.15); color: #7DD3FC; padding: 3px 10px; font-family: Archivo, sans-serif; font-size: 11px; font-weight: 600; border: 1px solid rgba(56, 189, 248, 0.35); } .ds-dot { width: 8px; height: 8px; border-radius: 9999px; background: #38BDF8; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Night-Drive Intramuros Editorial",
+    "overview": "CardiRide pairs the nocturnal pulse of Manila avenue light trails with calm, high-contrast operational clarity for daily campus commuters. Threshold and hero surfaces carry deep obsidian asphalt, diffused Cardinal Red atmospheric glows, and subtle 35mm analog film grain; working screens strip away ornament so routes, stop timelines, live ETAs, distance tickets, and driver-rider chat read effortlessly under both night-drive and daylight conditions.",
+    "keyCharacteristics": [
+      "Dark-first obsidian palette with a synchronized warm limestone Daylight toggle for bright outdoor commuting",
+      "Tight-tracked single-family grotesque typography (Archivo) paired with JetBrains Mono strictly for plates, 4-digit completion PINs, and coordinates",
+      "Luminous, unmistakable distance ticket tiers (GREEN 0–5 km, BLUE 5–12 km, GOLD 12+ km) across cards, map stops, and ledgers",
+      "Hairline-bordered dark charcoal and warm bone surfaces without nested card bloat or gratuitous glow halos"
+    ],
+    "rules": [
+      {
+        "name": "The Grain Boundary Rule",
+        "body": "Analog film grain and diffused crimson glows belong exclusively to the Auth threshold and Find Rides dispatch hero; working cards, tables, chat threads, and forms stay noise-free for instant scanability.",
+        "section": "colors"
+      },
+      {
+        "name": "The No-Kicker Rule",
+        "body": "Headings carry their own weight without uppercase eyebrow kickers stacked above them.",
+        "section": "typography"
+      },
+      {
+        "name": "The Instant Theme Snap Rule",
+        "body": "Toggling between Obsidian and Daylight disables element CSS transitions for one frame so buttons, inputs, labels, and surfaces update in lockstep without intermediate contrast lag.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep Obsidian (#0A0909) as the default theme and preserve full high-contrast legibility in Daylight (#F4F1EA).",
+      "Do reserve analog film grain and diffused #D62818 motion-blur trails for the Auth stage and Find Rides hero.",
+      "Do apply tabular-nums to all ticket balances, ETAs, seat counts, distances, and PHP payouts."
+    ],
+    "donts": [
+      "Don't add eyebrow kickers, gradient text, one-sided border accent bars, or unicode/emoji icons.",
+      "Don't place zero-offset colored glow halos around operational cards, tables, or chat bubbles.",
+      "Don't let navigation pills wrap onto multiple lines on desktop viewports."
+    ]
+  }
+}
